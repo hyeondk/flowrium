@@ -63,7 +63,7 @@ async function main() {
     },access);
     await desktop.emulateMedia({reducedMotion:'reduce'});
     await desktop.locator('.workspace-side').getByRole('button',{name:'설정',exact:true}).evaluate(button=>button.click());
-    await desktop.getByRole('navigation',{name:'설정 분류'}).getByRole('button',{name:'휴대폰',exact:true}).evaluate(button=>button.click());
+    await desktop.getByRole('tablist',{name:'설정 분류'}).getByRole('tab',{name:'휴대폰',exact:true}).evaluate(button=>button.click());
     const remotePanel=desktop.locator('.remote-panel');
     assert.equal(await remotePanel.getByLabel('휴대폰 연결 주소').count(),0);
     assert.equal(await remotePanel.getByRole('button',{name:'연결 주소 복사',exact:true}).count(),0);

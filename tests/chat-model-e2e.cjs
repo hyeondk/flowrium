@@ -72,7 +72,7 @@ async function main() {
   async function verifyPerformanceSettings(id) {
     await page.locator('.settings-button').click();
     const settings=page.getByRole('dialog',{name:'설정',exact:true});
-    await settings.getByRole('button',{name:'계정과 모델',exact:true}).click();
+    await settings.getByRole('tab',{name:'계정과 모델',exact:true}).click();
     const defaultSpeed=settings.getByRole('combobox',{name:'기본 실행 속도',exact:true});
     await defaultSpeed.selectOption('fast');
     await page.waitForFunction(async()=>(await window.flowrium.bootstrap()).settings.speed==='fast');

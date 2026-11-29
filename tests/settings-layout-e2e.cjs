@@ -26,8 +26,37 @@ async function openSettings(page,group) {
  await page.getByRole('button',{name:'설정',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'설정',exact:true});
  await dialog.waitFor();
- if(group)await dialog.getByRole('button',{name:group,exact:true}).click();
+ if(group)await dialog.getByRole('tab',{name:group,exact:true}).click();
  return dialog;
+}
+
+async function verifyCategoryTabs(dialog,width){
+ const menu=dialog.getByRole('tablist',{name:'설정 분류',exact:true});
+ const first=menu.getByRole('tab',{name:'일반',exact:true}),category=menu.getByRole('tab',{name:'카테고리 관리',exact:true});
+ const last=menu.getByRole('tab',{name:'화면',exact:true}),panel=dialog.getByRole('tabpanel',{name:'카테고리 관리',exact:true});
+ const horizontal=width<=760;
+ await expect(menu).toHaveAttribute('aria-orientation',horizontal?'horizontal':'vertical');
+ await first.click();
+ await first.press(horizontal?'ArrowRight':'ArrowDown');
+ await expect(category).toBeFocused();
+ await expect(first).toHaveAttribute('aria-selected','true');
+ await category.press('Enter');
+ await expect(category).toHaveAttribute('aria-selected','true');
+ await expect(category).not.toHaveAttribute('aria-expanded');
+ await expect(menu.getByRole('tab',{selected:true})).toHaveCount(1);
+ await expect(panel).toBeVisible();
+ await expect(category.locator('.settings-nav-check')).toBeVisible();
+ await expect(category.locator('.settings-nav-check')).toHaveCSS('transform','none');
+ await expect(first.locator('.settings-nav-check')).toBeHidden();
+ await category.click();
+ await expect(panel).toBeVisible();
+ await category.press('End');
+ await expect(last).toBeFocused();
+ await last.press('Home');
+ await expect(first).toBeFocused();
+ await first.press('Tab');
+ await expect(panel).toBeFocused();
+ await expect(category).toHaveAttribute('tabindex','0');
 }
 
 const generalSettings=page=>page.evaluate(async()=>(await window.flowrium.bootstrap()).settings);
@@ -287,7 +316,8 @@ async function run(){
   console.log('첫 설정 자동 저장 / 백그라운드 대화 목록 응답 대기 중 디스크 저장 / 즉시 닫기 / 재열기와 앱 재실행 복원 통과');
   const dialog=await openSettings(page);await settledLayout(dialog);
   for(const [width,height]of [[1440,1000],[800,1000],[390,844],[320,844]]){
-   await page.setViewportSize({width,height});const securityTab=page.locator('.settings-nav-item[data-settings-target="security"]');if(await securityTab.getAttribute('aria-expanded')!=='true')await securityTab.click();
+   await page.setViewportSize({width,height});await verifyCategoryTabs(dialog,width);
+   await dialog.getByRole('tab',{name:'보안',exact:true}).click();
    await page.waitForFunction(()=>{const panel=document.querySelector('.security-panel'),content=document.querySelector('.settings-content');if(!panel||!content)return false;const p=panel.getBoundingClientRect(),c=content.getBoundingClientRect();return p.top>=c.top-1&&p.top<c.top+70;});await settledLayout(dialog);
    const m=await page.evaluate(()=>{
     const panel=document.querySelector('.security-panel'),dialog=document.querySelector('[aria-labelledby="settings-title"]'),content=document.querySelector('.settings-content'),box=panel.getBoundingClientRect(),style=getComputedStyle(panel),modal=dialog.getBoundingClientRect();
@@ -297,7 +327,7 @@ async function run(){
     const words=[];for(const p of panel.querySelectorAll('header p')){const walker=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);let node;while(node=walker.nextNode()){for(const match of node.textContent.matchAll(/[가-힣A-Za-z0-9]+/g)){if(match[0].length<2)continue;const range=document.createRange();range.setStart(node,match.index);range.setEnd(node,match.index+match[0].length);words.push({word:match[0],tops:[...range.getClientRects()].filter(r=>r.width>0&&r.height>0).map(r=>r.top)});}}}
     const rows=[...panel.querySelectorAll('.security-row')].map(toBox),heading=panel.querySelector('header h3'),description=panel.querySelector('header p');
     const action=panel.querySelector('.security-pin-form>div');
-    const ghost=[...document.querySelectorAll('.settings-nav-item')].find(e=>e.getAttribute('aria-current')!=='page'),gs=getComputedStyle(ghost);
+    const ghost=document.querySelector('.settings-nav-item[aria-selected=false]'),gs=getComputedStyle(ghost);
     const overlay=dialog.parentElement,frame=overlay.getBoundingClientRect();
     const center={x:frame.left+overlay.clientLeft+overlay.clientWidth/2,y:frame.top+overlay.clientTop+overlay.clientHeight/2};
     return{width:innerWidth,height:innerHeight,pointerFine:matchMedia('(pointer:fine)').matches,panel:toBox(panel),padding:[style.paddingLeft,style.paddingRight,style.paddingTop,style.paddingBottom].map(parseFloat),heading:toBox(heading),description:toBox(description),controls,switches,rows,action:toBox(action),modal:toBox(dialog),center,content:{scroll:content.scrollWidth,client:content.clientWidth},document:{scroll:document.documentElement.scrollWidth,client:innerWidth},ghost:{background:gs.backgroundColor,border:gs.borderColor},words};
@@ -313,7 +343,7 @@ async function run(){
   await pin.fill('');await settledLayout(dialog);
   if(process.env.FLOWRIUM_SETTINGS_LAYOUT_DIR){const output=path.resolve(process.env.FLOWRIUM_SETTINGS_LAYOUT_DIR);await fs.mkdir(output,{recursive:true});await fs.writeFile(path.join(output,'settings-layout.json'),JSON.stringify({result:'passed',measurements:measurements.map(m=>({width:m.width,height:m.height,padding:m.padding,controlHeights:[...new Set(m.controls.map(c=>c.height))],rowHeights:m.rows.map(r=>r.height),modal:m.modal,bodyOverflow:m.content.scroll-m.content.client,documentOverflow:m.document.scroll-m.document.client,ghost:m.ghost})),update},null,2));await page.screenshot({path:path.join(output,'settings-layout.png'),animations:'disabled'});}
   await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
-  console.log('설정 실제 앱 배치 / 가로16px·세로14px 표면 여백 / 목적별 탐색 / 1440·800·390·320폭 / 입력·행·행동 정렬 / 한글 어절 줄바꿈 / 가로 넘침 없음 / 배율을 반영한 중앙 팝업 / 투명한 보조 메뉴 / 숫자 스크롤·초점 보존 통과');
+  console.log('설정 실제 앱 배치 / 가로16px·세로14px 표면 여백 / 선택 체크와 탭 키보드 탐색 / 1440·800·390·320폭 / 입력·행·행동 정렬 / 한글 어절 줄바꿈 / 가로 넘침 없음 / 배율을 반영한 중앙 팝업 / 투명한 보조 메뉴 / 숫자 스크롤·초점 보존 통과');
   const nextBackend=path.join(temp,'settings-test-codex.cjs');
   await fs.copyFile(path.join(__dirname,'backend-fake-codex.cjs'),nextBackend);
   const expected=await verifyAutomaticSave(app,page,nextBackend);

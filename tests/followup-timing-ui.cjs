@@ -188,7 +188,7 @@ async function verifyFollowupTiming() {
     await page.waitForFunction(()=>document.querySelector('.workspace-side')?.dataset.expanded==='true');
     await page.getByRole('button',{name:'설정',exact:true}).click();
     const settings=page.getByRole('dialog',{name:'설정',exact:true});
-    await settings.getByRole('button',{name:'계정과 모델',exact:true}).click();
+    await settings.getByRole('tab',{name:'계정과 모델',exact:true}).click();
     await settings.getByRole('switch',{name:'모델로 다음 작업 추천',exact:true}).click();
     await settings.getByRole('button',{name:'설정 닫기',exact:true}).click();
     const modelStarted=Date.now();

@@ -470,8 +470,8 @@ async function run(){
     await expect(dialog.locator('.settings-group:visible')).toHaveCount(1);
     await dialog.locator('[data-settings-target=account]').click();
     await expect(dialog.locator('.connection-state')).toHaveText('ChatGPT(Plus)');
-    const categoryToggle=dialog.getByRole('button',{name:'카테고리 관리',exact:true});
-    await categoryToggle.click();
+    const categoryTab=dialog.getByRole('tab',{name:'카테고리 관리',exact:true});
+    await categoryTab.click();
     const category=dialog.getByRole('region',{name:'프로젝트 카테고리 관리'});
     const projectChoice=category.getByRole('combobox',{name:'프로젝트',exact:true});
     await projectChoice.click();
@@ -493,11 +493,12 @@ async function run(){
     const categoryName=category.getByRole('combobox',{name:'카테고리 이름'});
     await categoryName.press('Escape');
     await categoryName.fill('검증용 카테고리');
-    await categoryToggle.click();
-    await expect(categoryToggle).toHaveAttribute('aria-expanded','false');
-    await expect(dialog.locator('.settings-group:visible')).toHaveCount(0);
-    await categoryToggle.click();
-    await expect(categoryToggle).toHaveAttribute('aria-expanded','true');
+    await categoryTab.click();
+    await expect(categoryTab).toHaveAttribute('aria-selected','true');
+    await expect(categoryName).toHaveValue('검증용 카테고리');
+    await dialog.getByRole('tab',{name:'일반',exact:true}).click();
+    await expect(category).toBeHidden();
+    await categoryTab.click();
     await expect(categoryName).toHaveValue('검증용 카테고리');
     results.choiceLayout=choiceLayout;
     await dialog.locator('[data-settings-target=security]').click();

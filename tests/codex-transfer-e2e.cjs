@@ -26,7 +26,7 @@ async function main(){const root=path.resolve(__dirname,'..'),temp=await fs.real
   await waitForCodexConnection(page);
   await page.locator('.workspace-side').getByRole('button',{name:'설정',exact:true}).click();
   const settings=page.getByRole('dialog',{name:'설정',exact:true});
-  await settings.getByRole('button',{name:'계정과 모델',exact:true}).click();
+  await settings.getByRole('tab',{name:'계정과 모델',exact:true}).click();
   const panel=settings.getByRole('region',{name:'Codex 대화와 프로젝트 불러오기',exact:true});
   await app.evaluate(({app})=>{
     const req=process.getBuiltinModule('node:module').createRequire(app.getAppPath()+'/package.json');

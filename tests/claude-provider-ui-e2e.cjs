@@ -76,7 +76,7 @@ async function main() {
     async function settings() {
       await page.locator('.settings-button').click();
       const dialog = page.getByRole('dialog', { name: '설정', exact: true });
-      await dialog.getByRole('button', { name: '계정과 모델', exact: true }).click();
+      await dialog.getByRole('tab', { name: '계정과 모델', exact: true }).click();
       return dialog;
     }
     const service = page.getByRole('combobox', { name: '이 채팅의 AI 서비스', exact: true });

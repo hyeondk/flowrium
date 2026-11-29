@@ -62,7 +62,7 @@ const {openConversation,waitForCodexConnection}=require('./shell-test-helpers.cj
 
     await page.locator('.workspace-side').hover();await page.getByRole('button',{name:'설정',exact:true}).click();
     const dialog=page.getByRole('dialog',{name:'설정',exact:true});
-    await dialog.getByRole('button',{name:'계정과 모델',exact:true}).click();
+    await dialog.getByRole('tab',{name:'계정과 모델',exact:true}).click();
     const settings=dialog.getByRole('region',{name:'플러그인과 연결 앱',exact:true});
     await settings.getByText('Documents',{exact:true}).waitFor();
     await settings.getByRole('button',{name:'새 도구 찾기',exact:true}).click();

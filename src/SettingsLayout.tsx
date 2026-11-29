@@ -1,24 +1,35 @@
 import {createContext,useContext,useEffect,useId,useLayoutEffect,useRef,useState,type KeyboardEvent,type ReactNode} from 'react';
-import {ChevronRight} from 'lucide-react';
+import {Check} from 'lucide-react';
 import './settings-layout.css';
 const groups=[['general','일반'],['categories','카테고리 관리'],['security','보안'],['remote','휴대폰'],['voice','음성'],['account','계정과 모델'],['appearance','화면']] as const;
 type GroupId=typeof groups[number][0];
-const SettingsContext=createContext<{selected:GroupId;expanded:boolean;prefix:string}|null>(null);
+const horizontalTabs='(max-width: 760px)';
+const SettingsContext=createContext<{selected:GroupId;prefix:string}|null>(null);
 export function useSettingsSection(id:GroupId){
  const state=useContext(SettingsContext);
- return !state || state.selected===id&&state.expanded;
+ return !state || state.selected===id;
 }
 export function SettingsGroup({id,children}:{id:GroupId;children:ReactNode}){
- const state=useContext(SettingsContext),selected=!state||state.selected===id,open=selected&&(!state||state.expanded);
- return <section className="settings-group" data-settings-group={id} data-selected={selected} hidden={!open} inert={!open} aria-hidden={!open} id={state?`${state.prefix}-panel-${id}`:undefined} aria-labelledby={state?`${state.prefix}-nav-${id}`:undefined}>
+ const state=useContext(SettingsContext),selected=!state||state.selected===id;
+ return <section className="settings-group" data-settings-group={id} data-selected={selected} hidden={!selected} inert={!selected}
+  role={state?'tabpanel':undefined} tabIndex={state&&selected?0:undefined}
+  id={state?`${state.prefix}-panel-${id}`:undefined} aria-labelledby={state?`${state.prefix}-nav-${id}`:undefined}>
   {state&&<h3 className="settings-group-title">{groups.find(([key])=>key===id)?.[1]}</h3>}
   {children}
  </section>;
 }
 export default function SettingsLayout({children,initialGroup='general'}:{children:ReactNode;initialGroup?:GroupId}){
- const [selected,setSelected]=useState<GroupId>(initialGroup),[expanded,setExpanded]=useState(true),content=useRef<HTMLDivElement>(null),prefix=useId();
- useEffect(()=>{setSelected(initialGroup);setExpanded(true);},[initialGroup]);
- useEffect(()=>{if(content.current)content.current.scrollTop=0;},[selected,expanded]);
+ const [selected,setSelected]=useState<GroupId>(initialGroup),[focused,setFocused]=useState<GroupId>(initialGroup);
+ const [horizontal,setHorizontal]=useState(()=>matchMedia(horizontalTabs).matches);
+ const content=useRef<HTMLDivElement>(null),prefix=useId();
+ useEffect(()=>{setSelected(initialGroup);setFocused(initialGroup);},[initialGroup]);
+ useEffect(()=>{if(content.current)content.current.scrollTop=0;},[selected]);
+ useEffect(()=>{
+  const query=matchMedia(horizontalTabs);
+  const update=()=>setHorizontal(query.matches);
+  query.addEventListener('change',update);
+  return()=>query.removeEventListener('change',update);
+ },[]);
  useLayoutEffect(()=>{
   const viewport=content.current,layout=viewport?.parentElement,account=viewport?.querySelector<HTMLElement>('[data-settings-group=account]');
   if(!viewport||!layout||!account)return;
@@ -44,16 +55,24 @@ export default function SettingsLayout({children,initialGroup='general'}:{childr
   void document.fonts.ready.then(()=>{if(alive)schedule();});
   return()=>{alive=false;cancelAnimationFrame(frame);resize.disconnect();mutation.disconnect();};
  },[]);
- function select(id:GroupId){if(selected===id)setExpanded(value=>!value);else{setSelected(id);setExpanded(true);}}
  function moveFocus(event:KeyboardEvent<HTMLElement>){
+  if(event.altKey||event.ctrlKey||event.metaKey||event.nativeEvent.isComposing)return;
   const buttons=[...event.currentTarget.querySelectorAll<HTMLButtonElement>('.settings-nav-item')],index=buttons.indexOf(event.target as HTMLButtonElement);
   if(index<0)return;
-  const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:['ArrowDown','ArrowRight'].includes(event.key)?(index+1)%buttons.length:['ArrowUp','ArrowLeft'].includes(event.key)?(index+buttons.length-1)%buttons.length:-1;
+  const forward=horizontal?'ArrowRight':'ArrowDown',backward=horizontal?'ArrowLeft':'ArrowUp';
+  const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:event.key===forward?(index+1)%buttons.length:event.key===backward?(index+buttons.length-1)%buttons.length:-1;
   if(next<0)return;
   event.preventDefault();buttons[next].focus({preventScroll:true});buttons[next].scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
  }
- return <SettingsContext.Provider value={{selected,expanded,prefix}}><div className="settings-layout settings-disclosure-layout">
-  <nav className="settings-nav" aria-label="설정 분류" onKeyDown={moveFocus}>{groups.map(([id,label])=><button type="button" key={id} id={`${prefix}-nav-${id}`} data-settings-target={id} className="settings-nav-item" aria-current={selected===id&&expanded?'page':undefined} aria-expanded={selected===id&&expanded} aria-controls={`${prefix}-panel-${id}`} onClick={()=>select(id)}><span>{label}</span><ChevronRight size={15} aria-hidden="true"/></button>)}</nav>
+ return <SettingsContext.Provider value={{selected,prefix}}><div className="settings-layout settings-tab-layout">
+  <div className="settings-nav" role="tablist" aria-label="설정 분류" aria-orientation={horizontal?'horizontal':'vertical'} onKeyDown={moveFocus}
+   onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setFocused(selected);}}>
+   {groups.map(([id,label])=><button type="button" role="tab" key={id} id={`${prefix}-nav-${id}`} data-settings-target={id} className="settings-nav-item"
+    aria-selected={selected===id} aria-controls={`${prefix}-panel-${id}`} tabIndex={focused===id?0:-1}
+    onFocus={()=>setFocused(id)} onClick={()=>{setSelected(id);setFocused(id);}}>
+    <span>{label}</span><Check size={15} className="settings-nav-check" aria-hidden="true"/>
+   </button>)}
+  </div>
   <div className="modal-content settings-content" ref={content}>{children}</div>
  </div></SettingsContext.Provider>;
 }
