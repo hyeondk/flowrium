@@ -92,9 +92,11 @@ async function run(){
   assert.deepEqual(await history.locator('li').allTextContents(),expected,'현재 버전의 변경점을 순서대로 그대로 표시합니다.');
   await select('categories');const draft=dialog.getByRole('combobox',{name:'카테고리 이름',exact:true});await draft.fill('보존 확인');
   await select('appearance');await select('categories');assert.equal(await draft.inputValue(),'보존 확인');
-  await dialog.locator('[data-settings-target=categories]').click();
-  await groupFor('categories').waitFor({state:'hidden'});
-  await select('categories');assert.equal(await draft.inputValue(),'보존 확인');
+  const categories=dialog.locator('[data-settings-target=categories]');
+  await categories.click();
+  assert.equal(await categories.getAttribute('aria-selected'),'true');
+  assert(await groupFor('categories').isVisible());
+  assert.equal(await draft.inputValue(),'보존 확인');
   await dialog.getByRole('button',{name:'설정 닫기',exact:true}).click();
   await dialog.waitFor({state:'detached'});
   await page.setViewportSize({width:1440,height:940});

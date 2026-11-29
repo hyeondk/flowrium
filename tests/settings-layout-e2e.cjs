@@ -45,11 +45,21 @@ async function verifyCategoryTabs(dialog,width){
  await expect(category).not.toHaveAttribute('aria-expanded');
  await expect(menu.getByRole('tab',{selected:true})).toHaveCount(1);
  await expect(panel).toBeVisible();
- await expect(category.locator('.settings-nav-check')).toBeVisible();
- await expect(category.locator('.settings-nav-check')).toHaveCSS('transform','none');
- await expect(first.locator('.settings-nav-check')).toBeHidden();
+ const activeArrow=category.locator('svg.lucide-chevron-right');
+ await expect(activeArrow).toBeVisible();
+ await expect(activeArrow).toHaveCSS('transform','none');
+ await expect(first.locator('svg.lucide-chevron-right')).toHaveCSS('transform','none');
+ const background=()=>category.evaluate(async el=>{
+  void getComputedStyle(el).backgroundColor;
+  await Promise.allSettled(el.getAnimations().map(animation=>animation.finished));
+  return getComputedStyle(el).backgroundColor;
+ });
+ const selectedBackground=await background();
+ assert(colorAlpha(selectedBackground)>0,'선택한 탭에 배경이 표시됩니다.');
  await category.click();
  await expect(panel).toBeVisible();
+ assert.equal(await background(),selectedBackground);
+ await expect(activeArrow).toHaveCSS('transform','none');
  await category.press('End');
  await expect(last).toBeFocused();
  await last.press('Home');
@@ -343,7 +353,7 @@ async function run(){
   await pin.fill('');await settledLayout(dialog);
   if(process.env.FLOWRIUM_SETTINGS_LAYOUT_DIR){const output=path.resolve(process.env.FLOWRIUM_SETTINGS_LAYOUT_DIR);await fs.mkdir(output,{recursive:true});await fs.writeFile(path.join(output,'settings-layout.json'),JSON.stringify({result:'passed',measurements:measurements.map(m=>({width:m.width,height:m.height,padding:m.padding,controlHeights:[...new Set(m.controls.map(c=>c.height))],rowHeights:m.rows.map(r=>r.height),modal:m.modal,bodyOverflow:m.content.scroll-m.content.client,documentOverflow:m.document.scroll-m.document.client,ghost:m.ghost})),update},null,2));await page.screenshot({path:path.join(output,'settings-layout.png'),animations:'disabled'});}
   await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
-  console.log('설정 실제 앱 배치 / 가로16px·세로14px 표면 여백 / 선택 체크와 탭 키보드 탐색 / 1440·800·390·320폭 / 입력·행·행동 정렬 / 한글 어절 줄바꿈 / 가로 넘침 없음 / 배율을 반영한 중앙 팝업 / 투명한 보조 메뉴 / 숫자 스크롤·초점 보존 통과');
+  console.log('설정 실제 앱 배치 / 가로16px·세로14px 표면 여백 / 선택 배경과 탭 키보드 탐색 / 1440·800·390·320폭 / 입력·행·행동 정렬 / 한글 어절 줄바꿈 / 가로 넘침 없음 / 배율을 반영한 중앙 팝업 / 투명한 보조 메뉴 / 숫자 스크롤·초점 보존 통과');
   const nextBackend=path.join(temp,'settings-test-codex.cjs');
   await fs.copyFile(path.join(__dirname,'backend-fake-codex.cjs'),nextBackend);
   const expected=await verifyAutomaticSave(app,page,nextBackend);

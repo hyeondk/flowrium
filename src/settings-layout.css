@@ -1,10 +1,9 @@
 .settings-tab-layout .settings-nav .settings-nav-item {justify-content:space-between;gap:8px}
-.settings-tab-layout .settings-nav .settings-nav-check {flex:none;visibility:hidden}
+.settings-tab-layout .settings-nav .settings-nav-item>svg {flex:none}
 .settings-tab-layout .settings-nav .settings-nav-item[aria-selected=true] {
   border-color:color-mix(in srgb,var(--accent) 18%,transparent);
   background:var(--accent-bg);color:var(--accent-bright);font-weight:700;
 }
-.settings-tab-layout .settings-nav .settings-nav-item[aria-selected=true]>.settings-nav-check {visibility:visible}
 .settings-modal .settings-tab-layout .settings-content {scroll-behavior:auto}
 .settings-modal .settings-tab-layout .settings-group {flex:none;gap:12px;opacity:1;transform:translateY(0)}
 .settings-tab-layout .settings-group[data-selected=true] {

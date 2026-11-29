@@ -56,7 +56,7 @@
     "appId": "io.github.hyeondk.flowrium",
     "productName": "Flowrium",
     "beforePack": "./scripts/build-native.cjs",
-    "artifactName": "Flowrium-261127_05-${os}-${arch}.${ext}",
+    "artifactName": "Flowrium-261129_01-${os}-${arch}.${ext}",
     "directories": {
       "output": "release",
       "buildResources": "assets"

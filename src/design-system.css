@@ -117,7 +117,7 @@ label:has(>.ui-switch-control){display:flex!important;align-items:center!importa
 .settings-layout{display:grid;grid-template-columns:176px minmax(0,1fr);min-height:0;flex:1;overflow:hidden;background:var(--bg)}
 .settings-nav{display:flex;flex-direction:column;gap:4px;padding:20px 12px;border-right:1px solid var(--line-soft);background:var(--panel);overflow:auto;min-width:0;scrollbar-width:thin}
 .settings-nav .settings-nav-item{display:flex;align-items:center;justify-content:flex-start;gap:10px;min-height:40px;width:100%;padding:8px 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--muted);font-size:13px;line-height:22px;text-align:left;white-space:nowrap}
-.settings-nav .settings-nav-item:hover{background:var(--card-subtle);color:var(--text)}.settings-nav .settings-nav-item[aria-current=page]{background:var(--accent-bg);color:var(--accent-bright);font-weight:700}
+.settings-nav .settings-nav-item:hover{background:var(--card-subtle);color:var(--text)}
 .settings-modal .settings-content{padding:24px;scroll-behavior:smooth;min-width:0;min-height:0;scroll-padding-block:24px}
 .settings-group{display:flex;flex-direction:column;gap:20px;min-width:0;scroll-margin-block-start:0}
 .settings-group>:is(.settings-section,.migration-panel){padding:20px;border:1px solid var(--line-soft);border-radius:12px;margin:0;background:var(--panel);min-width:0}
