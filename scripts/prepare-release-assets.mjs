@@ -23,7 +23,12 @@ for (const name of mobilePaths) {
 }
 if (!mobileFiles['index.html'] || !mobileFiles['app.js']) throw Error('휴대폰 화면의 시작 파일을 찾지 못했습니다.');
 mobileFiles['qr-decoder.js']=await decoder.qrDecoderSource();
-await writeFile(join(directory,`Flowrium-${version}-mobile-v1.json`),JSON.stringify({format:1,version,files:mobileFiles})+'\n','utf8');
+const images={};
+for (const name of ['icon-192.png','icon-512.png']) {
+  const image=execFileSync('git',['show',commit+':electron/mobile/'+name],{cwd:root});
+  images[name]=image.toString('base64');
+}
+await writeFile(join(directory,`Flowrium-${version}-mobile-v1.json`),JSON.stringify({format:1,version,files:mobileFiles,images})+'\n','utf8');
 for(const [source,name] of [['install.sh','install.sh'],['install.ps1','install.ps1'],['scripts/installer-support.cjs','flowrium-install-support.cjs']])await copyFile(join(root,source),join(directory,name));
 const file=join(directory,`Flowrium-${version}-source.tar.gz`),temporary=file+'.tmp';
 const child=spawn('git',['archive','--format=tar',`--prefix=Flowrium-${version}/`,commit],{cwd:root,stdio:['ignore','pipe','inherit']});

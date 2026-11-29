@@ -10,6 +10,8 @@ const downloadBase = 'https://github.com/hyeondk/flowrium/releases/download/';
 const maxBundle = 4 * 1024 * 1024;
 const required = ['index.html', 'app.js', 'navigation.js', 'style.css', 'mobile-shell.css', 'install.css', 'install.js', 'confirmation.js', 'mobile-update.js', 'sw.js', 'manifest.webmanifest', 'model-display.js', 'chatgpt.svg'];
 const assetName = /^[a-z0-9][a-z0-9.-]{0,79}\.(js|css|html|webmanifest|svg)$/;
+const iconSizes = new Map([['icon-192.png', 192], ['icon-512.png', 512]]);
+const pngHeader = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
 
 function compatibleAsset(release, version) {
   const name = 'Flowrium-' + version + '-mobile-v1.json';
@@ -34,7 +36,22 @@ function unpack(bytes, asset) {
       Object.keys(files).length > 128 ||
       Object.entries(files).some(([name, value]) => !assetName.test(name) || typeof value !== 'string' || !value.length))
     throw Error('현재 데스크톱과 호환되는 모바일 화면 파일을 읽지 못했습니다.');
-  return {version:asset.version, files:new Map(Object.entries(files)), bytes};
+  const content = new Map(Object.entries(files));
+  // Old desktop versions ignore the optional image map and keep their bundled icons.
+  if (bundle.images !== undefined) {
+    if (!bundle.images || typeof bundle.images !== 'object' || Array.isArray(bundle.images))
+      throw Error('모바일 아이콘의 파일 형식을 확인할 수 없습니다.');
+    for (const [name, value] of Object.entries(bundle.images)) {
+      const size = iconSizes.get(name);
+      if (!size || typeof value !== 'string') throw Error('모바일 아이콘의 파일 형식을 확인할 수 없습니다.');
+      const png = Buffer.from(value, 'base64');
+      if (png.length < 33 || png.toString('base64') !== value || !png.subarray(0, 16).equals(pngHeader) ||
+          png.readUInt32BE(16) !== size || png.readUInt32BE(20) !== size)
+        throw Error('모바일 아이콘의 파일 크기 또는 형식을 확인할 수 없습니다.');
+      content.set(name, png);
+    }
+  }
+  return {version:asset.version, files:content, bytes};
 }
 
 class MobileUpdater {

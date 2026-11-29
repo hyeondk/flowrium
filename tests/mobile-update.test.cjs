@@ -22,14 +22,14 @@ test('휴대폰 마크다운 엔진은 설치한 공식 배포본과 MIT 고지�
   assert.equal(included,'/*\n'+license+'*/\n'+source.split('//# sourceMappingURL=')[0].trimEnd()+'\n');
 });
 
-async function mockRelease() {
+async function mockRelease(images) {
   const files = {};
   const root = path.resolve(__dirname,'../electron/mobile');
   for (const name of await fs.readdir(root)) {
     if (/\.(js|css|html|svg|webmanifest)$/.test(name)) files[name] = await fs.readFile(path.join(root,name),'utf8');
   }
   files['style.css'] += '\n/* 갱신한 화면 */';
-  const bytes = Buffer.from(JSON.stringify({format:1,version:next,files}));
+  const bytes = Buffer.from(JSON.stringify({format:1,version:next,files,images}));
   const name = 'Flowrium-' + next + '-mobile-v1.json', url = official + next + '/' + name;
   const asset = {name,size:bytes.length,digest:'sha256:'+createHash('sha256').update(bytes).digest('hex'),browser_download_url:url};
   const data = {tag_name:next,draft:false,prerelease:false,assets:[asset]};
@@ -45,6 +45,21 @@ async function mockRelease() {
   };
   return fixture;
 }
+
+test('모바일 업데이트의 아이콘은 허용된 PNG와 크기를 확인한 뒤 원래 바이트로 제공한다',async t=>{
+  const directory=await profile(t);
+  const png=await fs.readFile(path.resolve(__dirname,'../electron/mobile/icon-192.png'));
+  const release=await mockRelease({'icon-192.png':png.toString('base64')});
+  const updater=new MobileUpdater({version:current,directory,fetchImpl:release.fetchImpl});
+  await updater.check();
+  await updater.apply(next,()=>{});
+  assert.deepEqual(updater.contents('icon-192.png'),png);
+  const badRelease=await mockRelease({'icon-512.png':png.toString('base64')});
+  const wrongSize=new MobileUpdater({version:current,fetchImpl:badRelease.fetchImpl});
+  await wrongSize.check();
+  await assert.rejects(wrongSize.apply(next,()=>{}),/아이콘의 파일 크기/);
+  assert.equal(wrongSize.version,current);
+});
 
 async function profile(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(),'flowrium-mobile-update-'));

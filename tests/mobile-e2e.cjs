@@ -147,12 +147,13 @@ async function run() {
     const mobileOrigin = new URL(remote.localUrl).origin;
     const mobilePage = await (await fetch(mobileOrigin + '/')).text();
     const touchIcon = mobilePage.match(/rel="apple-touch-icon"[^>]+href="([^"]+)"/)?.[1];
-    assert.equal(touchIcon, '/icon.png?v=flowrium-f');
+    assert.equal(touchIcon, '/icon-512.png?v=flowrium-mobile-f');
     const touchResponse = await fetch(mobileOrigin + touchIcon);
     assert.equal(touchResponse.headers.get('content-type'), 'image/png');
-    assert.deepEqual(Buffer.from(await touchResponse.arrayBuffer()), await fs.readFile(path.join(__dirname, '../assets/flowrium.png')));
+    assert.deepEqual(Buffer.from(await touchResponse.arrayBuffer()), await fs.readFile(path.join(__dirname, '../electron/mobile/icon-512.png')));
     const manifest = await (await fetch(mobileOrigin + '/manifest.webmanifest')).json();
     assert.equal(manifest.id, '/', '홈 화면 앱의 기존 설치 식별자를 유지합니다.');
+    assert(manifest.icons.some(icon=>icon.sizes==='512x512'&&icon.purpose.split(' ').includes('maskable')));
     for (const { src, sizes } of manifest.icons) {
       const response = await fetch(mobileOrigin + src);
       assert.equal(response.headers.get('content-type'), 'image/png');
@@ -185,6 +186,21 @@ async function run() {
       (r) => new URL(r.url()).pathname === "/api/mobile/state",
     );
     await verifyDashboardLoading(page, remote.localUrl);
+    const icons=await page.evaluate(async urls=>Promise.all(urls.map(async url=>{
+      const image=await createImageBitmap(await (await fetch(url)).blob());
+      const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+      const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+      const data=ctx.getImageData(0,0,image.width,image.height).data;
+      let transparent=0,whiteEdge=0;
+      for(let i=0;i<data.length;i+=4){
+        if(data[i+3]!==255)transparent++;
+        const pixel=i/4,x=pixel%image.width,y=Math.floor(pixel/image.width);
+        if((x===0||y===0||x===image.width-1||y===image.height-1)&&Math.min(data[i],data[i+1],data[i+2])>=250)whiteEdge++;
+      }
+      return {transparent,whiteEdge};
+    })),manifest.icons.map(icon=>icon.src));
+    assert.deepEqual(icons,[{transparent:0,whiteEdge:0},{transparent:0,whiteEdge:0}]);
+    assert.equal(await page.locator('#home img').getAttribute('src'),manifest.icons[0].src);
     const firstState = await (await stateResponse).json();
     assert.equal(firstState.sessions[0].messages.length, 0);
     assert.equal(firstState.sessions[0].messageCount, 121);
