@@ -52,6 +52,14 @@
   display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:0;
 }
 .settings-modal .settings-section.settings-compact-panel > header > p {margin:0;line-height:20px}
+.settings-modal .settings-section:is(.claude-import-panel,.codex-transfer-panel) {container-type:inline-size}
+.settings-modal .settings-section:is(.claude-import-panel,.codex-transfer-panel) > header > .settings-compact-heading {min-height:28px;justify-content:flex-start}
+@container (min-width:680px) {
+  .settings-modal .settings-group > .settings-section:is(.claude-import-panel,.codex-transfer-panel) > header {
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+  }
+  .settings-modal .settings-section:is(.claude-import-panel,.codex-transfer-panel) > header > p {text-align:end;font-size:12px}
+}
 .settings-modal .settings-section.settings-compact-panel > form {display:grid;gap:var(--settings-row-gap);min-width:0}
 .settings-compact-heading {
   display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;

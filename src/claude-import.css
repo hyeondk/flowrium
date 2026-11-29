@@ -6,6 +6,11 @@
 .claude-import-actions .button {
   white-space: nowrap;
 }
+.settings-modal .claude-import-heading .button {
+  min-height: 28px;
+  padding: 2px 6px;
+  font-size: 12px;
+}
 .claude-import-preview {
   display: grid;
   gap: 8px;
