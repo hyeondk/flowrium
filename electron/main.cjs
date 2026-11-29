@@ -572,6 +572,25 @@ async function launch() {
     canRun:()=>!quitting&&!migrationTransition&&!importRestartRequired&&!security.locked&&!security.loggingOut&&!updater.isInstalling(),
     isBusy:()=>activeForegroundOperations>1||migrationTransition||migration?.busy||updater.isInstalling()||controller.runs.size>0||controller.editingSessions.size>0||controller.analysisRuns?.size>0||workflowRuntime.isBusy()||teamRuntime.isBusy(),
   });
+  const claudeCode=require('./claude-import.cjs').createClaudeCodeImport({store});
+  function claudeCodeGuard() {
+    const {accountRevision,epoch}=security;
+    const guard=()=>{
+      if(quitting||security.locked||security.loggingOut||security.accountRevision!==accountRevision||
+        security.epoch!==epoch||migrationTransition||importRestartRequired||migration?.busy||updater.isInstalling())
+        throw Error('잠금과 계정 전환 또는 업데이트를 마친 뒤 Claude Code 대화를 다시 열어 주세요.');
+    };
+    guard();
+    return guard;
+  }
+  register('listClaudeCodeSessions', projectId=>claudeCode.list(projectId,claudeCodeGuard()));
+  register('importClaudeCodeSessions', (projectId,ids)=>claudeCode.importSessions(projectId,ids,claudeCodeGuard()));
+  register('openClaudeCodeSession', async id=>{
+    const guard=claudeCodeGuard();
+    const original=await claudeCode.resolve(id,guard);
+    guard();
+    return require('./claude-terminal.cjs').openClaudeCodeTerminal(original,{guard});
+  });
   require('./trash.cjs').registerTrash(register,store,controller,{
     accountRevision:()=>security.accountRevision,
     accountOwner:()=>security.data.accountOwner||'unverified:'+security.accountRevision,
@@ -747,6 +766,7 @@ async function launch() {
     "chatgpt-desktop": "https://learn.chatgpt.com/docs/app",
     "codex-docs": "https://learn.chatgpt.com/docs/app-server",
     "claude-console": "https://platform.claude.com/settings/keys",
+    "claude-code-docs": require('./claude-terminal.cjs').claudeCodeInstallGuide,
     "download-docs":
       "https://docs.github.com/ko/pages/getting-started-with-github-pages/creating-a-github-pages-site",
   };

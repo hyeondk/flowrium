@@ -1595,7 +1595,7 @@ function chat(root) {
   if (!s) return projects(root);
   const provider=sessionProvider(s), connected=providerConnected(provider);
   root.append(chatHeading(s,provider));
-  if(!s.scope)folderGuide(root,project(s.projectId));
+  if(!s.scope&&!s.claudeCodeArchive)folderGuide(root,project(s.projectId));
   const pending = data.approvals.filter((a) => a.sessionId === s.id);
   if (pending.length) approvals(pending, root);
   if (historyError) {
@@ -1620,7 +1620,7 @@ function chat(root) {
     block.dataset.messageId = m.id;
     const citations=presentCitations(m.text||'',m.role,running(s.id)&&m.id===s.lastMessageId);
 
-    const meta=node('div',undefined,'mobile-message-meta'),clock=chatClock(m.createdAt);
+    const meta=node('div',undefined,'mobile-message-meta'),clock=m.sourceTimestampUnknown?null:chatClock(m.createdAt);
     const bubble=node('div',undefined,'mobile-message-bubble'),bubbleRow=node('div',undefined,'mobile-message-row');
     if(m.role==='assistant'){
       const claude=m.provider==='claude';
@@ -1684,6 +1684,10 @@ function chat(root) {
     }
     if(waitingRequests.some(item=>item.error&&queuedInputView(item).canResume))queue.append(action("대기 지시 다시 시작",()=>run(async()=>{if(!mayStartProjectWork(s.projectId))return;await call("resumeQueuedMessages",s.id);await loadQueue()})));
     root.append(queue);
+  }
+  if(s.claudeCodeArchive){
+    root.append(node('p','가져온 Claude Code 대화입니다. 데스크톱 Flowrium에서 Claude Code로 이어서 열 수 있어요.','hint'));
+    return;
   }
   const dock=node('div',undefined,'mobile-chat-dock'), form=node('form',undefined,'chat-compose'), draftId='chat/'+s.id;
   form.setAttribute('aria-label','작업 요청');

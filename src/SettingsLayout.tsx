@@ -1,9 +1,8 @@
 import {createContext,useContext,useEffect,useId,useLayoutEffect,useRef,useState,type KeyboardEvent,type ReactNode} from 'react';
-import {ChevronRight} from 'lucide-react';
 import './settings-layout.css';
 const groups=[['general','일반'],['categories','카테고리 관리'],['security','보안'],['remote','휴대폰'],['voice','음성'],['account','계정과 모델'],['appearance','화면']] as const;
 type GroupId=typeof groups[number][0];
-const horizontalTabs='(max-width: 760px)';
+const horizontalTabs='(max-width: 760px), (max-height: 720px)';
 const SettingsContext=createContext<{selected:GroupId;prefix:string}|null>(null);
 export function useSettingsSection(id:GroupId){
  const state=useContext(SettingsContext);
@@ -70,7 +69,7 @@ export default function SettingsLayout({children,initialGroup='general'}:{childr
    {groups.map(([id,label])=><button type="button" role="tab" key={id} id={`${prefix}-nav-${id}`} data-settings-target={id} className="settings-nav-item"
     aria-selected={selected===id} aria-controls={`${prefix}-panel-${id}`} tabIndex={focused===id?0:-1}
     onFocus={()=>setFocused(id)} onClick={()=>{setSelected(id);setFocused(id);}}>
-    <span>{label}</span><ChevronRight size={15} aria-hidden="true"/>
+    {label}
    </button>)}
   </div>
   <div className="modal-content settings-content" ref={content}>{children}</div>

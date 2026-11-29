@@ -30,11 +30,11 @@ async function openSettings(page,group) {
  return dialog;
 }
 
-async function verifyCategoryTabs(dialog,width){
+async function verifyCategoryTabs(dialog,width,height){
  const menu=dialog.getByRole('tablist',{name:'설정 분류',exact:true});
  const first=menu.getByRole('tab',{name:'일반',exact:true}),category=menu.getByRole('tab',{name:'카테고리 관리',exact:true});
  const last=menu.getByRole('tab',{name:'화면',exact:true}),panel=dialog.getByRole('tabpanel',{name:'카테고리 관리',exact:true});
- const horizontal=width<=760;
+ const horizontal=width<=760||height<=720;
  await expect(menu).toHaveAttribute('aria-orientation',horizontal?'horizontal':'vertical');
  await first.click();
  await first.press(horizontal?'ArrowRight':'ArrowDown');
@@ -45,10 +45,19 @@ async function verifyCategoryTabs(dialog,width){
  await expect(category).not.toHaveAttribute('aria-expanded');
  await expect(menu.getByRole('tab',{selected:true})).toHaveCount(1);
  await expect(panel).toBeVisible();
- const activeArrow=category.locator('svg.lucide-chevron-right');
- await expect(activeArrow).toBeVisible();
- await expect(activeArrow).toHaveCSS('transform','none');
- await expect(first.locator('svg.lucide-chevron-right')).toHaveCSS('transform','none');
+ await expect(menu.locator('svg.lucide-chevron-right')).toHaveCount(0);
+ const dividerStyles=tab=>tab.evaluate(el=>{
+  const style=getComputedStyle(el,'::after');
+  return {content:style.content,width:parseFloat(style.width),height:parseFloat(style.height),
+    right:parseFloat(style.insetInlineEnd),bottom:parseFloat(style.insetBlockEnd)};
+ });
+ for (const tab of (await menu.getByRole('tab').all()).slice(0,-1)){
+  const line=await dividerStyles(tab);
+  assert.equal(line.content,'""','선택과 무관하게 박스 사이에 구분선 표시');
+  assert(horizontal?line.width<=1.1&&line.height>=16&&line.right<0:line.height<=1.1&&line.width>=72&&line.bottom<0,
+    '박스 배치에 따라 바깥 여백에 길쭉한 구분선 표시');
+ }
+ assert.equal((await dividerStyles(last)).content,'none','마지막 박스 뒤에는 구분선 없음');
  const background=()=>category.evaluate(async el=>{
   void getComputedStyle(el).backgroundColor;
   await Promise.allSettled(el.getAnimations().map(animation=>animation.finished));
@@ -59,7 +68,6 @@ async function verifyCategoryTabs(dialog,width){
  await category.click();
  await expect(panel).toBeVisible();
  assert.equal(await background(),selectedBackground);
- await expect(activeArrow).toHaveCSS('transform','none');
  await category.press('End');
  await expect(last).toBeFocused();
  await last.press('Home');
@@ -325,8 +333,15 @@ async function run(){
   await firstRestored.waitFor({state:'detached'});
   console.log('첫 설정 자동 저장 / 백그라운드 대화 목록 응답 대기 중 디스크 저장 / 즉시 닫기 / 재열기와 앱 재실행 복원 통과');
   const dialog=await openSettings(page);await settledLayout(dialog);
-  for(const [width,height]of [[1440,1000],[800,1000],[390,844],[320,844]]){
-   await page.setViewportSize({width,height});await verifyCategoryTabs(dialog,width);
+  for(const [width,height]of [[1440,1000],[800,600],[390,844],[320,600]]){
+   await page.setViewportSize({width,height});await verifyCategoryTabs(dialog,width,height);
+   if(process.env.FLOWRIUM_SETTINGS_LAYOUT_DIR && (width===1440||width===320)){
+    const output=path.resolve(process.env.FLOWRIUM_SETTINGS_LAYOUT_DIR);
+    await fs.mkdir(output,{recursive:true});
+    await dialog.getByRole('tablist',{name:'설정 분류',exact:true}).screenshot({
+     path:path.join(output,width===1440?'flowrium-settings-horizontal-dividers-261129_01.png':'flowrium-settings-vertical-dividers-261129_01.png'),animations:'disabled',
+    });
+   }
    await dialog.getByRole('tab',{name:'보안',exact:true}).click();
    await page.waitForFunction(()=>{const panel=document.querySelector('.security-panel'),content=document.querySelector('.settings-content');if(!panel||!content)return false;const p=panel.getBoundingClientRect(),c=content.getBoundingClientRect();return p.top>=c.top-1&&p.top<c.top+70;});await settledLayout(dialog);
    const m=await page.evaluate(()=>{

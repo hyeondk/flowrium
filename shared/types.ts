@@ -78,6 +78,7 @@ export interface ChatAttachment {id:string;name:string;type:string;size:number;s
 export interface QueuedMessage {id:string;text:string;mode:Mode;provider?:AIProvider;model?:string|null;effort?:Effort;speed?:Speed;attachments:ChatAttachment[];codexReferences?:CodexReference[];createdAt:string;status:"queued"|"sending"|"sent"|"cancelled";owner:string;sentAt?:string;waitingForWriter?:boolean;branchSessionId?:string;error?:string;nativeQueueAvailable?:boolean;nativeDelivery?:'submitting'|'queued'|'uncertain';nativeCleared?:boolean}
 export interface Message {
   provider?: AIProvider;
+  sourceTimestampUnknown?: true;
   workStartedAt?: string;
   workCompletedAt?: string;
   progressCommentary?: true;
@@ -110,6 +111,7 @@ export interface WorkStep {
 }
 export interface Session {
   provider?: AIProvider;
+  claudeCode?: {sessionId:string};
   defaultProjectMode?: "build";
   desktopThread?: {threadId:string;cwd:string;ownerHash:string};
   codexLink?:CodexTransferLink;
@@ -247,6 +249,9 @@ export interface FlowriumAPI
     ProjectDetailsAPI,
     ActivityAPI,
     TerminalAPI {
+  listClaudeCodeSessions(projectId:string):Promise<{sessions:{id:string;title:string;updatedAt?:string}[]}>;
+  importClaudeCodeSessions(projectId:string,sessionIds:string[]):Promise<{sessions:{id:string;title:string}[];imported:number;alreadyImported:number}>;
+  openClaudeCodeSession(id:string):Promise<unknown>;
   startupAppearance?: Pick<Settings, "theme" | "accentColor">;
   previewAppearance?(appearance: Pick<Settings, "theme" | "accentColor">): void;
   reactMessage(input:{sessionId:string;messageId:string;liked:boolean}):Promise<Session>;
@@ -310,7 +315,7 @@ export interface FlowriumAPI
     decision: "accept" | "decline";
   }): Promise<void>;
   openExternal(
-    target: "chatgpt" | "chatgpt-desktop" | "codex-docs" | "claude-console" | "download-docs" | "downloads",
+    target: "chatgpt" | "chatgpt-desktop" | "codex-docs" | "claude-console" | "claude-code-docs" | "download-docs" | "downloads",
   ): Promise<void>;
   openChatWebLink(url: string): Promise<void>;
   copyText(text: string): Promise<void>;

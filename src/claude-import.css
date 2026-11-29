@@ -1,0 +1,123 @@
+.settings-modal .settings-section.claude-import-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding-block: 14px;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.settings-modal .claude-import-panel > header,
+.claude-import-panel p,
+.claude-import-panel h4 {
+  margin: 0;
+}
+.claude-import-panel .field-label,
+.claude-import-panel select {
+  min-width: 0;
+  width: 100%;
+}
+.claude-import-panel select {
+  text-overflow: ellipsis;
+}
+.claude-import-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 2px;
+}
+.claude-import-heading h3 svg {
+  flex: none;
+}
+.settings-modal .claude-import-panel > header p {
+  margin-top: 4px;
+}
+.settings-modal .claude-import-panel .field-label {
+  gap: 4px;
+  margin: 0;
+}
+.settings-modal .claude-import-panel .settings-buttons {
+  margin-top: 0;
+}
+.claude-import-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.claude-import-heading .button,
+.claude-import-actions .button {
+  white-space: nowrap;
+}
+.settings-modal .claude-import-heading .button {
+  min-height: 28px;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+.settings-modal .claude-import-actions :is(.button, select) {
+  min-height: 36px;
+}
+.claude-import-preview {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+}
+.claude-import-preview-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.claude-import-list {
+  max-height: min(35vh, 300px);
+  overflow: auto;
+  margin: 0;
+  padding: 4px 8px;
+  list-style: none;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+}
+.claude-import-list > li + li {
+  border-top: 1px solid var(--line-soft);
+}
+.claude-import-entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 4px;
+}
+.claude-import-entry > span:last-child {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.claude-import-entry strong {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.claude-import-entry time {
+  font-size: 12px;
+  color: var(--muted);
+}
+.claude-import-list .claude-import-open {
+  justify-content: space-between;
+  width: 100%;
+  text-align: start;
+  white-space: normal;
+}
+.claude-import-open > span {
+  min-width: 0;
+}
+.claude-import-open > svg {
+  flex: none;
+}
+.claude-import-panel .claude-import-error {
+  color: var(--danger);
+}
+@media (pointer: coarse) {
+  .settings-modal .claude-import-panel :is(.claude-import-heading .button, .claude-import-actions .button, .claude-import-actions select) {
+    min-height: 44px;
+  }
+}

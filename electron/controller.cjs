@@ -306,6 +306,7 @@ class Controller extends EventEmitter {
     require('./model-speed.cjs').serviceTier(input.speed);
     if (input.model) text(input.model, "모델", 300);
     const session = this.store.session(input.sessionId);
+    if (session.claudeCode) throw new Error('가져온 대화는 Claude Code에서 이어서 열어 새 메시지를 보내 주세요.');
     const settings = this.store.state.settings;
     const {providerFor,allowsParallel}=require('./ai-provider.cjs');
     const provider = providerFor(session, input.provider, settings);

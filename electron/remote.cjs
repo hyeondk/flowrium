@@ -41,7 +41,8 @@ function mobileSummary(s, runs, deciding, revision, activity, external, settings
     defaultProjectMode: s.defaultProjectMode,
     completedContinuationId:s.completedContinuationId,
     scope: s.scope,
-    provider: providerFor(s, defaultProvider, settings),
+    ...(s.claudeCode && {claudeCodeArchive:true}),
+    provider: s.claudeCode?'claude':providerFor(s, defaultProvider, settings),
     ...(settings.providerMode!=='mixed'&&bound&&{providerLocked:true}),
     ...(settings.claudeEnabled&&runs.length>0&&{runningProviders:runs.map(run=>run.provider||'codex')}),
     canCompleteWaiting: executionState==='waiting',
@@ -50,7 +51,7 @@ function mobileSummary(s, runs, deciding, revision, activity, external, settings
     activity,
     messageCount: s.messages.length,
     lastMessageId: s.messages.at(-1)?.id,
-    recommendationMessageId: latestFollowupAnswer(s)?.id ?? null,
+    recommendationMessageId: s.claudeCode?null:latestFollowupAnswer(s)?.id ?? null,
     messages: [],
     workflow: s.workflow && {
       kind: s.workflow.kind,
@@ -118,6 +119,7 @@ function mobileMessages(s, params, revision) {
       messages.push({
         id: m.id,
         createdAt: m.createdAt,
+        ...(m.sourceTimestampUnknown && {sourceTimestampUnknown:true}),
         role: m.role,
         ...(m.provider==='claude' && {provider:'claude'}),
         text: visible ? text : toolLabel,
@@ -135,7 +137,7 @@ function mobileMessages(s, params, revision) {
     }
   }
   const recommendationPage=progress && !params.has('before');
-  const suggestion=recommendationPage && originalAnswerFollowups(s)[0];
+  const suggestion=recommendationPage && !s.claudeCode && originalAnswerFollowups(s)[0];
   return {
     code: 200,
     value: {

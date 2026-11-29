@@ -51,6 +51,13 @@ function validateSession(session, projectId) {
     if(!link || typeof link.threadId!=='string' || !link.threadId || link.threadId.length>300 || typeof link.cwd!=='string' || !path.isAbsolute(link.cwd) || !/^[a-f0-9]{64}$/.test(link.ownerHash))throw Error('로컬 대화 연결 정보를 확인해 주세요.');
   }
   if(session.codexLink!==undefined)require("./codex-transfer-link.cjs").validateLink(session.codexLink);
+  if (session.claudeCode !== undefined) {
+    const link = session.claudeCode;
+    if (!link || Object.keys(link).length !== 1 || typeof link.sessionId !== 'string' ||
+        link.sessionId.length !== 36 || !UUID.test(link.sessionId) || session.provider !== 'claude' || session.scope ||
+        session.threadId || session.sourceThreadId || session.codexLink || session.desktopThread)
+      throw Error('가져온 Claude Code 대화의 원본 정보를 확인해 주세요.');
+  }
   require('./ai-provider.cjs').checkedProvider(session.provider);
   if(session.defaultProjectMode!==undefined && session.defaultProjectMode!=='build')throw Error('저장된 프로젝트 작업 범위를 확인해 주세요.');
   if(session.scope!==undefined&&!['general','integrated'].includes(session.scope))throw Error('대화 종류를 확인해 주세요.');
@@ -75,6 +82,8 @@ function validateSession(session, projectId) {
         "저장된 메시지 형식이 올바르지 않습니다. 원본은 보존됩니다.",
       );
     if(message.sourceOnly!==undefined && (message.sourceOnly!==true || !message.requestSource))throw Error('긴 요청 원문 참조를 확인해 주세요.');
+    if (message.sourceTimestampUnknown !== undefined && message.sourceTimestampUnknown !== true)
+      throw Error('가져온 메시지의 시간 정보를 확인해 주세요.');
     if(message.requestSource!==undefined) {
       const source=require("./chat-request-source.cjs").checkedRequestSource(message.requestSource);
       if(message.role!=="user" || source.name!=="request.txt" || source.type!=="text/plain")throw Error("긴 요청 원문 정보를 확인해 주세요.");

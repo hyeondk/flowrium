@@ -66,6 +66,7 @@ import RepositoryPanel from "./RepositoryPanel";
 import { ConversationTools } from "./ConversationTools";
 import ChatModelPicker,{AccountSpeedPreference,type ChatModelSelection} from './ChatModelPicker';
 import ClaudeConnectionPanel,{useClaudeConnection} from './ClaudeConnectionPanel';
+import ClaudeImportPanel from './ClaudeImportPanel';
 import ProviderModeDialog,{ProviderModeSetting} from './ProviderModeDialog';
 import {conversationOwnerProvider,conversationTabProvider,savedConversationProvider,ProviderModelsContext,providerNames,ProviderSelect} from './ProviderSelect';
 import Workbench, { WorkSessionControls } from "./Workbench";
@@ -1657,7 +1658,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
                       </span>
                       <h2 title={session.title}>{session.title}</h2>
                     </div>
-                    <div className="session-actions">
+                    {!session.claudeCode&&<div className="session-actions">
                       <ChatContextMeter context={chatContext}/>
                         <details className="session-details" key={`connection:${session.id}`} onToggle={event=>setWorkToolsSession(event.currentTarget.open ? session.id : undefined)}>
                           <summary aria-label="대화 연결 및 작업 도구" title="대화 연결 및 작업 도구"><Settings2 size={16}/></summary>
@@ -1670,7 +1671,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
                           </div>
                         </details>
                       <ConversationTools onHandoff={handoff} onNew={newSession} onExport={async()=>{try{if(await api?.exportSession(session.id))notify("작업 대화를 내보냈습니다.");}catch(error){fail(error);}}} onDelete={()=>setDeletionTarget({kind:"session",id:session.id,name:session.title})} key={`tools:${session.id}`} session={session} models={models} running={workActive} onOpen={openWork} onChange={rememberSession} notify={notify} fail={fail} defaults={data.settings.chatDefaults} defaultModel={data.settings.model} onDefaults={chatDefaults=>setData(old=>({...old,settings:{...old.settings,chatDefaults}}))} onRewind={draft=>setDrafts(prev=>({...prev,[draftKey]:{text:draft.text,mode,attachments:draft.attachments}}))} />
-                    </div>
+                    </div>}
                   </div>
                   {session.compacting && <p className="chat-context" role="status">문맥 압축 중</p>}
                   {queued && queue}
@@ -1721,7 +1722,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
                             </strong>
                           </div>}
                           <div className="message-bubble-row">
-                          {message.role==="user"&&<ChatMessageTime createdAt={message.createdAt}/>}
+                          {message.role==="user"&&!message.sourceTimestampUnknown&&<ChatMessageTime createdAt={message.createdAt}/>}
                           <div className="message-bubble">
                           <CodexReferenceList value={message.codexReferences}/>
                           {Boolean(message.attachments?.length)&&conversationProject&&<ChatAttachmentList projectId={conversationProject.id} items={message.role==="assistant"?message.attachments!.filter(a=>!presentCitations(message.text).references.some(r=>r.attachmentId===a.id)):message.attachments!}/>}
@@ -1769,7 +1770,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
                                   }}
                                 />
                               </>}
-                              {message.role!=="user"&&<ChatMessageTime createdAt={message.createdAt}/>}
+                              {message.role!=="user"&&!message.sourceTimestampUnknown&&<ChatMessageTime createdAt={message.createdAt}/>}
                             </span>
                         </div>
                       </article>
@@ -1824,7 +1825,14 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
                 </div>
               )}
               {workActive&&<LiveWorkTimeline key={draftKey} progress={workProgress}/>}
-              <div className="composer-area">
+              {session?.claudeCode ? <div className="composer-area">
+                <section className="composer-web-fallback" aria-label="가져온 Claude Code 대화">
+                  <p>Claude Code에서 가져온 대화입니다. 새 메시지는 Claude Code에서 이어서 보낼 수 있어요.</p>
+                  <button type="button" className="button secondary" onClick={()=>void api?.openClaudeCodeSession(session.id).catch(fail)}>
+                    <Terminal size={15} aria-hidden="true"/>Claude Code에서 이어서 열기
+                  </button>
+                </section>
+              </div> : <div className="composer-area">
                 {sessionApprovals.filter(event=>event.type!=="input" || !session).map(event=><DecisionRequestPanel key={event.requestId} event={event}/>)}
                 {draftError && <p role="alert" className="composer-draft-error">{draftError} <button onClick={retryDrafts}>초안 다시 불러오기</button></p>}
                 {chatProvider==='codex' && (!connection.authenticated && chatWebFallback?.key===draftKey ? <section className="composer-web-fallback" aria-label="브라우저에서 대화 이어가기">
@@ -1927,7 +1935,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
                   <span><ShieldCheck size={12}/>{session.scope === 'general' ? '일반 대화' : '프로젝트 현황 조회'}</span>
                   <span>줄바꿈 ⇧ ↵</span>
                 </div>}
-              </div>
+              </div>}
               {!session && (
                 <div className="recent-section">
                   <div className="section-heading">
@@ -2586,6 +2594,8 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
               </div>
               <ClaudeConnectionPanel enabled={claudeEnabled} connection={claude} onEnable={value=>saveSettings({claudeEnabled:value})}
                 onConsole={()=>void api?.openExternal('claude-console').catch(fail)}/>
+              <ClaudeImportPanel projects={data.projects.filter(project=>!project.conversationScope)}
+                onChanged={async()=>{await refreshDashboard();}} onOpen={openTransferredConversation}/>
               <CodexTransferPanel onChanged={refreshAfterCodexTransfer} onOpen={openTransferredConversation}/>
               <div className="settings-section">
                 <h3>

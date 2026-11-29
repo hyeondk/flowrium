@@ -122,7 +122,8 @@ label:has(>.ui-switch-control){display:flex!important;align-items:center!importa
 .settings-group{display:flex;flex-direction:column;gap:20px;min-width:0;scroll-margin-block-start:0}
 .settings-group>:is(.settings-section,.migration-panel){padding:20px;border:1px solid var(--line-soft);border-radius:12px;margin:0;background:var(--panel);min-width:0}
 .settings-group>h3{font-size:13px;line-height:22px;font-weight:700;color:var(--muted);margin:4px 0 -8px}
-@media(max-width:760px){.settings-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.settings-nav{flex-direction:row;gap:4px;padding:10px 16px;border-right:0;border-bottom:1px solid var(--line-soft);overflow-x:auto;overflow-y:hidden}.settings-nav .settings-nav-item{width:auto;flex:none;min-height:36px;padding:6px 12px}.settings-modal .settings-content{padding:16px;scroll-padding-block:16px}.settings-group{gap:16px}.settings-group>:is(.settings-section,.migration-panel){padding:16px}}
+@media(max-width:760px),(max-height:720px){.settings-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.settings-nav{flex-direction:row;padding:10px 16px;border-right:0;border-bottom:1px solid var(--line-soft);overflow-x:auto;overflow-y:hidden}.settings-nav .settings-nav-item{width:auto;flex:none;min-height:36px;padding:6px 12px}}
+@media(max-width:760px){.settings-modal .settings-content{padding:16px;scroll-padding-block:16px}.settings-group{gap:16px}.settings-group>:is(.settings-section,.migration-panel){padding:16px}}
 @media(prefers-reduced-motion:reduce){.settings-modal .settings-content{scroll-behavior:auto}}
 
 /* 행동 묶음의 보조 기능은 면을 나누지 않고 글자와 호버 상태로 구분합니다. */

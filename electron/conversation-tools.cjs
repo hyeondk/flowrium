@@ -52,6 +52,7 @@ function registerConversationTools(register,controller) {
     if(requested==='claude')delete next.speed;
   }
   if (input?.action === 'rename') return require('./chat-sync.cjs').rename(controller,session,text(input.title,'대화 이름',300));
+  if (session.claudeCode) throw Error('가져온 대화의 작업은 Claude Code에서 이어서 진행해 주세요.');
   if (input?.action === 'model') {
     if (editing.has(id)) throw Error('대화 설정을 저장하는 중입니다.');
     const model = input.model === '' ? undefined : text(input.model, '대화 모델', 300);

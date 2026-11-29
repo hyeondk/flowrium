@@ -1,5 +1,15 @@
-.settings-tab-layout .settings-nav .settings-nav-item {justify-content:space-between;gap:8px}
-.settings-tab-layout .settings-nav .settings-nav-item>svg {flex:none}
+.settings-tab-layout .settings-nav {gap:8px}
+.settings-tab-layout .settings-nav .settings-nav-item {position:relative}
+.settings-tab-layout .settings-nav-item:not(:last-child)::after {
+  position:absolute;content:"";pointer-events:none;
+  background:var(--line);border-radius:1px;
+}
+.settings-tab-layout .settings-nav[aria-orientation=vertical] .settings-nav-item:not(:last-child)::after {
+  inset-inline:12px;inset-block-end:-5px;height:1px;
+}
+.settings-tab-layout .settings-nav[aria-orientation=horizontal] .settings-nav-item:not(:last-child)::after {
+  inset-block:7px;inset-inline-end:-5px;width:1px;
+}
 .settings-tab-layout .settings-nav .settings-nav-item[aria-selected=true] {
   border-color:color-mix(in srgb,var(--accent) 18%,transparent);
   background:var(--accent-bg);color:var(--accent-bright);font-weight:700;
