@@ -1,3 +1,27 @@
+.settings-modal > .modal-header:has(+ .settings-tab-layout) {
+  padding-block:14px;
+}
+.settings-modal .settings-tab-layout .settings-nav {
+  padding-block:14px;
+}
+.settings-modal .settings-tab-layout .settings-content {
+  padding:20px;
+  scroll-padding-block:20px;
+  scroll-behavior:auto;
+}
+@media(min-width:761px) and (min-height:721px) {
+  .settings-modal .settings-tab-layout {grid-template-columns:160px minmax(0,1fr)}
+}
+@media(max-width:760px),(max-height:720px) {
+  .settings-modal .settings-tab-layout .settings-nav {padding-block:6px}
+  .settings-modal .settings-tab-layout .settings-content {padding:16px;scroll-padding-block:16px}
+}
+@media(max-width:600px) {
+  .modal-backdrop:has(> .settings-modal > .settings-tab-layout) {
+    padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right));
+  }
+  .settings-modal > .modal-header:has(+ .settings-tab-layout) {padding-block:12px}
+}
 @media(max-height:720px) {
   .settings-tab-layout .settings-nav {gap:8px}
   .settings-tab-layout .settings-nav .settings-nav-item {position:relative}
@@ -11,7 +35,6 @@
   border-color:color-mix(in srgb,var(--accent) 18%,transparent);
   background:var(--accent-bg);color:var(--accent-bright);font-weight:700;
 }
-.settings-modal .settings-tab-layout .settings-content {scroll-behavior:auto}
 .settings-modal .settings-tab-layout .settings-group {flex:none;gap:12px;opacity:1;transform:translateY(0)}
 .settings-tab-layout .settings-group[data-selected=true] {
   transition:opacity 180ms ease,transform 180ms ease,display 180ms allow-discrete;
@@ -32,7 +55,10 @@
 @media(prefers-reduced-motion:reduce) {
   .settings-tab-layout .settings-group[data-selected=true] {transition:none;transform:none}
 }
-.settings-modal .settings-tab-layout {height:var(--settings-reference-height,560px);flex:0 1 var(--settings-reference-height,560px)}
+.settings-modal .settings-tab-layout {height:var(--settings-reference-height,560px);max-height:840px;flex:0 1 var(--settings-reference-height,560px)}
+@media(pointer:coarse) {
+  .settings-modal .settings-tab-layout .settings-nav .settings-nav-item {min-height:44px}
+}
 .claude-connection-settings > label {
   display:flex;
   align-items:center;

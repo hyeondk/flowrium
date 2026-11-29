@@ -6,7 +6,7 @@
   word-break: keep-all;
   overflow-wrap: break-word;
 }
-.settings-modal .claude-import-panel > header,
+.settings-modal .settings-group > .settings-section.claude-import-panel > header,
 .claude-import-panel p,
 .claude-import-panel h4 {
   margin: 0;
@@ -32,6 +32,7 @@
 }
 .settings-modal .claude-import-panel > header p {
   margin-top: 4px;
+  line-height: 20px;
 }
 .settings-modal .claude-import-panel .field-label {
   gap: 4px;
@@ -60,8 +61,8 @@
 }
 .claude-import-preview {
   display: grid;
-  gap: 10px;
-  padding-top: 12px;
+  gap: 8px;
+  padding-top: 8px;
   border-top: 1px solid var(--line-soft);
 }
 .claude-import-preview-heading {
@@ -74,7 +75,7 @@
   max-height: min(35vh, 300px);
   overflow: auto;
   margin: 0;
-  padding: 4px 8px;
+  padding: 2px 6px;
   list-style: none;
   border: 1px solid var(--line-soft);
   border-radius: 10px;
@@ -84,21 +85,23 @@
 }
 .claude-import-entry {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 4px;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 4px;
 }
 .claude-import-entry > span:last-child {
   display: grid;
   min-width: 0;
-  gap: 4px;
+  gap: 2px;
 }
 .claude-import-entry strong {
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.4;
 }
 .claude-import-entry time {
   font-size: 12px;
+  line-height: 1.4;
   color: var(--muted);
 }
 .claude-import-list .claude-import-open {
@@ -117,7 +120,7 @@
   color: var(--danger);
 }
 @media (pointer: coarse) {
-  .settings-modal .claude-import-panel :is(.claude-import-heading .button, .claude-import-actions .button, .claude-import-actions select) {
+  .settings-modal .settings-section.claude-import-panel :is(.button, .text-input, .claude-import-entry) {
     min-height: 44px;
   }
 }

@@ -99,20 +99,39 @@ async function main() {
 
     const bounds = async () => panel.evaluate(node => {
       const rect = selector => node.querySelector(selector).getBoundingClientRect();
+      const header = node.querySelector('header');
+      const words = [...node.querySelectorAll('header p, .claude-import-entry strong')].flatMap(text => {
+        const content = text.firstChild;
+        return [...content.textContent.matchAll(/[가-힣]{2,}/g)].map(match => {
+          const range = document.createRange();
+          range.setStart(content, match.index);
+          range.setEnd(content, match.index + match[0].length);
+          return new Set([...range.getClientRects()].map(box => Math.round(box.top))).size;
+        });
+      });
       return {
+        viewport: innerWidth,
         panel: Math.ceil(node.getBoundingClientRect().width),
+        headerMargin: Number.parseFloat(getComputedStyle(header).marginBottom),
+        headerGap: rect('.claude-import-actions').top - header.getBoundingClientRect().bottom,
         controlBaselineDifference: Math.abs(rect('.claude-import-actions select').bottom - rect('.claude-import-actions button').bottom),
+        words,
         children: [...node.querySelectorAll('.claude-import-heading,.claude-import-actions,select,.settings-buttons,.claude-import-list')].map(element => ({
           width: Math.ceil(element.getBoundingClientRect().width), scroll: element.scrollWidth,
         })),
       };
     });
-    for (const width of [390, 320]) {
-      await page.setViewportSize({ width, height: 680 });
-      const layout = await bounds();
-      assert(layout.panel <= width, JSON.stringify(layout));
-      assert(layout.controlBaselineDifference <= 1, JSON.stringify(layout));
-      assert(layout.children.every(child => child.width <= layout.panel && child.scroll <= child.width + 1), JSON.stringify(layout));
+    for (const width of [320, 390, 800, 1440]) {
+      for (const height of [600, 1000]) {
+        await page.setViewportSize({ width, height });
+        const layout = await bounds();
+        assert(layout.panel <= layout.viewport, JSON.stringify(layout));
+        assert.equal(layout.headerMargin, 0, '가져오기 카드에 공용 헤더 여백이 겹치지 않음');
+        assert(layout.headerGap > 0 && layout.headerGap <= 12, JSON.stringify(layout));
+        assert(layout.controlBaselineDifference <= 1, JSON.stringify(layout));
+        assert(layout.words.every(lines => lines <= 1), '한글 어절을 한 줄에 유지');
+        assert(layout.children.every(child => child.width <= layout.panel && child.scroll <= child.width + 1), JSON.stringify(layout));
+      }
     }
     await page.setViewportSize({ width: 1280, height: 900 });
     await panel.getByRole('button', { name: '전체 선택', exact: true }).click();
@@ -147,7 +166,7 @@ async function main() {
     );
     await archived.getByRole('button', { name: 'Claude Code에서 이어서 열기' }).click();
     assert.deepEqual(await app.evaluate(() => globalThis.claudeImportUiTest.resume), [openedId]);
-    console.log('Claude Code 가져오기 UI 검증: API 키 없이 프로젝트별 조회 / 다중 선택 / 중복 처리 / 원본 보존 / 읽기 전용 대화 / 설치 안내 / 320·390px 배치');
+    console.log('Claude Code 가져오기 UI 검증: API 키 없이 프로젝트별 조회 / 다중 선택 / 중복 처리 / 원본 보존 / 읽기 전용 대화 / 설치 안내 / 320·390·800·1440px 일반·낮은 창 배치');
   } finally {
     if (app) await app.close();
     await fs.rm(temp, { recursive: true, force: true });

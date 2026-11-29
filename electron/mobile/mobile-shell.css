@@ -457,7 +457,7 @@ html[data-mobile-keyboard] .chat-compose:focus-within{scroll-margin-block:8px}
   --header-height:48px;
   --header-clearance:4px;
   --bar-height:calc(var(--header-height) + var(--safe-top) + var(--header-clearance));
-  --nav-floor:max(12px,calc(var(--safe-bottom) + 7px));
+  --nav-floor:max(10px,calc(var(--safe-bottom) + 5px));
   --header-fill:linear-gradient(to bottom,var(--panel) var(--safe-top),color-mix(in srgb,var(--panel) 94%,transparent));
 }
 
@@ -504,22 +504,24 @@ html[data-mobile-keyboard] #content[data-view=chat] {
 /* 작은 화면의 여백과 글꼴만 다듬고 브라우저 확대와 터치 영역을 유지한다. */
 :root[data-workspace-layout=compact] {
   font-size:93.75%;
-  --page-gutter:clamp(11px,3.5vw,18px);
+  --page-gutter:clamp(11px,3.2vw,16px);
+  --compact-page-width:580px;
   --compact-nav-height:max(54px,calc(1.1rem + 36px));
 }
-[data-workspace-layout=compact] body {font-size:max(12px,.8125rem);line-height:1.5}
+[data-workspace-layout=compact] body {font-size:max(12px,.8125rem);line-height:1.46}
+[data-workspace-layout=compact] :is(.bar,#content) {max-width:var(--compact-page-width)}
 [data-workspace-layout=compact] #home {gap:8px;font-size:max(14px,.9375rem)}
 [data-workspace-layout=compact] #home img {width:24px;height:24px}
 [data-workspace-layout=compact] #status {padding:4px 8px;font-size:max(10.5px,.6875rem)}
 [data-workspace-layout=compact] #content:where(:not([data-view=chat])) {
-  padding-bottom:calc(var(--compact-nav-height) + var(--nav-floor) + 15px);
+  padding-bottom:calc(var(--compact-nav-height) + var(--nav-floor) + 12px);
 }
 [data-workspace-layout=compact] #content[data-view=chat] {
   --chat-dock-bottom:calc(var(--compact-nav-height) + var(--nav-floor) + 8px);
 }
 [data-workspace-layout=compact][data-mobile-keyboard] #content[data-view=chat] {--chat-dock-bottom:calc(max(0px,100dvh - var(--mobile-visible-height,100dvh)) + 8px)}
-[data-workspace-layout=compact] #content h1 {margin-bottom:16px;font-size:clamp(23px,5.3vw,28px)}
-[data-workspace-layout=compact] #content h2 {font-size:max(16px,1rem)}
+[data-workspace-layout=compact] #content h1 {margin-bottom:12px;font-size:clamp(23px,5.3vw,28px);letter-spacing:-.025em}
+[data-workspace-layout=compact] #content h2 {font-size:max(16px,1rem);letter-spacing:-.015em}
 [data-workspace-layout=compact] #content .mobile-chat-heading h1 {margin:2px 0 0;font-size:max(14px,.9375rem)}
 [data-workspace-layout=compact] #content .mobile-markdown {font-size:.875rem;line-height:1.48}
 [data-workspace-layout=compact] #content[data-view=projects] {--dashboard-pad:clamp(12px,3.15vw,14.5px);--dashboard-gap:10px}

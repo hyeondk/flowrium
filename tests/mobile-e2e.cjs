@@ -249,6 +249,18 @@ async function run() {
       assert(regions.every(r=>Math.abs(r.left-regions[0].left)<1&&Math.abs(r.right-regions[0].right)<1&&r.padding>=12&&r.overflow<=1),JSON.stringify({width,regions}));
     }
     await page.setViewportSize({width:390,height:844});
+    const safeLayout=await page.evaluate(()=>{
+      const root=document.documentElement,nav=document.querySelector('#nav'),header=document.querySelector('.bar');
+      const top='--safe-top',bottom='--safe-bottom';
+      root.style.setProperty(top,'47px');root.style.setProperty(bottom,'34px');
+      try {
+        return {header:parseFloat(getComputedStyle(header).paddingTop),
+          bottom:innerHeight-nav.getBoundingClientRect().bottom,
+          targets:[...nav.querySelectorAll('button')].map(button=>button.getBoundingClientRect().height)};
+      } finally {root.style.removeProperty(top);root.style.removeProperty(bottom);}
+    });
+    assert(safeLayout.header>=47&&safeLayout.header<=53&&safeLayout.bottom>=34&&safeLayout.bottom<=41&&
+      safeLayout.targets.every(height=>height>=44),JSON.stringify(safeLayout));
     const settingsTab=page.locator('#nav [data-view=settings]');
     await settingsTab.click();
     await page.setViewportSize({width:320,height:844});
