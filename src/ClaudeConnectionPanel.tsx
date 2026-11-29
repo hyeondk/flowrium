@@ -65,11 +65,15 @@ export default function ClaudeConnectionPanel({ enabled, onEnable, connection, o
     } finally { setPendingEnabled(undefined); }
   }
 
-  return <section className="settings-section claude-connection-settings" aria-labelledby="claude-connection-title">
-    <h3 id="claude-connection-title"><Sparkles size={17} />Claude 연결</h3>
-    <p>Claude를 켜면 대화와 보고서에서 AI 서비스를 고를 수 있습니다.</p>
-    <label>
-      Claude 사용
+  return <section className="settings-section settings-compact-panel claude-connection-settings" aria-labelledby="claude-connection-title">
+    <header>
+      <div className="settings-compact-heading">
+        <h3 id="claude-connection-title"><Sparkles size={17} aria-hidden="true"/>Claude 연결</h3>
+      </div>
+      <p>Claude를 켜면 대화와 보고서에서 AI 서비스를 고를 수 있습니다.</p>
+    </header>
+    <label className="settings-compact-switch">
+      <span>Claude 사용</span>
       <AnimatedSwitch checked={pendingEnabled??enabled} onChange={event => void changeEnabled(event.target.checked)} disabled={!available || pendingEnabled!==undefined} />
     </label>
     {!available && <p className="field-hint">Claude 연결은 데스크톱 앱에서 설정할 수 있습니다.</p>}
@@ -90,8 +94,8 @@ export default function ClaudeConnectionPanel({ enabled, onEnable, connection, o
           <input className="text-input" type="password" value={key} autoComplete="off" autoCapitalize="none" spellCheck={false}
             disabled={busy} maxLength={512} onChange={event => setKey(event.target.value)} />
         </label>
-        <div className="settings-buttons">
-          <button type="button" className="button secondary" onClick={onConsole}>API 키 발급 <ExternalLink size={13} /></button>
+        <div className="settings-buttons settings-compact-actions">
+          <button type="button" className="button secondary" onClick={onConsole}>API 키 발급 <ExternalLink size={13} aria-hidden="true"/></button>
           {status?.configured && <>
             <button type="button" className="button secondary" disabled={busy} onClick={() => void refresh()}>Claude 연결 확인</button>
             <button type="button" className="button secondary" disabled={busy} onClick={() => { setKey(''); void configure({ remove: true }); }}>API 키 삭제</button>

@@ -164,32 +164,54 @@ export default function CodexPluginSettings({authenticated,reveal=false}:{authen
     finally{setWorking(false);}
   }
   if(!api?.readCodexPlugins)return null;
-  return <section ref={panel} className="settings-section codex-plugin-settings" aria-labelledby="codex-plugin-settings">
-    <header><h3 id="codex-plugin-settings">플러그인과 연결 앱</h3><button type="button" className="button secondary" disabled={!authenticated||preparing||working} onClick={refresh}><RefreshCw size={14}/>새로고침</button></header>
-    <p>프로젝트 대화에서 @를 입력하면 현재 계정에서 사용할 수 있는 도구를 선택할 수 있습니다.</p>
+  const connectApp=async(row:CodexPlugin,appId:string)=>{
+    await api.manageCodexPlugin({action:'connect',id:row.id,kind:row.kind,appId});
+    setNotice('공식 화면에서 연결한 뒤 새로고침해 주세요.');
+  };
+  return <section ref={panel} className="settings-section settings-compact-panel codex-plugin-settings" aria-labelledby="codex-plugin-settings">
+    <header><div className="settings-compact-heading"><h3 id="codex-plugin-settings">플러그인과 연결 앱</h3><button type="button" className="button secondary" disabled={!authenticated||preparing||working} onClick={refresh}><RefreshCw size={14}/>새로고침</button></div>
+      <p>프로젝트 대화에서 @를 입력하면 현재 계정에서 사용할 수 있는 도구를 선택할 수 있습니다.</p>
+    </header>
     {authenticated?<><div className="codex-plugin-tabs" aria-label="플러그인 목록">
       <button type="button" aria-pressed={tab==='catalog'} onClick={()=>show('catalog')}>설치한 도구</button>
       <button type="button" aria-pressed={tab==='available'} onClick={()=>show('available')}>새 도구 찾기</button>
     </div>
-    {tab==='available'&&<label>이름으로 찾기<input className="text-input" type="search" value={term} maxLength={120} onChange={event=>setTerm(event.target.value)}/></label>}
+    {tab==='available'&&<label className="settings-compact-field">이름으로 찾기<input className="text-input" type="search" value={term} maxLength={120} onChange={event=>setTerm(event.target.value)}/></label>}
     {preparing&&<p role="status">플러그인 목록을 불러오고 있습니다.</p>}
     {result?.partial&&<p role="status">일부 목록을 불러오지 못했습니다. 새로고침하거나 공식 화면에서 확인할 수 있습니다.</p>}
     {result?.unsupported&&<p>현재 Codex가 목록 조회를 지원하지 않습니다.</p>}
     {result?.rows.length===0&&!preparing&&!error&&<p>{term?'검색과 일치하는 도구가 없습니다.':'표시할 도구가 없습니다.'}</p>}
     {!!result?.rows.length&&<ul className="codex-plugin-results" aria-label="플러그인 검색 결과">
-      {result.rows.map(row=><li key={referenceKey(row)}>
-        <div><strong>{row.name}</strong><small>{row.kind==='app'?'연결 앱':'플러그인'} / {row.enabled?'사용 가능':row.installed?'설치됨':row.install?'추가 가능':'설치 권한 없음'}</small>
-        {row.description&&<p>{row.description}</p>}</div>
-        {row.installed?<button type="button" className="button secondary" disabled={working} onClick={()=>void perform(async()=>{
-          const response=await api.manageCodexPlugin({action:'details',kind:row.kind,id:row.id});
-          setDetail({row,apps:response.apps||[]});setConfirmation(undefined);
-        })}>연결 상태</button>:row.install==='direct'?<button type="button" className="button primary" disabled={working}
-          onClick={()=>{setConfirmation(row);setDetail(undefined);}}><Plus size={14}/>설치</button>:row.install==='official'&&
+      {result.rows.map(row=>{
+        const expanded=!!detail&&referenceKey(detail.row)===referenceKey(row);
+        const status=row.enabled?'사용 가능':row.installed?(row.kind==='app'?'연결 필요':'설치됨'):row.install?'추가 가능':'설치 권한 없음';
+        return <li key={referenceKey(row)}>
+        <strong>{row.name}</strong>
+        <small>{row.kind==='app'?'연결 앱':'플러그인'} ({status})</small>
+        {row.description&&<p>{row.description}</p>}
+        {row.installed&&row.kind==='plugin'&&<button type="button" className="button secondary" disabled={working} aria-expanded={expanded} onClick={()=>{
+          if(expanded){setDetail(undefined);return;}
+          void perform(async()=>{
+            const response=await api.manageCodexPlugin({action:'details',kind:row.kind,id:row.id});
+            setDetail({row,apps:response.apps||[]});setConfirmation(undefined);
+          });
+        }}>{expanded?'연결 앱 접기':'연결 앱 보기'}</button>}
+        {row.installed&&row.kind==='app'&&!row.enabled&&<button type="button" className="button secondary" disabled={working} onClick={()=>void perform(()=>connectApp(row,row.id))}><ExternalLink size={14}/>계정 연결</button>}
+        {!row.installed&&row.install==='direct'&&<button type="button" className="button primary" disabled={working}
+          onClick={()=>{setConfirmation(row);setDetail(undefined);}}><Plus size={14}/>설치</button>}
+        {!row.installed&&row.install==='official'&&
           <button type="button" className="button secondary" disabled={working} onClick={()=>void perform(async()=>{
-            if(row.kind==='app')await api.manageCodexPlugin({action:'connect',kind:row.kind,id:row.id,appId:row.id});
+            if(row.kind==='app')await connectApp(row,row.id);
             else await api.manageCodexPlugin({action:'directory'});
           })}><ExternalLink size={14}/>공식 화면에서 연결</button>}
-      </li>)}
+        {expanded&&<div className="codex-plugin-card-apps" aria-label={row.name+' 연결 앱'}>
+          {detail.apps.length?detail.apps.map(app=><div key={app.id}>
+            <small>{app.name} ({app.connected?'사용 가능':'연결 필요'})</small>
+            {!app.connected&&<button type="button" className="button secondary" disabled={working}
+              onClick={()=>void perform(()=>connectApp(row,app.id))}><ExternalLink size={14}/>계정 연결</button>}
+          </div>):<small>별도로 연결할 앱이 없습니다.</small>}
+        </div>}
+      </li>;})}
     </ul>}
     {confirmation&&<div className="codex-plugin-review" aria-label="플러그인 설치 확인">
       <strong>{confirmation.name} 플러그인을 설치할까요?</strong>
@@ -199,16 +221,10 @@ export default function CodexPluginSettings({authenticated,reveal=false}:{authen
         const installed=await api.manageCodexPlugin({action:'install',id:confirmation.id,kind:confirmation.kind,confirmed:true});
         if(!installed.installed)return;
         setConfirmation(undefined);setTab('catalog');setResult(undefined);refresh();
-        setNotice(installed.authRequired?'플러그인을 설치했습니다. 연결 상태에서 서비스 권한을 확인해 주세요.':'플러그인을 설치했습니다.');
+        setNotice(installed.authRequired?'플러그인을 설치했습니다. 연결 앱에서 서비스 권한을 확인해 주세요.':'플러그인을 설치했습니다.');
       })}>{working?'설치 중':'확인하고 설치'}</button></div>
     </div>}
-    {detail&&<div className="codex-plugin-review" aria-label="서비스 연결 상태"><strong>{detail.row.name} 연결 상태</strong>
-      {detail.apps.length?detail.apps.map(app=><div key={app.id}><span>{app.name} / {app.connected?'사용 가능':'연결 확인 필요'}</span>
-        {!app.connected&&<button type="button" className="button secondary" disabled={working} onClick={()=>void perform(async()=>{
-          await api.manageCodexPlugin({action:'connect',id:detail.row.id,kind:detail.row.kind,appId:app.id});
-          setNotice('공식 화면에서 연결한 뒤 새로고침해 주세요.');
-        })}><ExternalLink size={14}/>계정 연결</button>}</div>):<p>별도로 확인할 연결 앱이 없습니다. 서비스별 연결은 공식 화면에서 확인할 수 있습니다.</p>}
-    </div>}</>:<p>ChatGPT 계정으로 로그인하면 설치한 도구를 확인할 수 있습니다.</p>}
+    </>:<p>ChatGPT 계정으로 로그인하면 설치한 도구를 확인할 수 있습니다.</p>}
     {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
     <button type="button" className="button secondary" disabled={working} onClick={()=>void perform(async()=>{await api.manageCodexPlugin({action:'directory'});})}><ExternalLink size={14}/>공식 플러그인 화면</button>
   </section>;

@@ -1,38 +1,167 @@
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-panel { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line-soft); min-width: 0; word-break: keep-all; overflow-wrap: normal; font-size: 13px; line-height: 22px; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-panel :is(h3,h4,p) { margin: 0; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; min-width: 0; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-heading > div { min-width: 0; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-heading :is(h3,h4) { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 24px; margin-bottom: 6px; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-heading > button { flex: none; }
-:is(.app-shell,.settings-modal,.motion-overlay) :is(.voice-server-description,.voice-server-hint,.voice-server-environment p) { font-size: 12px; line-height: 20px; color: var(--muted); }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-description { margin-top: 12px; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-card { padding: 20px; margin-top: 20px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--card-subtle); min-width: 0; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-power { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; font-size: 13px; line-height: 22px; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-heading > .voice-server-power { flex-shrink: 0; margin: 0; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-phase { display: inline-flex; border-radius: 6px; padding: 2px 8px; background: var(--panel-alt); color: var(--muted); font-size: 11px; line-height: 20px; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-phase[data-phase=running] { background: var(--accent-bg); color: var(--accent-bright); }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-phase[data-phase=starting], :is(.app-shell,.settings-modal,.motion-overlay) .voice-server-phase[data-phase=stopping] { background: var(--selected); color: var(--accent-bright); }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-phase[data-phase=failed], :is(.app-shell,.settings-modal,.motion-overlay) .voice-server-phase[data-phase=external] { background: #b58a3c12; color: #886222; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-run-message { font-size: 12px; line-height: 20px; margin: 12px 0 20px; color: var(--muted); }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-fields { display: grid; gap: 16px; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-fields label { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; font-size: 13px; line-height: 22px; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-fields :is(input,textarea), :is(.app-shell,.settings-modal,.motion-overlay) .voice-server-env-row input { width: 100%; min-width: 0; box-sizing: border-box; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-fields textarea { resize: vertical; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-path { display: flex; align-items: center; gap: 8px; min-width: 0; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-path input { flex: 1; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-path button { flex: none; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-grid { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr) minmax(100px,.65fr); gap: 16px; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-environment { padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--line-soft); }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-environment p { margin: 8px 0 12px; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-env-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 8px; margin-top: 8px; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 16px; }
+.settings-modal .voice-settings .voice-server-panel {
+  --voice-row-gap: var(--settings-row-gap, 10px);
+  --voice-help-gap: var(--settings-help-gap, 6px);
+  --voice-control-height: var(--settings-control-height, 36px);
+  --voice-switch-height: var(--settings-switch-height, 34px);
+  display: grid;
+  gap: var(--voice-row-gap);
+  margin-block-start: var(--voice-row-gap);
+  padding-block-start: var(--voice-row-gap);
+  border-block-start: 1px solid var(--line-soft);
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: normal;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.settings-modal .voice-server-panel :is(h3,h4,p) { margin: 0; }
+.settings-modal .voice-server-panel :is(.voice-server-intro,.voice-server-status,.voice-server-heading-copy) {
+  display: grid;
+  gap: var(--voice-help-gap);
+  min-width: 0;
+}
+.settings-modal .voice-server-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--voice-help-gap) var(--voice-row-gap);
+  min-width: 0;
+}
+.settings-modal .voice-server-heading-copy { flex: 1 1 170px; }
+.settings-modal .voice-server-title {
+  display: flex;
+  flex: 1 1 142px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px var(--voice-help-gap);
+  min-width: 0;
+}
+.settings-modal .voice-server-panel .voice-server-heading :is(h3,h4) {
+  display: flex;
+  align-items: center;
+  gap: var(--voice-help-gap);
+  font-size: 15px;
+  line-height: 22px;
+}
+.settings-modal .voice-server-panel .voice-server-heading :is(h3,h4) svg { flex: none; }
+.settings-modal .voice-server-heading > button { flex: none; margin-inline-start: auto; }
+.settings-modal .voice-server-panel :is(.voice-server-description,.voice-server-hint,.voice-server-run-message,.voice-server-environment p) {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+.settings-modal .voice-server-card {
+  display: grid;
+  min-width: 0;
+  gap: var(--voice-row-gap);
+  padding: 14px var(--settings-panel-pad, 12px);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--card-subtle);
+}
+.settings-modal .voice-server-panel .voice-server-power {
+  min-height: var(--voice-switch-height);
+  gap: var(--voice-row-gap) !important;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.settings-modal .voice-server-heading > .voice-server-power {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+.settings-modal .voice-server-phase {
+  display: inline-flex;
+  border-radius: 6px;
+  padding: 1px 7px;
+  background: var(--panel-alt);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 20px;
+}
+.settings-modal .voice-server-phase[data-phase=running] { background: var(--accent-bg); color: var(--accent-bright); }
+.settings-modal .voice-server-phase:is([data-phase=starting],[data-phase=stopping]) { background: var(--selected); color: var(--accent-bright); }
+.settings-modal .voice-server-phase:is([data-phase=failed],[data-phase=external]) { background: #b58a3c12; color: #886222; }
+
+.settings-modal .voice-server-fields,
+.settings-modal .voice-server-grid {
+  display: grid;
+  gap: var(--voice-row-gap);
+}
+.settings-modal .voice-server-grid { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr) minmax(100px,.65fr); }
+.settings-modal .voice-server-panel .voice-server-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--voice-help-gap);
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 22px;
+}
+.settings-modal .voice-server-panel :is(.voice-server-fields,.voice-server-env-row) :is(input,textarea) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.settings-modal .voice-server-fields textarea { resize: vertical; }
+.settings-modal .voice-server-path { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.settings-modal .voice-server-path input { flex: 1; }
+.settings-modal .voice-server-path button { flex: none; }
+
+.settings-modal .voice-server-environment {
+  display: grid;
+  gap: var(--voice-help-gap);
+  padding-block-start: var(--voice-help-gap);
+  border-block-start: 1px solid var(--line-soft);
+}
+.settings-modal .voice-server-env-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto;
+  gap: 8px;
+}
+.settings-modal .voice-server-actions, .voice-server-preview .voice-server-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
 .voice-server-actions .button > svg { flex: none; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-panel button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; border-radius: 8px; font-size: 12px; line-height: 22px; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-notice { margin: 12px 0 0; font-size: 12px; line-height: 20px; color: var(--text); }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-hint { margin-top: 10px; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-logs { margin-top: 20px; border-top: 1px solid var(--line-soft); padding-top: 16px; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-logs summary { font-size: 12px; line-height: 22px; cursor: pointer; }
-:is(.app-shell,.settings-modal,.motion-overlay) .voice-server-logs pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; padding: 14px; margin: 12px 0 0; background: var(--panel); border: 1px solid var(--line-soft); border-radius: 8px; font: 11px/20px ui-monospace,monospace; }
+.settings-modal .voice-server-panel button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--voice-help-gap);
+  min-height: var(--voice-control-height);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 22px;
+}
+.settings-modal .voice-server-notice { font-size: 12px; line-height: 20px; color: var(--text); }
+
+.settings-modal .voice-server-logs { border-block-start: 1px solid var(--line-soft); }
+.settings-modal .voice-server-logs summary {
+  padding-block: calc((var(--voice-control-height) - 22px) / 2);
+  font-size: 12px;
+  line-height: 22px;
+  cursor: pointer;
+}
+.settings-modal .voice-server-logs pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 240px;
+  overflow: auto;
+  padding: 10px;
+  margin: var(--voice-help-gap) 0 0;
+  background: var(--panel);
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  font: 11px/20px ui-monospace,monospace;
+}
+
 .voice-server-preview .motion-surface { width: min(620px,100%); max-height: calc(100dvh - 48px); overflow: auto; padding: 24px; border-radius: 16px; word-break: keep-all; overflow-wrap: normal; }
 .voice-server-preview h2 { font-size: 20px; line-height: 28px; margin: 0 0 12px; }
 .voice-server-preview p { font-size: 13px; line-height: 22px; }
@@ -40,5 +169,20 @@
 .voice-server-preview dt { color: var(--muted); }
 .voice-server-preview dd { margin: 0; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .voice-server-preview dd pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
-@media(max-width:760px) { :is(.app-shell,.settings-modal,.motion-overlay) .voice-server-grid { grid-template-columns: minmax(0,1fr); } :is(.app-shell,.settings-modal,.motion-overlay) .voice-server-heading { flex-wrap: wrap; } :is(.app-shell,.settings-modal,.motion-overlay) .voice-server-card { padding: 16px; } :is(.app-shell,.settings-modal,.motion-overlay) .voice-server-heading > :is(button,.voice-server-power) { margin-left: auto; } }
-@media(max-width:600px) { .voice-server-preview .motion-surface { padding: 20px; } .voice-server-preview dl { grid-template-columns: minmax(0,1fr); gap: 4px; } .voice-server-preview dd { margin-bottom: 8px; } :is(.app-shell,.settings-modal,.motion-overlay) .voice-server-env-row { grid-template-columns: minmax(0,1fr) auto; } :is(.app-shell,.settings-modal,.motion-overlay) .voice-server-env-row input:first-child { grid-column: 1/-1; } }
+
+@media (max-width: 760px) {
+  .settings-modal .voice-server-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 600px) {
+  .voice-server-preview .motion-surface { padding: 20px; }
+  .voice-server-preview dl { grid-template-columns: minmax(0,1fr); gap: 4px; }
+  .voice-server-preview dd { margin-bottom: 8px; }
+  .settings-modal .voice-server-env-row { grid-template-columns: minmax(0,1fr) auto; }
+  .settings-modal .voice-server-env-row input:first-child { grid-column: 1/-1; }
+}
+@media (pointer: coarse) {
+  .settings-modal .voice-settings .voice-server-panel {
+    --voice-control-height: var(--settings-control-height, 44px);
+    --voice-switch-height: var(--settings-switch-height, 44px);
+  }
+}

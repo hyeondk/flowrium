@@ -2516,14 +2516,11 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
               <SettingsGroup id="security"><SecurityPanel security={security} accountUsage={accountUsage}/></SettingsGroup>
               <SettingsGroup id="remote"><RemotePanel/></SettingsGroup>
               <SettingsGroup id="voice"><VoiceSettings accountRevision={security.state.accountRevision} saveQueue={voiceSettingsSaveQueue}/></SettingsGroup>
-              <SettingsGroup id="account"><div className="settings-section">
-                <h3>
-                  <Terminal size={17} />
-                  Codex 연결
-                </h3>
-                <p>
-                  기본 브라우저에서 ChatGPT 계정으로 로그인하면 Flowrium에 자동으로 연결됩니다.
-                </p>
+              <SettingsGroup id="account"><div className="settings-section settings-compact-panel">
+                <header>
+                  <h3><Terminal size={17} />Codex 연결</h3>
+                  <p>기본 브라우저에서 ChatGPT 계정으로 로그인하면 Flowrium에 자동으로 연결됩니다.</p>
+                </header>
                 <div className="connection-state">
                   <span
                     className={`status-dot ${accountLinked ? "online" : ""}`}
@@ -2540,7 +2537,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
                 {connection.error && (
                   <p className="settings-error">{connection.error}</p>
                 )}
-                <div className="settings-buttons">
+                <div className="settings-buttons settings-compact-actions">
                   <button
                     className="button secondary"
                     onClick={connect}
@@ -2597,15 +2594,14 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
               <ClaudeImportPanel projects={data.projects.filter(project=>!project.conversationScope)}
                 onChanged={async()=>{await refreshDashboard();}} onOpen={openTransferredConversation}/>
               <CodexTransferPanel onChanged={refreshAfterCodexTransfer} onOpen={openTransferredConversation}/>
-              <div className="settings-section">
-                <h3>
-                  <Sparkles size={17} />
-                  작업 기본값
-                </h3>
+              <div className="settings-section settings-compact-panel settings-work-defaults">
+                <div className="settings-compact-heading">
+                  <h3><Sparkles size={17} />작업 기본값</h3>
+                </div>
                 <ProviderModeSetting value={providerMode} onChange={value=>void saveSettings({providerMode:value})}/>
                 <ProviderSelect value={editedService} claudeEnabled={claudeEnabled} label="기본값을 편집할 AI 서비스"
                   onChange={setSettingsModelService}/>
-                <label className="field-label">
+                <label className="field-label settings-compact-field">
                   모델
                   <select
                     className="text-input"
@@ -2626,15 +2622,15 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
                       </option>
                     ))}
                   </select>
+                  {!defaultModels.length && (
+                    <span className="settings-compact-help">
+                      연결을 확인하면 계정에서 사용 가능한 모델을 불러옵니다.
+                    </span>
+                  )}
                 </label>
-                {!defaultModels.length && (
-                  <p className="field-hint">
-                    연결을 확인하면 계정에서 사용 가능한 모델을 불러옵니다.
-                  </p>
-                )}
                 {editedService==='codex'&&<AccountSpeedPreference speed={data.settings.speed} pro={connection.authenticated&&connection.accountPlan==='pro'} model={defaultMetadata}
                   onChange={speed=>void saveSettings({speed})}/>}
-                <label className="field-label">
+                <label className="field-label settings-compact-field">
                   추론 수준
                   <select
                     className="text-input"
@@ -2648,18 +2644,20 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
                     {effortOptions(defaultMetadata).map(row=><option key={row.reasoningEffort} value={row.reasoningEffort}>{effortLabels[row.reasoningEffort]}</option>)}
                   </select>
                 </label>
-                <label>
-                  모델로 다음 작업 추천
-                  <AnimatedSwitch
-                    checked={data.settings.aiFollowups === true}
-                    disabled={!connection.authenticated}
-                    aria-describedby="model-followups-description"
-                    onChange={(event) => void saveSettings({ aiFollowups: event.target.checked })}
-                  />
-                </label>
-                <p className="field-hint" id="model-followups-description">
-                  켜면 Codex 대화의 일부를 연결한 ChatGPT 계정에 보내 명령 초안을 만듭니다. 계정 사용량이나 크레딧이 차감될 수 있습니다.
-                </p>
+                <div className="settings-compact-field">
+                  <label className="settings-compact-switch">
+                    모델로 다음 작업 추천
+                    <AnimatedSwitch
+                      checked={data.settings.aiFollowups === true}
+                      disabled={!connection.authenticated}
+                      aria-describedby="model-followups-description"
+                      onChange={(event) => void saveSettings({ aiFollowups: event.target.checked })}
+                    />
+                  </label>
+                  <p className="settings-compact-help" id="model-followups-description">
+                    켜면 Codex 대화의 일부를 연결한 ChatGPT 계정에 보내 명령 초안을 만듭니다. 계정 사용량이나 크레딧이 차감될 수 있습니다.
+                  </p>
+                </div>
               </div>
               <CodexPluginSettings authenticated={connection.authenticated} reveal={pluginSettingsTarget}/>
               </SettingsGroup><SettingsGroup id="appearance"><div className="settings-section appearance">

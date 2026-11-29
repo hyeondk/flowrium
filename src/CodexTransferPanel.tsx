@@ -82,17 +82,19 @@ export default function CodexTransferPanel({onChanged,onOpen}:{onChanged():Promi
    threadIds:checked?[...new Set([...previous.threadIds,entry.threadId])]:previous.threadIds.filter(id=>id!==entry.threadId),
   }));
  }
- return <section className="settings-section codex-transfer-panel" aria-label="Codex 대화와 프로젝트 불러오기">
-  <header><div>
-   <h3><FolderSync size={17} aria-hidden="true"/>Codex 대화와 프로젝트 불러오기</h3>
+ return <section className="settings-section settings-compact-panel codex-transfer-panel" aria-label="Codex 대화와 프로젝트 불러오기">
+  <header>
+   <div className="settings-compact-heading">
+    <h3><FolderSync size={17} aria-hidden="true"/>Codex 대화와 프로젝트 불러오기</h3>
+   </div>
    <p>이 기기의 ChatGPT 데스크톱에서 Codex로 작업한 대화와 프로젝트를 가져옵니다.</p>
-  </div></header>
-  <label className="field-label">가져오는 방법
-   <select className="text-input" aria-label="Codex 대화 가져오는 방법" value={mode} disabled={busy} onChange={event=>setMode(event.target.value as CodexTransferMode)}>
-    <option value="linked">같은 대화로 연결 (양쪽에서 이어가기)</option><option value="copy">독립 사본 만들기 (별개로 작업)</option>
-   </select>
-  </label>
-  <div className="settings-buttons">
+  </header>
+  <div className="settings-compact-fields codex-transfer-fields">
+   <label className="field-label">가져오는 방법
+    <select className="text-input" aria-label="Codex 대화 가져오는 방법" value={mode} disabled={busy} onChange={event=>setMode(event.target.value as CodexTransferMode)}>
+     <option value="linked">같은 대화로 연결 (양쪽에서 이어가기)</option><option value="copy">독립 사본 만들기 (별개로 작업)</option>
+    </select>
+   </label>
    <button type="button" className="button secondary" disabled={busy} onClick={()=>void run(preview)}>
     {busy?<LoaderCircle size={15} className="spin" aria-hidden="true"/>:<RefreshCw size={15} aria-hidden="true"/>}불러올 대화와 프로젝트 찾기
    </button>
@@ -102,7 +104,7 @@ export default function CodexTransferPanel({onChanged,onOpen}:{onChanged():Promi
     <header>
      <div><strong>프로젝트 {plan.projects.length}개 / 대화 {plan.entries.length}개</strong>
       <p>불러올 프로젝트와 대화를 선택하세요. 프로젝트만 먼저 등록할 수도 있습니다.</p></div>
-     <div className="settings-buttons">
+     <div className="settings-buttons settings-compact-actions">
       <button type="button" className="button subtle" disabled={busy} onClick={()=>setSelection(allAvailable(plan))}>전체 선택</button>
       <button type="button" className="button subtle" disabled={busy} onClick={()=>setSelection(emptySelection)}>선택 해제</button>
      </div>
@@ -128,7 +130,7 @@ export default function CodexTransferPanel({onChanged,onOpen}:{onChanged():Promi
     </div>
     {plan.warnings.map((warning,index)=><p key={index} className="field-hint">{warning}</p>)}
    </>}
-   <div className="settings-buttons">
+   <div className="settings-buttons settings-compact-actions">
     <CloseButton disabled={busy} aria-label="불러오기 미리보기 닫기" onClick={()=>setPlan(undefined)}/>
     {plan.projects.length>0&&<button type="button" className="button primary" disabled={busy||!selection.projectKeys.length} onClick={()=>void run(apply)}>
      {busy?<LoaderCircle size={15} className="spin" aria-hidden="true"/>:<ArrowRight size={15} aria-hidden="true"/>}선택한 항목 불러오기
@@ -147,7 +149,7 @@ export default function CodexTransferPanel({onChanged,onOpen}:{onChanged():Promi
     <div><span>확인 필요 {latestReceipt.failed}개</span><button type="button" className="button subtle" aria-expanded={showReceipts} aria-controls={receiptListId} onClick={()=>{setShowReceipts(!showReceipts);setOriginal('');}}>{showReceipts?'전체 기록 접기':'전체 기록 보기'}</button></div>
    </div>
    {showReceipts&&<div className="codex-transfer-receipts" id={receiptListId} ref={receiptList}>
-    {original&&<section aria-label="이 기기에 보관한 원문"><h4>이 기기에 보관한 원문</h4><pre className="codex-transfer-original">{original}</pre><div className="settings-buttons"><CloseButton onClick={()=>setOriginal('')}>원문 닫기</CloseButton></div></section>}
+    {original&&<section aria-label="이 기기에 보관한 원문"><h4>이 기기에 보관한 원문</h4><pre className="codex-transfer-original">{original}</pre><div className="settings-buttons settings-compact-actions"><CloseButton onClick={()=>setOriginal('')}>원문 닫기</CloseButton></div></section>}
     {receipts.map(receipt=><article key={receipt.id}>
    <strong>{new Date(receipt.at).toLocaleString('ko-KR')} ({receipt.mode==='linked'?'대화 연결':'독립 사본'})</strong>
    <p>{receipt.projects!==undefined?`프로젝트 ${receipt.projects}개 / `:''}대화 {receipt.mode==='linked'?'연결':'복사'} {receipt.imported}개 / 갱신 {receipt.updated}개 / 확인 필요 {receipt.failed}개</p>
@@ -155,7 +157,7 @@ export default function CodexTransferPanel({onChanged,onOpen}:{onChanged():Promi
    {receipt.warnings.map((warning,index)=><p key={index} className="field-hint">{warning}</p>)}
    {receipt.entries.map((entry,index)=><div className="codex-transfer-result" key={entry.threadId}>
     <span>대화 {index+1} / {entry.error||({imported:'연결 완료',updated:'갱신 완료',skipped:'이미 보관됨',failed:'확인 필요'}[entry.status])}</span>
-    {entry.sessionId&&<div className="settings-buttons">
+    {entry.sessionId&&<div className="settings-buttons settings-compact-actions">
      <button type="button" className="button subtle" onClick={()=>onOpen(entry.sessionId!)}>대화 열기</button>
      <button type="button" className="button subtle" disabled={busy} onClick={()=>void run(async()=>{
       const value=await api!.codexTransferAction({action:'readOriginal',receiptId:receipt.id,threadId:entry.threadId});

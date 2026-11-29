@@ -19,13 +19,13 @@ function speedAvailable(speed:Speed,model?:Model,pro=false) {
 }
 
 export function AccountSpeedPreference({model,speed,pro,onChange}: {model?:Model;speed?:Speed;pro:boolean;onChange(speed:Speed):void}) {
-  return <label className="field-label">
+  return <label className="field-label settings-compact-field">
     속도
-    <span>새 작업의 실행 속도입니다. Ultrafast는 지원 모델을 사용하는 Pro 계정에서 선택할 수 있습니다.</span>
     <select className="text-input" aria-label="기본 실행 속도" value={speed&&speedAvailable(speed,model,pro)?speed:'standard'}
       onChange={event=>onChange(event.target.value as Speed)}>
       {speedOrder.map(value=><option key={value} value={value} disabled={!speedAvailable(value,model,pro)}>{speedLabels[value]}</option>)}
     </select>
+    <span className="settings-compact-help">새 작업의 실행 속도입니다. Ultrafast는 지원 모델을 사용하는 Pro 계정에서 선택할 수 있습니다.</span>
   </label>;
 }
 

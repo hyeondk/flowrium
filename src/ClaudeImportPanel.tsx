@@ -82,9 +82,9 @@ export default function ClaudeImportPanel({ projects, onChanged, onOpen }: Props
     }
   }
 
-  return <section className="settings-section claude-import-panel" aria-label="Claude Code 대화 가져오기">
+  return <section className="settings-section settings-compact-panel claude-import-panel" aria-label="Claude Code 대화 가져오기">
     <header>
-      <div className="claude-import-heading">
+      <div className="settings-compact-heading claude-import-heading">
         <h3><FolderSync size={17} aria-hidden="true"/>Claude Code 대화 가져오기</h3>
         <button type="button" className="button subtle" aria-label="Claude Code 설치 안내" disabled={!api || !!busy} onClick={() => {
           setError('');
@@ -97,7 +97,7 @@ export default function ClaudeImportPanel({ projects, onChanged, onOpen }: Props
       </div>
       <p>이 기기의 대화를 API 키 없이 복사합니다. 원본은 그대로 유지됩니다.</p>
     </header>
-    {project ? <div className="claude-import-actions">
+    {project ? <div className="settings-compact-fields claude-import-actions">
       <label className="field-label">가져올 프로젝트
         <select className="text-input" aria-label="대화를 가져올 프로젝트" value={project.id} disabled={!!busy} onChange={event => {
           setProjectId(event.target.value);
@@ -136,7 +136,7 @@ export default function ClaudeImportPanel({ projects, onChanged, onOpen }: Props
           </li>;
         })}
       </ul>
-      <div className="settings-buttons">
+      <div className="settings-buttons settings-compact-actions">
         <button type="button" className="button primary" disabled={!selected.length || !!busy} onClick={() => void importSessions()}>
           {busy === 'import' ? <LoaderCircle size={15} className="spin" aria-hidden="true"/> : <Download size={15} aria-hidden="true"/>}
           {busy === 'import' ? '대화 가져오는 중' : '선택한 대화 가져오기'}

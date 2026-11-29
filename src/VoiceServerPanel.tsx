@@ -16,8 +16,13 @@ export function VoiceServerPanel({ onConnect }: { onConnect?: (id: VoiceServerId
   async function refresh() { try { const next = await window.flowrium!.voiceServersState(); if (alive.current) setState(next); } catch (error) { if (alive.current) setNotice(message(error)); } }
   useEffect(() => { alive.current = true; void refresh(); const timer = window.setInterval(() => void refresh(), 1500); return () => { alive.current = false; window.clearInterval(timer); }; }, []);
   return <section className="voice-server-panel" aria-label="로컬 음성 서버 관리">
-    <div className="voice-server-heading"><div><h3>로컬 음성 서버 관리</h3><p>이 기기에 준비한 서버를 연결하고 실행 상태를 관리합니다.</p></div><button type="button" className="button secondary" onClick={() => void refresh()}><RefreshCw size={14}/>새로고침</button></div>
-    <p className="voice-server-description">모델과 실행 파일은 직접 준비해 주세요. 설정을 저장하거나 앱을 다시 열어도 서버를 자동 실행하지 않습니다. 화면을 잠그거나 로그아웃하거나 앱을 종료하면 이 앱에서 시작한 서버를 종료합니다.</p>
+    <div className="voice-server-intro">
+      <div className="voice-server-heading">
+        <div className="voice-server-heading-copy"><h3>로컬 음성 서버 관리</h3><p>이 기기에 준비한 서버를 연결하고 실행 상태를 관리합니다.</p></div>
+        <button type="button" className="button secondary" onClick={() => void refresh()}><RefreshCw size={14} aria-hidden="true"/>새로고침</button>
+      </div>
+      <p className="voice-server-description">모델과 실행 파일은 직접 준비해 주세요. 설정을 저장하거나 앱을 다시 열어도 서버를 자동 실행하지 않습니다. 화면을 잠그거나 로그아웃하거나 앱을 종료하면 이 앱에서 시작한 서버를 종료합니다.</p>
+    </div>
     {state ? state.servers.map(server => <ServerCard key={server.config.id} config={server.config} run={server.run} revision={state.revision} onState={setState} onConnect={onConnect}/>) : <p role="status">서버 설정을 불러오는 중입니다.</p>}
     {notice && <p role="status" className="voice-server-notice">{notice}</p>}
   </section>;
@@ -48,8 +53,13 @@ function ServerCard({ config, run, revision, onState, onConnect }: { config: Voi
   async function action(action: 'stop' | 'probe' | 'clearLogs') { await perform(async () => onState(await window.flowrium!.voiceServerAction({ id, action }))); }
   async function launch() { if (!preview) return; const plan = preview; setPreview(null); await perform(async () => onState(await window.flowrium!.voiceServerAction({ id, action: intent, token: plan.token }))); }
   return <article className="voice-server-card" data-server={id} aria-label={title}>
-    <header className="voice-server-heading"><div><h4><Terminal size={17}/>{title}</h4><span className="voice-server-phase" data-phase={run.phase}>{phases[run.phase]}{run.pid ? ` (프로세스 ${run.pid})` : ''}</span></div><label className="voice-server-power"><span>서버 실행</span><AnimatedSwitch aria-label={`${title} 실행`} checked={active} disabled={busy || run.phase === 'stopping' || (!active && (dirty || !config.command || !config.cwd || run.phase === 'external'))} onChange={event => { if (event.target.checked) void prepare('start'); else void action('stop'); }}/></label></header>
-    <p className="voice-server-run-message" role="status">{run.message}</p>
+    <div className="voice-server-status">
+      <header className="voice-server-heading">
+        <div className="voice-server-title"><h4><Terminal size={17} aria-hidden="true"/>{title}</h4><span className="voice-server-phase" data-phase={run.phase}>{phases[run.phase]}{run.pid ? ` (프로세스 ${run.pid})` : ''}</span></div>
+        <label className="voice-server-power"><span>서버 실행</span><AnimatedSwitch aria-label={`${title} 실행`} checked={active} disabled={busy || run.phase === 'stopping' || (!active && (dirty || !config.command || !config.cwd || run.phase === 'external'))} onChange={event => { if (event.target.checked) void prepare('start'); else void action('stop'); }}/></label>
+      </header>
+      <p className="voice-server-run-message" role="status">{run.message}</p>
+    </div>
     <div className="voice-server-fields"><label>실행 파일<div className="voice-server-path"><input aria-label={`${title} 실행 파일`} value={form.command} disabled={!editable} placeholder="실행 파일의 전체 경로" onChange={event => change('command', event.target.value)}/><button type="button" className="button secondary" disabled={!editable} onClick={() => void selectPath('executable')}><FolderOpen size={14}/>찾기</button></div></label>
       <label>작업 폴더<div className="voice-server-path"><input aria-label={`${title} 작업 폴더`} value={form.cwd} disabled={!editable} placeholder="서버가 설치된 폴더" onChange={event => change('cwd', event.target.value)}/><button type="button" className="button secondary" disabled={!editable} onClick={() => void selectPath('directory')}><FolderOpen size={14}/>찾기</button></div></label>
       <label>실행 인자 (한 줄에 하나씩)<textarea aria-label={`${title} 실행 인자`} rows={3} value={form.args} disabled={!editable} placeholder={'서버 스크립트 경로\n--port\n9890'} onChange={event => change('args', event.target.value)}/></label>
