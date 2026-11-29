@@ -46,16 +46,16 @@ async function verifyCategoryTabs(dialog,width,height){
  await expect(menu.getByRole('tab',{selected:true})).toHaveCount(1);
  await expect(panel).toBeVisible();
  await expect(menu.locator('svg.lucide-chevron-right')).toHaveCount(0);
+ const compact=height<=720;
  const dividerStyles=tab=>tab.evaluate(el=>{
   const style=getComputedStyle(el,'::after');
   return {content:style.content,width:parseFloat(style.width),height:parseFloat(style.height),
-    right:parseFloat(style.insetInlineEnd),bottom:parseFloat(style.insetBlockEnd)};
+    right:parseFloat(style.insetInlineEnd)};
  });
  for (const tab of (await menu.getByRole('tab').all()).slice(0,-1)){
   const line=await dividerStyles(tab);
-  assert.equal(line.content,'""','선택과 무관하게 박스 사이에 구분선 표시');
-  assert(horizontal?line.width<=1.1&&line.height>=16&&line.right<0:line.height<=1.1&&line.width>=72&&line.bottom<0,
-    '박스 배치에 따라 바깥 여백에 길쭉한 구분선 표시');
+  assert.equal(line.content,compact?'""':'none','세로가 좁은 화면의 박스 사이에서만 구분선 표시');
+  if(compact)assert(line.width<=1.1&&line.height>=16&&line.right<0,'박스 바깥 여백의 얇고 긴 세로선');
  }
  assert.equal((await dividerStyles(last)).content,'none','마지막 박스 뒤에는 구분선 없음');
  const background=()=>category.evaluate(async el=>{
@@ -339,7 +339,7 @@ async function run(){
     const output=path.resolve(process.env.FLOWRIUM_SETTINGS_LAYOUT_DIR);
     await fs.mkdir(output,{recursive:true});
     await dialog.getByRole('tablist',{name:'설정 분류',exact:true}).screenshot({
-     path:path.join(output,width===1440?'flowrium-settings-horizontal-dividers-261129_01.png':'flowrium-settings-vertical-dividers-261129_01.png'),animations:'disabled',
+     path:path.join(output,width===1440?'flowrium-settings-roomy-261129_01.png':'flowrium-settings-compact-261129_01.png'),animations:'disabled',
     });
    }
    await dialog.getByRole('tab',{name:'보안',exact:true}).click();

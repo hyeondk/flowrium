@@ -1,14 +1,11 @@
-.settings-tab-layout .settings-nav {gap:8px}
-.settings-tab-layout .settings-nav .settings-nav-item {position:relative}
-.settings-tab-layout .settings-nav-item:not(:last-child)::after {
-  position:absolute;content:"";pointer-events:none;
-  background:var(--line);border-radius:1px;
-}
-.settings-tab-layout .settings-nav[aria-orientation=vertical] .settings-nav-item:not(:last-child)::after {
-  inset-inline:12px;inset-block-end:-5px;height:1px;
-}
-.settings-tab-layout .settings-nav[aria-orientation=horizontal] .settings-nav-item:not(:last-child)::after {
-  inset-block:7px;inset-inline-end:-5px;width:1px;
+@media(max-height:720px) {
+  .settings-tab-layout .settings-nav {gap:8px}
+  .settings-tab-layout .settings-nav .settings-nav-item {position:relative}
+  .settings-tab-layout .settings-nav-item:not(:last-child)::after {
+    position:absolute;content:"";pointer-events:none;
+    inset-block:7px;inset-inline-end:-5px;width:1px;
+    background:var(--line);border-radius:1px;
+  }
 }
 .settings-tab-layout .settings-nav .settings-nav-item[aria-selected=true] {
   border-color:color-mix(in srgb,var(--accent) 18%,transparent);

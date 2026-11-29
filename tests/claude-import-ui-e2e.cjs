@@ -140,8 +140,13 @@ async function main() {
     await expect(archived).toBeVisible();
     await expect(page.getByText(/대화 가져오기 시험 (첫|둘째) 답변/)).toBeVisible();
     await expect(page.getByRole('button', { name: '작업 보내기', exact: true })).toHaveCount(0);
+    const openedId = imported.find(row => row.title === firstTitle).id;
+    await assert.rejects(
+      page.evaluate(sessionId => window.flowrium.send({sessionId,mode:'plan',text:'읽기 전용 검사'}),openedId),
+      /가져온 대화는 Claude Code에서/,
+    );
     await archived.getByRole('button', { name: 'Claude Code에서 이어서 열기' }).click();
-    assert.deepEqual(await app.evaluate(() => globalThis.claudeImportUiTest.resume), [imported.find(row => row.title === firstTitle).id]);
+    assert.deepEqual(await app.evaluate(() => globalThis.claudeImportUiTest.resume), [openedId]);
     console.log('Claude Code 가져오기 UI 검증: API 키 없이 프로젝트별 조회 / 다중 선택 / 중복 처리 / 원본 보존 / 읽기 전용 대화 / 설치 안내 / 320·390px 배치');
   } finally {
     if (app) await app.close();
