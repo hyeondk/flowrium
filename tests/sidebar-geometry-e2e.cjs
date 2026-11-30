@@ -306,6 +306,13 @@ async function run() {
     await page.locator('.main-shell[data-view=kickoff]').waitFor();
     await side.getByRole('button',{name:'대시보드',exact:true}).click();
     await page.locator('.main-shell[data-view=dashboard]').waitFor();
+    const wasPinnedForUsage=await side.getAttribute('data-pinned')==='true';
+    if(!wasPinnedForUsage){
+      await page.mouse.move(900,80);
+      await side.hover();
+      await side.getByRole('button',{name:'메뉴 고정',exact:true}).click();
+    }
+    await settledRail(side,{expanded:true,pinned:true},'사용량 도움말을 확인할 레일 고정');
     await side.locator('.side-usage-refresh').hover();
     await page.waitForFunction(()=>document.querySelector('#flowrium-icon-tip')?.textContent.startsWith('63% 남음\n('));
     const usageTooltip=await page.locator('#flowrium-icon-tip').evaluate(el=>{
@@ -314,6 +321,7 @@ async function run() {
     assert.match(usageTooltip.text,/^63% 남음\n\(.+ 초기화\)$/);
     assert.equal(usageTooltip.whiteSpace,'pre-line');
     assert(usageTooltip.inViewport,'날짜가 두 번째 줄인 사용량 도움말이 화면 밖으로 나가지 않습니다.');
+    if(!wasPinnedForUsage)await side.getByRole('button',{name:'메뉴 자동 접기',exact:true}).click();
     console.log(JSON.stringify({pin:true,keyboard:true,lastToolReachable:bottomReachable,addProjectRight:true,addProjectKeyboard:true,addProjectPointer:true,usageTooltip}));
     const readBackground=()=>side.locator('.sidebar-surface').evaluate(el=>{
       const style=getComputedStyle(el),rootStyle=getComputedStyle(document.documentElement);
