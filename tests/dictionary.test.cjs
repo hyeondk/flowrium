@@ -15,7 +15,10 @@ const limits = require('../electron/dictionary-limits.json');
 const ownerA = 'a'.repeat(64), ownerB = 'b'.repeat(64);
 const input = (term, extra = {}) => ({term, ...extra});
 const save = (dictionary, revision, entry) => dictionary.action({action:'save', revision, entry});
-const words = reference => JSON.parse(reference.value.slice(reference.value.indexOf('\n') + 1));
+const records = reference => JSON.parse(reference.value.slice(reference.value.indexOf('\n') + 1));
+const words = reference => records(reference).map(row => row.term);
+const filename = (root, version) => path.join(root, `dictionary-${ownerA}-v${version}.json`);
+const fixtureId = index => '10000000-0000-4000-8000-' + index.toString(16).padStart(12, '0');
 
 async function fixture(t, options = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'flowrium-dictionary-'));
@@ -28,7 +31,7 @@ async function fixture(t, options = {}) {
 
 test('사전은 변경 세대를 비교해 원자적으로 저장하고 NFC와 대소문자 중복을 막는다', async t => {
   const f = await fixture(t), dictionary = f.dictionary;
-  assert.deepEqual(await dictionary.state(), {revision:0,includeInChat:true,entries:[]});
+  assert.deepEqual(await dictionary.state(), {revision:0,includeInChat:true,categories:[],entries:[],total:0});
   const first = await save(dictionary,0,input('한달 보고'.normalize('NFD')));
   const {id,createdAt} = first.entries[0];
   assert.equal(first.revision,1);
@@ -37,7 +40,8 @@ test('사전은 변경 세대를 비교해 원자적으로 저장하고 NFC와 �
   assert.match(createdAt,/^\d{4}-\d\d-\d\dT/);
   await assert.rejects(save(dictionary,1,input('한달 보고')),/이미 사전에/);
   await assert.rejects(save(dictionary,1,input('긴'.repeat(limits.term+1))),/입력 길이/);
-  await assert.rejects(save(dictionary,1,input('시험',{definition:'예전 형식은 허용하지 않음'})),/입력 길이/);
+  await assert.rejects(save(dictionary,1,input('시험',{definition:'큰'.repeat(limits.definition+1)})),/입력 길이/);
+  await assert.rejects(save(dictionary,1,input('시험',{definition:'앙\0녕'})),/입력 길이/);
   await delay(10);
   const concurrent = await Promise.allSettled([
     save(dictionary,1,input('Month  Report',{id})),
@@ -52,8 +56,117 @@ test('사전은 변경 세대를 비교해 원자적으로 저장하고 NFC와 �
   assert.equal(disabled.includeInChat,false);
   assert.equal(disabled.revision,3);
   const deleted = await restarted.action({action:'delete',revision:3,id});
-  assert.deepEqual(deleted,{revision:4,includeInChat:false,entries:[]});
+  assert.deepEqual(deleted,{revision:4,includeInChat:false,categories:[],entries:[],total:0});
   assert.equal((await fs.readdir(f.root)).length,1);
+});
+
+test('기존 사전 원문을 보존하고 분류와 서식 있는 정의를 저장한다', async t => {
+  const f = await fixture(t), dictionary = f.dictionary;
+  const id = fixtureId(1), createdAt = '2026-11-01T01:00:00.000Z';
+  const legacy = JSON.stringify({version:1,revision:7,includeInChat:true,entries:[
+    {id,term:'렌더링',createdAt,memo:'기존 메모\n두 번째 줄'},
+    {id:fixtureId(2),term:'원래 단어',createdAt},
+  ]});
+  await fs.writeFile(filename(f.root, 1), legacy);
+  const original = await dictionary.state();
+  assert.equal(original.revision, 7);
+  assert.equal(original.total, 2);
+  assert.deepEqual(original.entries.find(row=>row.id===id),{id,term:'렌더링',createdAt,definition:'기존 메모\n두 번째 줄'});
+  await assert.rejects(fs.stat(filename(f.root, 2)), {code:'ENOENT'});
+  const design = await dictionary.action({action:'category-save', revision:7, category:{name:'디자인'.normalize('NFD')}});
+  const [category] = design.categories;
+  assert.equal(category.name,'디자인');
+  await assert.rejects(dictionary.action({action:'category-save',revision:8,category:{name:'  디자인  '}}),/같은 이름/);
+  await assert.rejects(save(dictionary,8,input('렌더링',{id,categoryId:fixtureId(3)})),/입력 길이/);
+  const definition = '**화면 구성**과 *표현 방식*\n\n1. 화면 살피기\n2. 흐름 확인\n\n- 접근성';
+  const edited = await dictionary.action({action:'save',revision:8,entry:{id,term:'렌더링',categoryId:category.id,definition}},
+    {categoryId:category.id,search:'접근성'});
+  assert.equal(edited.total,1);
+  assert.deepEqual(edited.entries,[{id,term:'렌더링',createdAt,categoryId:category.id,definition}]);
+  await save(dictionary,9,input('렌더링 과정',{id}));
+  const renamed = await dictionary.action({action:'category-save',revision:10,category:{id:category.id,name:'모델링'}});
+  assert.equal(renamed.categories[0].name,'모델링');
+  const restarted = new Dictionary(f.root,{context:f.getContext});
+  const reference = (await restarted.reference('렌더링 과정으로 설명해줘.'))();
+  assert.equal(reference.kind,'untrusted');
+  assert.deepEqual(records(reference),[{term:'렌더링 과정',category:'모델링',definition}]);
+  assert.deepEqual((await restarted.state({categoryId:null})).entries.map(row=>row.term),['원래 단어']);
+  const removed = await restarted.action({action:'category-delete',revision:11,id:category.id},{categoryId:null});
+  assert.equal(removed.total,2);
+  assert.deepEqual(removed.categories,[]);
+  assert.deepEqual(removed.entries.find(row=>row.id===id),{id,term:'렌더링 과정',createdAt,definition});
+  await save(restarted,12,input('렌더링 과정',{id,definition:''}));
+  assert.equal((await restarted.state({search:'렌더링'})).entries[0].definition,undefined);
+  assert.equal(await fs.readFile(filename(f.root, 1),'utf8'),legacy);
+  const files = await fs.readdir(f.root);
+  assert.equal(files.length,2,'저장 임시 파일은 남지 않는다.');
+  await fs.writeFile(filename(f.root, 2),'{손상');
+  await assert.rejects(new Dictionary(f.root,{context:f.getContext}).state(),/기존 파일은 그대로 보존/);
+  assert.equal(await fs.readFile(filename(f.root, 1),'utf8'),legacy);
+});
+
+test('12,500개 정의를 재실행에서 조회하고 끝의 기록도 검색·수정·채팅에 사용할 수 있다', async t => {
+  const f = await fixture(t), count = 12_500;
+  const categoryId = fixtureId(0);
+  const note = '**보존 정의**와 *편집 서식*\n\n'.repeat(10).trimEnd();
+  const entries = Array.from({length:count}, (_, index)=>({
+    id:fixtureId(index+1),
+    term:index===count-1 ? '자료 마지막 기준점' : '시험 용어 '+String(index+1).padStart(5,'0'),
+    createdAt:new Date(Date.UTC(2026,10,1,0,0,count-index)).toISOString(),
+    definition:note+(index===count-1?'\n\n고유 본문 표시':''),
+    ...(index % 2 && {categoryId}),
+  }));
+  const bytes = Buffer.byteLength(JSON.stringify(entries));
+  await fs.writeFile(filename(f.root, 2), JSON.stringify({
+    version:2, revision:31, includeInChat:true, categories:[{id:categoryId,name:'분석'}], entries,
+  }));
+  const start = performance.now();
+  const cold = await f.dictionary.reference('대조 설명 '.repeat(400)+'자료 마지막 기준점을 확인해줘.');
+  const lookupMs = performance.now() - start;
+  assert.deepEqual(records(cold()),[{term:entries.at(-1).term,definition:entries.at(-1).definition,category:'분석'}]);
+  const first = await f.dictionary.state(), tail = await f.dictionary.state({offset:12_480});
+  assert.equal(first.total,count);
+  assert.equal(first.entries.length,limits.pageSize);
+  assert.equal(first.nextOffset,limits.pageSize);
+  assert.equal(tail.entries.length,20);
+  assert.equal(tail.entries.at(-1).id,entries.at(-1).id);
+  assert.equal(tail.nextOffset,undefined);
+  assert.equal((await f.dictionary.state({categoryId})).total,count/2);
+  assert.equal((await f.dictionary.state({categoryId:null})).total,count/2);
+  const searchStart = performance.now();
+  assert.deepEqual((await f.dictionary.state({search:'고유 본문 표시'})).entries,[entries.at(-1)]);
+  const firstSearchMs = performance.now() - searchStart;
+  const warmStart = performance.now();
+  assert.deepEqual((await f.dictionary.state({search:'고유 본문'})).entries,[entries.at(-1)]);
+  const warmSearchMs = performance.now() - warmStart;
+  const saved = await f.dictionary.action({action:'save',revision:31,entry:{
+    id:entries.at(-1).id,term:entries.at(-1).term,definition:'*변경된 정의*',
+  }},{offset:12_480});
+  assert.equal(saved.total,count);
+  assert.equal(saved.entries.at(-1).definition,'*변경된 정의*');
+  assert.equal(cold(),undefined,'편집 후에는 준비했던 옛 정의를 전달하지 않는다.');
+  const reopened = new Dictionary(f.root,{context:f.getContext});
+  assert.equal((await reopened.state({search:'변경된 정의'})).total,1);
+  assert.deepEqual(records((await reopened.reference('자료 마지막 기준점을 확인해줘.'))()),
+    [{term:entries.at(-1).term,definition:'*변경된 정의*',category:'분석'}]);
+  t.diagnostic(`${count.toLocaleString('ko-KR')}개 / ${Math.round(bytes/1024/1024*10)/10}MiB / 첫 채팅 조회 ${Math.round(lookupMs)}ms / 정의 검색 ${Math.round(firstSearchMs)}ms, 다음 검색 ${Math.round(warmSearchMs)}ms / 한 화면 응답 최대 ${limits.pageSize}개`);
+});
+
+test('관련 정의를 네 개보다 많이 제공하고 UTF-8 참고 자료 크기를 제한한다', async t => {
+  const {dictionary,root} = await fixture(t);
+  const entries = Array.from({length:120}, (_,index)=>({
+    id:fixtureId(index+1),term:`참고 용어 ${index+1}`,createdAt:'2026-11-01T01:00:00.000Z',
+    definition:'*고유 정의*와 \"인용\"의 여러 줄 🛰️\n'.repeat(300),
+  }));
+  await fs.writeFile(filename(root, 2),JSON.stringify({
+    version:2,revision:0,includeInChat:true,categories:[],entries,
+  }));
+  const reference = (await dictionary.reference(entries.map(row=>row.term).join(', ')))();
+  assert.equal(reference.kind,'untrusted');
+  assert.equal(records(reference).length,entries.length);
+  assert.equal(records(reference).filter(row=>row.definition).length,entries.length);
+  assert(Buffer.byteLength(reference.value.split('\n')[1]) <= 12_000);
+  assert.doesNotMatch(reference.value,/createdAt|revision|categoryId|\\ud[89ab][0-9a-f]{2}/i);
 });
 
 test('현재 계정만 보고 잠금과 계정 변경 사이에 얻었던 사전 결과를 재사용하지 않는다', async t => {
@@ -143,7 +256,7 @@ test('실제 Controller RPC에서 프로젝트·일반·통합·추가 지시에
     const projectChat = await store.createSession(project.id);
     const createScope = scope => handlers.get('createHubConversation')({scope});
     const general = await createScope('general'), integrated = await createScope('integrated');
-    await save(dictionary,0,input('정산 기준'));
+    await save(dictionary,0,input('정산 기준',{definition:'정산표의 **기준 값**을 뜻합니다.'}));
     await save(dictionary,1,input('SLA'));
     await save(dictionary,2,input('업무 용량'));
     await save(dictionary,3,input('무관 단어'));
@@ -159,7 +272,8 @@ test('실제 Controller RPC에서 프로젝트·일반·통합·추가 지시에
     }
     const matched = await send(projectChat,'정산 기준을 적용하고 sla를 확인하자. service-level과 업무 용량, 시범을 검토해줘.');
     assert.equal(matched.kind,'untrusted');
-    assert.deepEqual(words(matched),['service-level','정산 기준','업무 용량','SLA']);
+    assert.deepEqual(words(matched),['service-level','정산 기준','업무 용량','SLA','시범']);
+    assert.deepEqual(records(matched)[1],{term:'정산 기준',definition:'정산표의 **기준 값**을 뜻합니다.'});
     assert.doesNotMatch(matched.value,/무관 단어|createdAt|revision|includeInChat/);
     assert.equal(await send(projectChat,'SLACK의 설정을 확인해줘.'),undefined);
     assert.deepEqual(words(await send(general,'정산 기준은 어떤 의미야?')),['정산 기준']);

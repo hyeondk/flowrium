@@ -1,6 +1,6 @@
 # 화면 글꼴과 움직임
 
-Flowrium 화면은 공식 나눔스퀘어라운드 글꼴을 앱에 포함해 사용합니다. 첫 실행에도 글꼴 제공 사이트에 연결할 필요가 없습니다. 코드와 터미널은 고정폭 글꼴을 유지합니다.
+Flowrium 화면은 공식 Pretendard 글꼴을 앱에 포함해 사용합니다. 첫 실행에도 글꼴 제공 사이트에 연결할 필요가 없습니다. 코드와 터미널은 고정폭 글꼴을 유지합니다.
 
 - 본문: 14픽셀 / 줄간격 1.6
 - 기본 입력과 강조 버튼: 높이 40픽셀 / 줄 높이 24픽셀
@@ -48,9 +48,9 @@ Flowrium 화면은 공식 나눔스퀘어라운드 글꼴을 앱에 포함해 �
 
 ## 검증
 
-`node tests/ui-motion-e2e.cjs`는 격리한 Electron 창에서 공식 글꼴 4종 / 실제 체크박스 라벨과 키보드 / 팝업 초점 / 등장과 퇴장 / 닫히는 중 재열기 / 스낵바와 토스트 / 하단 시트 / 검색과 개인 비서 팝업 / 동작 줄이기를 검증합니다. 임시 창과 프로필 / 검증 소스는 종료 시 정리합니다.
+`node tests/ui-motion-e2e.cjs`는 격리한 Electron 창에서 Pretendard 가변 글꼴의 네 굵기 / 실제 체크박스 라벨과 키보드 / 팝업 초점 / 등장과 퇴장 / 닫히는 중 재열기 / 스낵바와 토스트 / 하단 시트 / 검색과 개인 비서 팝업 / 동작 줄이기를 검증합니다. 임시 창과 프로필 / 검증 소스는 종료 시 정리합니다.
 
-글꼴의 공식 출처와 해시값 / 저작권과 재배포 허가는 `electron/mobile/fonts/sources.json`, `README.md`, `OFL.txt`에 보관합니다. [네이버 공식 글꼴 소개](https://hangeul.naver.com/font)와 [공식 이용 안내](https://help.naver.com/service/30016/contents/18088?osType=PC)를 확인할 수 있습니다.
+글꼴의 공식 출처와 해시값 / 저작권과 재배포 허가는 `electron/mobile/fonts/sources.json`, `README.md`, `OFL.txt`에 보관합니다. [Pretendard 공식 배포](https://github.com/orioncactus/pretendard/releases/tag/v1.3.9)에서 원본을 확인할 수 있습니다.
 
 팝업은 `ModalPortal`을 통해 문서 본문에 표시하므로 부모 화면의 이동·확대 애니메이션에 위치가 종속되지 않습니다. 중앙 팝업과 아래쪽 시트를 구분합니다. 검색 / 대화 관리 / 주간업무보고 / 업무 마감은 중앙 팝업을 유지합니다.
 

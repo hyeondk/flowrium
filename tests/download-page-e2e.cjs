@@ -30,9 +30,7 @@ async function run() {
     "workspace-sales.png",
     "workspace-sales-chat.png",
     "sales-example.mjs",
-    "fonts/NanumSquareRoundR.woff2",
-    "fonts/NanumSquareRoundB.woff2",
-    "fonts/NanumSquareRoundEB.woff2",
+    "fonts/PretendardVariable.woff2",
     "fonts/OFL.txt",
   ]);
   const serverRequests=[];
@@ -120,11 +118,16 @@ async function run() {
     await page.goto("http://127.0.0.1:" + server.address().port,{waitUntil:'domcontentloaded'});
     await page.getByRole("status").filter({ hasText: "2개 플랫폼" }).waitFor();
     const fonts=await page.evaluate(async()=>{
-      const loaded=await Promise.all([400,700,800].map(weight=>document.fonts.load(weight+' 16px NanumSquareRound','Flowrium 프로젝트')));
-      return{counts:loaded.map(rows=>rows.length),family:getComputedStyle(document.body).fontFamily};
+      const loaded=await Promise.all([300,400,500,700].map(weight=>document.fonts.load(weight+' 16px "Pretendard Variable"','Flowrium 프로젝트')));
+      const weightOf=selector=>getComputedStyle(document.querySelector(selector)).fontWeight;
+      return {
+        counts:loaded.map(rows=>rows.length),family:getComputedStyle(document.body).fontFamily,
+        weights:['.hero-platforms','.hero-copy > p','nav a','.brand'].map(weightOf),
+      };
     });
-    assert.deepEqual(fonts.counts,[1,1,1]);assert.match(fonts.family,/NanumSquareRound/);
-    for(const name of ['NanumSquareRoundR.woff2','NanumSquareRoundB.woff2','NanumSquareRoundEB.woff2'])assert.ok(serverRequests.includes('/fonts/'+name),'공식 로컬 글꼴 '+name);
+    assert.deepEqual(fonts.counts,[1,1,1,1]);assert.match(fonts.family,/Pretendard Variable/);
+    assert.deepEqual(fonts.weights,['300','400','500','700']);
+    assert.ok(serverRequests.includes('/fonts/PretendardVariable.woff2'),'공식 로컬 가변 글꼴');
     const { monthlySales, amount, growthPercent, salesAnswer } = await import('../docs/sales-example.mjs');
     assert.deepEqual(monthlySales, [2400,2700,2550,3000,3200,3600]);
     assert.equal(growthPercent, 50);
@@ -144,7 +147,7 @@ async function run() {
     for (const selector of ['.hero h1 span','.hero-platforms','.download-button','.chart-title b','.sales-bars data']) {
       const {nodeId} = await client.send('DOM.querySelector', {nodeId:doc.nodeId, selector});
       const {fonts} = await client.send('CSS.getPlatformFontsForNode',{nodeId});
-      assert(fonts.some(f=>f.isCustomFont && /NanumSquareRound|나눔스퀘어라운드/i.test(f.familyName) && f.glyphCount>0),selector+'의 실제 웹글꼴');
+      assert(fonts.some(f=>f.isCustomFont && /Pretendard/i.test(f.familyName) && f.glyphCount>0),selector+'의 실제 웹글꼴');
     }
     await page.keyboard.press('Tab');
     assert.equal(await page.locator(':focus').textContent(),'본문으로 이동');

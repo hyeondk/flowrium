@@ -344,8 +344,8 @@ async function launch() {
       owner:security.data.accountOwner, revision:security.accountRevision, epoch:security.epoch,
     } : null,
   });
-  register('dictionaryState',()=>dictionary.state());
-  register('dictionaryAction',input=>dictionary.action(input));
+  register('dictionaryState',query=>dictionary.state(query));
+  register('dictionaryAction',(input,query)=>dictionary.action(input,query));
   controller = new Controller(store, {
     claude,
     canRun: canUseAccount,

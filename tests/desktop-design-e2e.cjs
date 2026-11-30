@@ -112,7 +112,7 @@ async function measureAppScale(app,page,scale){
     const sidebar={};for(const selector of ['.sidebar-surface','.workspace-side nav','.side-projects','.side-project-list','.side-storage','.side-tools','.side-foot']){const node=document.querySelector(selector),rect=node.getBoundingClientRect();sidebar[selector]={height:rect.height,y:rect.y,clientHeight:node.clientHeight,scrollHeight:node.scrollHeight};}
     const list=document.querySelector('.side-project-list').getBoundingClientRect(),nav=document.querySelector('.workspace-side nav').getBoundingClientRect();
     const projectVisibility=[...document.querySelectorAll('.side-project-list .side-project')].map(node=>{const box=node.getBoundingClientRect();return {name:node.textContent,fullyVisible:box.top>=Math.max(list.top,nav.top)-1&&box.bottom<=Math.min(list.bottom,nav.bottom)+1}});
-    const root=document.querySelector('.app-shell').getBoundingClientRect();return {viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},root:{width:root.width,height:root.height,x:root.x,y:root.y},sidebar,projectVisibility,values,messageScale:getComputedStyle(document.querySelector('.message-history-items')).zoom,fonts:document.fonts.check('700 14px NanumSquareRound','한글 123')};
+    const root=document.querySelector('.app-shell').getBoundingClientRect();return {viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},root:{width:root.width,height:root.height,x:root.x,y:root.y},sidebar,projectVisibility,values,messageScale:getComputedStyle(document.querySelector('.message-history-items')).zoom,fonts:document.fonts.check('700 14px "Pretendard Variable"','한글 123')};
   });
   const windowState=await app.evaluate(({BrowserWindow})=>{const win=BrowserWindow.getAllWindows()[0];return {zoom:win.webContents.getZoomFactor(),contentSize:win.getContentSize()}});
   for(const value of Object.values(result.values)){value.renderedHeight=value.height*windowState.zoom;value.renderedFontSize=value.fontSize*windowState.zoom;}
@@ -273,7 +273,7 @@ async function run(){
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
         results.reading[scale]=await page.evaluate(()=>{
           const rect=sel=>{const {x,y,width,height}=document.querySelector(sel).getBoundingClientRect();return{x,y,width,height}};
-          return {image:rect('.message-prose img'),dock:rect('.conversation-dock'),heading:rect('.dock-heading'),toolbar:rect('.topbar'),composer:rect('.composer'),main:rect('.main-shell'),side:rect('.workspace-side'),font:getComputedStyle(document.querySelector('.message-prose')).fontFamily,fonts:document.fonts.check('700 14px NanumSquareRound','한글 123')};
+          return {image:rect('.message-prose img'),dock:rect('.conversation-dock'),heading:rect('.dock-heading'),toolbar:rect('.topbar'),composer:rect('.composer'),main:rect('.main-shell'),side:rect('.workspace-side'),font:getComputedStyle(document.querySelector('.message-prose')).fontFamily,fonts:document.fonts.check('700 14px "Pretendard Variable"','한글 123')};
         });
       }
       if(screenshots){await fs.mkdir(screenshots,{recursive:true});await captureDesktop(app,path.join(screenshots,'수정전.png'));}
@@ -330,7 +330,7 @@ async function run(){
     assert(reduced.projectVisibility.length===3&&reduced.projectVisibility.every(item=>item.fullyVisible),'샘플 프로젝트 3개를 자르지 않고 표시 '+JSON.stringify(reduced.projectVisibility));
     assert.equal(await page.getByRole('button',{name:/이 대화에서 프로젝트 편집 허용/}).count(),0);
     assert.equal(await page.locator('.composer-footnote').count(),0);
-    assert(reduced.values.body.font.includes('NanumSquareRound')&&reduced.fonts);
+    assert(reduced.values.body.font.includes('Pretendard Variable')&&reduced.fonts);
     results.textContrast=await sampleTextContrast(app,page);
     results.structure=await designStructure(page);
     assert.equal(results.structure.visibleToolbars,1,'프로젝트의 중앙 도구 막대는 하나');

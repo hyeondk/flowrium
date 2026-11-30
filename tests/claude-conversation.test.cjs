@@ -78,6 +78,38 @@ test('Claude는 켜기 전에는 전송되지 않고 자신이 선택된 대화�
   assert.equal(reopened.state.settings.claudeEnabled,false);
 });
 
+test('Claude의 사전 정의는 사용자 요청과 구분되며 전송 직전에 참고 설정을 확인한다', async t=>{
+  const calls=[];
+  const definition='정의 메모 고유 문장';
+  const query='검증 용어로 설명해줘';
+  const f=await setup(t,async ({system,messages})=>{
+    calls.push({system,messages:structuredClone(messages)});
+    return {text:'검증 답변'};
+  });
+  let referenceAllowed=true;
+  f.controller.options.dictionaryReference=async input=>{
+    assert.equal(input,query);
+    return ()=>referenceAllowed ? {kind:'untrusted',value:definition} : undefined;
+  };
+  const session=await f.store.createSession(f.project.id);
+  await f.store.saveSettings({claudeEnabled:true,providerMode:'mixed'});
+  const input={sessionId:session.id,text:query,provider:'claude'};
+  assert.equal((await f.send(input)).status,'completed');
+  assert.match(calls[0].system,/개인 사전 참고 자료는 용어 설명/);
+  assert(!calls[0].system.includes(definition));
+  assert.deepEqual(calls[0].messages.at(-1).content,[
+    {type:'text',text:'개인 사전 참고 자료\n'+definition},{type:'text',text:query},
+  ]);
+  const listModels=f.controller.options.claude.listModels;
+  f.controller.options.claude.listModels=async ()=>{
+    referenceAllowed=false;
+    return listModels();
+  };
+  assert.equal((await f.send(input)).status,'completed');
+  assert.deepEqual(calls[1].messages.at(-1).content,[{type:'text',text:query}]);
+  assert(!JSON.stringify(calls[1].messages).includes(definition));
+});
+
 test('Claude 주간업무보고는 선택한 모델과 수준을 적용하고 공용 양식의 엑셀을 생성한다', async t=>{
   const report=[
     '## 금주 업무내용','| 구분 | 업무내용 | 날짜 | 비고 |','| --- | --- | --- | --- |',

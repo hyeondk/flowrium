@@ -1,14 +1,6 @@
 :root {
-  font-family:
-    Inter,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Apple SD Gothic Neo",
-    "Malgun Gothic",
-    sans-serif;
   color: var(--text);
   background: var(--bg);
-  font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   color-scheme: light;
@@ -160,9 +152,7 @@ svg {
   align-items: center;
   text-decoration: none;
   margin: 0 10px 34px;
-  font:
-    26px Georgia,
-    serif;
+  font-size: 26px;
   letter-spacing: -1.3px;
 }
 .brand-mark {
@@ -175,11 +165,7 @@ svg {
   place-items: center;
 }
 .brand-sub {
-  font:
-    10px -apple-system,
-    BlinkMacSystemFont,
-    "Apple SD Gothic Neo",
-    sans-serif;
+  font-size: 10px;
   display: block;
   letter-spacing: 0.5px;
   margin-top: 5px;
@@ -877,7 +863,6 @@ kbd {
 }
 .context-number {
   font-size: 9px;
-  font-family: Georgia, serif;
   border: 1px solid var(--line);
   border-radius: 50%;
   width: 21px;
@@ -2178,10 +2163,6 @@ kbd {
 }
 
 .brand {
-  font-family:
-    Inter,
-    -apple-system,
-    sans-serif;
   font-size: 24px;
   font-weight: 600;
   letter-spacing: -1.3px;

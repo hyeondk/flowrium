@@ -183,6 +183,15 @@ test('독립 데스크톱 두 개의 연결 키, 잠금, 주소 교체와 모바
   const html = await (await fetch(base)).text(), other = await (await fetch(b.connection.base)).text();
   assert(html.includes('flowrium-mobile-version" content="'+next));
   assert(other.includes('flowrium-mobile-version" content="'+current));
+  assert(html.includes('<html lang="ko" data-ui-font="pretendard">'));
+  assert(other.includes('<html lang="ko" data-ui-font="pretendard">'));
+  const font = await fetch(base+'/fonts/PretendardVariable.woff2');
+  assert.equal(font.status,200);
+  assert.equal(font.headers.get('content-type'),'font/woff2');
+  const fontBytes = Buffer.from(await font.arrayBuffer());
+  const fontSource = require('../electron/mobile/fonts/sources.json').files['PretendardVariable.woff2'];
+  assert.equal(fontBytes.length,fontSource.bytes);
+  assert.equal(createHash('sha256').update(fontBytes).digest('hex'),fontSource.sha256);
   assert((await (await fetch(base+'/style.css')).text()).includes('갱신한 화면'));
   await a.stop();
   const restarted=await a.start();

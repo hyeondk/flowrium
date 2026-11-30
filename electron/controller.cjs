@@ -651,8 +651,6 @@ class Controller extends EventEmitter {
     guardRequest();
     run.verifyProjectAccess=verifyAccess;
     run.cwd=cwd;
-    const definition = dictionary?.();
-    if (definition) additionalContext.flowrium_dictionary = definition;
     const priorClaude=run.conversationMode==='mixed'?require('./claude-conversation.cjs').claudeContext(currentSession,run.userMessageId):'';
     if(priorClaude)additionalContext.flowrium_claude={kind:'untrusted',value:priorClaude};
     if(run.conversationMode==='sync'&&this.store.state.settings.claudeEnabled){
@@ -660,6 +658,8 @@ class Controller extends EventEmitter {
       if(projectContext)additionalContext.flowrium_project={kind:'untrusted',value:projectContext};
       guardRequest();
     }
+    const definition = dictionary?.();
+    if (definition) additionalContext.flowrium_dictionary = definition;
     const turn = await client.request("turn/start", {
       ...(run.outputSchema && { outputSchema: run.outputSchema }),
       threadId: run.threadId,

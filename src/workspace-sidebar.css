@@ -5,7 +5,7 @@
   --sidebar-surface:linear-gradient(170deg,var(--sidebar-start,#deebfa) 0%,var(--sidebar-end,#edf4fc) 100%);
   position:relative; display:block; width:var(--side-rail); flex:0 0 var(--side-rail);
   padding:0; overflow:visible; border:0; background:transparent; z-index:60;
-  font-family:var(--font-ui,NanumSquareRound,sans-serif); word-break:keep-all;
+  font-family:var(--font-ui,"Pretendard Variable",sans-serif); word-break:keep-all;
 }
 :root[data-theme=dark] .app-shell .workspace-side {
   --sidebar-surface:linear-gradient(170deg,var(--sidebar),var(--bg));
@@ -23,7 +23,7 @@
 .sidebar-content{box-sizing:border-box;display:flex;flex-direction:column;width:calc(var(--side-open) - 2px);height:100%;padding:8px 8px 10px}
 .side-brand-row,.side-brand,.side-project-head,.side-account,.workspace-side .side-row{display:flex;align-items:center}
 .side-brand-row{height:32px;min-height:32px;flex:none;gap:4px;margin:0 0 12px}
-.workspace-side .side-brand{justify-content:flex-start;gap:10px;min-width:38px;flex:1;padding:0 3px;color:var(--text);font-size:18px;font-weight:800;line-height:26px;border:0;background:none;white-space:nowrap;letter-spacing:-.02em}
+.workspace-side .side-brand{justify-content:flex-start;gap:10px;min-width:38px;flex:1;padding:0 3px;color:var(--text);font-size:18px;font-weight:700;line-height:26px;border:0;background:none;white-space:nowrap;letter-spacing:-.02em}
 .side-brand .flow-brand-icon{width:32px;height:32px}
 .side-collapse,.side-project-head button{display:grid;place-items:center;flex:none;width:28px;min-width:28px;height:26px;min-height:26px;padding:0;border:0;border-radius:6px;color:var(--muted)}
 .side-collapse:hover,.side-project-head button:hover,.workspace-side .side-row:hover{color:var(--text);background:var(--selected)}
@@ -36,7 +36,8 @@
 }
 .workspace-side .side-row svg{flex:none;width:18px;height:18px}
 .workspace-side .side-row>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.app-shell .workspace-side .side-row:not(.side-project)>span{font-weight:700}
+.app-shell .workspace-side .side-row:not(.side-project)>span{font-weight:500}
+.app-shell .workspace-side .side-row[aria-current=page]>span{font-weight:700}
 .app-shell .workspace-side .side-row[aria-current=page]{color:var(--accent-ink);background:var(--selected);border-color:transparent;font-weight:700}
 .workspace-side .side-row[aria-current=page]::before{display:none}
 .app-shell .workspace-side[data-expanded=false] .side-row[aria-current=page]{isolation:isolate;background:transparent}
@@ -86,7 +87,7 @@
 .app-shell .workspace-side .sidebar-surface .side-account-actions>.side-row{justify-content:flex-start;width:100%;min-width:0;height:32px;min-height:32px;padding:0 0 0 12px;gap:3px;border:0;font-size:11px;line-height:18px}
 .app-shell .workspace-side .side-account-actions .side-row svg{width:14px;height:14px}
 .side-account-actions .side-row>span{position:static;clip-path:none;width:auto;height:auto;flex:none;overflow:visible;white-space:nowrap}
-.side-account{grid-row:3;height:14px;min-height:14px;justify-content:center;gap:5px;color:var(--muted);font-size:10px;line-height:14px;white-space:nowrap}
+.side-account{grid-row:3;height:14px;min-height:14px;justify-content:center;gap:5px;color:var(--muted);font-size:10px;font-weight:300;line-height:14px;white-space:nowrap}
 .side-copyright-icon{font-size:11px}
 .side-copyright-year{display:none}
 .workspace-side[data-expanded=false] :is(.side-collapse,.side-row>span:not(.side-project-icon),.side-brand>span,.side-project-head h2,.side-project-add,.side-account,.side-account-actions>.side-row:not(.settings-button),.side-usage-refresh>span,.side-usage-refresh>small){visibility:hidden;pointer-events:none}

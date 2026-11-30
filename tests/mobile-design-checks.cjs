@@ -15,7 +15,7 @@ async function checkDesign(app,page,store,folder) {
     ctx.beginPath();ctx.moveTo(60,133);ctx.lineTo(148,120);ctx.lineTo(189,70);ctx.lineTo(327,75);ctx.lineTo(403,57);ctx.stroke();
     for(const [x,y,name] of [[60,133,'중앙역'],[189,70,'서점'],[403,57,'도시숲 공원']]){
       ctx.fillStyle='#275f86';ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill();
-      ctx.font='700 18px NanumSquareRound';ctx.fillStyle='#234156';ctx.fillText(name,x+12,y+4);
+      ctx.font='700 18px "Pretendard Variable"';ctx.fillStyle='#234156';ctx.fillText(name,x+12,y+4);
     }
     return c.toDataURL().split(',')[1];
   });
@@ -53,7 +53,7 @@ async function checkDesign(app,page,store,folder) {
     for(const selector of ['.mobile-chat-heading h1','.mobile-markdown p','.mobile-followup span','.mobile-followup .touch-hint','#nav span']){
       const {nodeId}=await fontSession.send('DOM.querySelector',{nodeId:root,selector});
       const {fonts}=await fontSession.send('CSS.getPlatformFontsForNode',{nodeId});
-      assert(fonts.some(font=>font.isCustomFont && /NanumSquareRound/i.test(font.familyName)),selector+' / '+JSON.stringify(fonts));
+      assert(fonts.some(font=>font.isCustomFont && /Pretendard/i.test(font.familyName)),selector+' / '+JSON.stringify(fonts));
     }
   }finally{await fontSession.detach();}
   const ratios=[];
@@ -112,6 +112,6 @@ async function checkDesign(app,page,store,folder) {
   assert.equal(await page.locator('.mobile-citation [role=status]').count(),1);
   assert.equal(await preview.count(),0);
   await page.goBack();await selected.waitFor();await page.goBack();await page.getByRole('heading',{name:'오늘 할 일'}).waitFor();
-  console.log('모바일 인라인 파일 중복 제거, 확대·다운로드, 브라우저 뒤로, 실제 나눔스퀘어라운드, 크기·대비 '+JSON.stringify({ratios,colors,keyboard}));
+  console.log('모바일 인라인 파일 중복 제거, 확대·다운로드, 브라우저 뒤로, 실제 Pretendard, 크기·대비 '+JSON.stringify({ratios,colors,keyboard}));
 }
 module.exports={checkDesign};

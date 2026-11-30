@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { createHash, randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -13,6 +14,11 @@ const development = '합성배포관문';
 const design = '합성기준격자';
 const analysis = '합성잔존율';
 const renamed = '합성재방문율';
+const legacy = '예전 합성 용어';
+const legacyDate = '2024-01-01T00:00:00.000Z';
+const legacyNote = '예전 메모도 보존합니다.';
+const richDefinition = '**출시 기준**\n*설치 후보*\n\n1. 파일 확인\n2. 간격 확인\n\n- 해시 일치';
+const oldCount = 5205;
 const pin = '7913';
 const firstPrompt = `${development}을 기준으로 이 배포 요청을 확인해줘. 사전 검사 켜짐.`;
 const secondPrompt = `${development}을 기준으로 이 배포 요청을 확인해줘. 사전 검사 꺼짐.`;
@@ -77,6 +83,13 @@ async function main() {
     const session = await store.createSession(project.id, { title: '관련 단어 전달 확인' });
     await store.saveSettings({ codexPath: fakeEngine, theme: 'light' });
     await setFixtureAccountLinked(profile);
+    const owner = createHash('sha256').update('flowrium-account:' + backendFixtureAccount.trim().toLowerCase()).digest('hex');
+    const previousFile = path.join(profile, 'dictionary-' + owner + '-v1.json');
+    const updatedFile = path.join(profile, 'dictionary-' + owner + '-v2.json');
+    await fs.writeFile(previousFile, JSON.stringify({
+      version:1, revision:2, includeInChat:true,
+      entries:[{id:randomUUID(),term:legacy,memo:legacyNote,createdAt:legacyDate}],
+    }));
     const env = { ...process.env, FLOWRIUM_USER_DATA: profile, CODEX_HOME: path.join(temp, 'codex') };
     delete env.ELECTRON_RUN_AS_NODE;
     delete env.ELECTRON_RENDERER_URL;
@@ -103,6 +116,7 @@ async function main() {
     const card = (term) => page.getByRole('article', { name: term, exact: true });
     const search = () => label(page, '사전 검색');
     const reference = () => page.getByRole('switch', { name: '대화에서 사전 참고', exact: true });
+    const filters = () => label(page, '카테고리로 검색');
 
     async function openDictionary() {
       if (!await title().isVisible()) await sidebarAction('사전');
@@ -112,9 +126,12 @@ async function main() {
     }
 
     const entryDate = (term) => card(term).locator('time').getAttribute('datetime');
-    async function addWord(term, enter = false) {
+    async function addWord(term, {enter=false, category='미분류', definition=''} = {}) {
       const before = Date.now();
       const field = label(page, '단어 입력');
+      const form = field.locator('xpath=ancestor::form');
+      await label(form, '단어 카테고리').selectOption({label:category});
+      if (definition) await label(form, '정의').fill(definition);
       await field.fill(term);
       if (enter) await field.press('Enter');
       else await button(page, '추가').click();
@@ -125,6 +142,20 @@ async function main() {
       assert(stamp >= before && stamp <= Date.now(), '처음 추가한 날짜를 표시해야 합니다.');
       assert((await card(term).locator('time').innerText()).trim(), '추가 날짜를 화면에서 읽을 수 있어야 합니다.');
       return date;
+    }
+
+    async function manageCategories() {
+      await button(page, '카테고리 관리').click();
+      const dialog=page.getByRole('dialog',{name:'카테고리 관리',exact:true});
+      await dialog.waitFor();
+      return dialog;
+    }
+
+    async function addCategory(dialog, name) {
+      const input=label(dialog,'카테고리 이름');
+      await input.fill(name);
+      await button(dialog,'추가').click();
+      await button(dialog,name+' 카테고리 수정').waitFor();
     }
 
     async function setReference(enabled) {
@@ -153,21 +184,85 @@ async function main() {
     await recordModelRequests(app);
     await button(side(), '로그아웃').waitFor();
     await openDictionary();
-    const addedDate = await addWord(development);
-    await addWord(design, true);
-    const analysisDate = await addWord(analysis);
+    await card(legacy).waitFor();
+    assert.equal(await entryDate(legacy),legacyDate);
+    await button(card(legacy),'정의 보기').click();
+    await card(legacy).getByText(legacyNote).waitFor();
+    let categories=await manageCategories();
+    for (const name of ['개발','디자인','모델링','분석']) await addCategory(categories,name);
+    await button(categories,'모델링 카테고리 수정').click();
+    await label(categories,'카테고리 이름').fill('모델 설계');
+    await button(categories,'저장').click();
+    await button(categories,'모델 설계 카테고리 수정').waitFor();
+    await button(categories,'닫기').click();
+    await categories.waitFor({state:'hidden'});
+    const addedDate = await addWord(development,{category:'개발',definition:richDefinition});
+    await addWord(design,{category:'디자인',enter:true});
+    const analysisDate = await addWord(analysis,{category:'분석'});
     const dictionary = await page.evaluate(() => window.flowrium.dictionaryState());
-    assert.equal(dictionary.entries.length, 3);
-    for (const entry of dictionary.entries) assert.deepEqual(Object.keys(entry).sort(), ['createdAt', 'id', 'term']);
+    assert.equal(dictionary.total,4);
+    assert.equal(dictionary.entries.find(entry=>entry.term===development)?.definition,richDefinition);
+    assert.equal(dictionary.entries.find(entry=>entry.term===legacy)?.definition,legacyNote);
+    assert.equal(dictionary.entries.find(entry=>entry.term===design)?.definition,undefined);
+    await button(card(development),'정의 보기').click();
+    await card(development).locator('.dictionary-note strong').filter({hasText:'출시 기준'}).waitFor();
+    const italic = card(development).locator('.dictionary-note em');
+    assert.equal(await italic.textContent(),'설치 후보');
+    assert(await italic.evaluate(node=>getComputedStyle(node).fontStyle==='oblique' && getComputedStyle(node).fontSynthesisStyle==='auto'));
+    assert.equal(await card(development).locator('.dictionary-note ol li').count(),2);
+    assert.equal(await card(development).locator('.dictionary-note ul li').count(),1);
+    assert.doesNotMatch(await card(development).locator('.dictionary-note').innerText(),/\*\*|\*설치 후보\*/);
+    await search().fill('해시 일치');
+    await card(development).waitFor();
+    await card(design).waitFor({state:'hidden'});
+    await search().fill('');
+    await card(analysis).waitFor();
 
     await button(card(analysis), '수정').click();
     const editor = page.getByRole('dialog', { name: '단어 수정', exact: true });
     await label(editor, '단어 입력').fill(renamed);
+    const draft=label(editor,'정의');
+    const shortcut=process.platform==='darwin'?'Meta':'Control';
+    const ink=draft.locator('..').locator('.markdown-input-ink');
+    await draft.fill('재방문 사용자');
+    await draft.evaluate(node=>node.select());
+    await draft.press(shortcut+'+b');
+    await draft.press(shortcut+'+i');
+    assert.equal(await draft.inputValue(),'***재방문 사용자***');
+    assert.equal(await ink.locator('.md-em .md-strong').textContent(),'재방문 사용자');
+    assert(await ink.locator('.md-marker').evaluateAll(rows=>rows.length>0&&rows.every(row=>getComputedStyle(row).visibility==='hidden')));
+    assert(await ink.locator('.md-em').evaluate(node=>getComputedStyle(node).fontStyle==='oblique' && getComputedStyle(node).fontSynthesisStyle==='auto'));
+    await draft.fill('첫째 항목\n둘째 항목');
+    await draft.evaluate(node=>node.select());
+    await draft.press(shortcut+'+Shift+Digit8');
+    assert.equal(await ink.locator('.md-bullet[data-unordered]').count(),2);
+    await draft.press(shortcut+'+Shift+Digit7');
+    assert.equal(await draft.inputValue(),'1. 첫째 항목\n2. 둘째 항목');
+    await draft.fill('***재방문 사용자***\n\n1. 첫째 항목\n2. 둘째 항목');
     await button(editor, '저장').click();
     await editor.waitFor({ state: 'hidden' });
     await card(analysis).waitFor({ state: 'hidden' });
     await card(renamed).waitFor();
     assert.equal(await entryDate(renamed), analysisDate, '단어를 수정해도 최초 추가 날짜는 유지해야 합니다.');
+    await filters().selectOption({label:'분석'});
+    await card(renamed).waitFor();
+    await card(development).waitFor({state:'hidden'});
+    categories=await manageCategories();
+    await button(categories,'분석 카테고리 삭제').click();
+    const removeCategory=page.getByRole('dialog',{name:'카테고리를 삭제할까요?',exact:true});
+    await removeCategory.getByText(/포함된 단어는 미분류로 이동합니다/).waitFor();
+    await button(removeCategory,'삭제').click();
+    await categories.waitFor();
+    await button(categories,'분석 카테고리 수정').waitFor({state:'hidden'});
+    await button(categories,'닫기').click();
+    await categories.waitFor({state:'hidden'});
+    await filters().selectOption({label:'미분류'});
+    await card(renamed).waitFor();
+    await card(legacy).waitFor();
+    await card(development).waitFor({state:'hidden'});
+    assert.equal(await entryDate(renamed),analysisDate);
+    await filters().selectOption({label:'모든 카테고리'});
+    await card(development).waitFor();
     if (process.env.FLOWRIUM_DICTIONARY_PREVIEW) {
       const panel = page.locator('.personal-dictionary');
       await settledLayout(panel);
@@ -203,7 +298,8 @@ async function main() {
     assert.equal(context?.kind, 'untrusted');
     const referenceList = context.value.split('\n').find(line => line.startsWith('['));
     assert(referenceList, '현재 요청에 닿는 단어 목록을 모델 참고 문맥에서 찾을 수 있어야 합니다.');
-    assert.deepEqual(JSON.parse(referenceList), [development], '현재 요청과 일치하는 단어만 전달해야 합니다.');
+    assert.deepEqual(JSON.parse(referenceList), [{term:development,definition:richDefinition,category:'개발'}],
+      '현재 요청과 일치하는 단어의 정의와 카테고리만 전달해야 합니다.');
     const unrelated = await send(unrelatedPrompt);
     assert.equal(unrelated.additionalContext?.flowrium_dictionary, undefined,
       '새 요청과 무관해진 이전 차례의 단어는 모델에 새 참고 문맥으로 전달되지 않아야 합니다.');
@@ -232,6 +328,14 @@ async function main() {
     await assert.rejects(page.evaluate(() => window.flowrium.dictionaryState()), /잠겼습니다/);
 
     await close();
+    const storedDictionary=JSON.parse(await fs.readFile(updatedFile,'utf8'));
+    assert.equal(storedDictionary.version,2);
+    assert.equal(JSON.parse(await fs.readFile(previousFile,'utf8')).entries[0].memo,legacyNote);
+    storedDictionary.entries.push(...Array.from({length:oldCount},(_,index)=>({
+      id:randomUUID(),term:'합성대량 용어 '+String(index).padStart(4,'0'),createdAt:'2023-01-01T00:00:00.000Z',
+      definition:index===oldCount-1?'규모 검사 고유 정의':'규모 검사용 정의',
+    })));
+    await fs.writeFile(updatedFile,JSON.stringify(storedDictionary));
     await launch();
     await page.getByRole('heading', { name: '화면 잠금', exact: true }).waitFor();
     await label(page, '잠금 번호').fill(pin);
@@ -243,7 +347,19 @@ async function main() {
     assert.equal(await entryDate(renamed), analysisDate);
     await card(design).waitFor({ state: 'hidden' });
     assert.equal(await reference().isChecked(), false);
-    console.log('실제 앱 개인 사전 검증 통과 / 단어 빠른 추가·검색·수정·삭제 / 최초 추가 날짜 유지 / 가로 배치 / 관련 단어만 모델 전달 / PIN 잠금과 재시작');
+    assert.equal(await page.locator('.dictionary-entry').count(),60);
+    const pagination=page.getByRole('navigation',{name:'사전 페이지',exact:true});
+    await button(pagination,'다음').click();
+    await pagination.getByRole('status').getByText('61–120 / 5,208개').waitFor();
+    assert.equal(await page.locator('.dictionary-entry').count(),60);
+    await button(pagination,'이전').click();
+    await card(development).waitFor();
+    await search().fill('규모 검사 고유 정의');
+    const last=card('합성대량 용어 5204');
+    await last.waitFor();
+    await button(last,'정의 보기').click();
+    await last.getByText('규모 검사 고유 정의').waitFor();
+    console.log('실제 앱 개인 사전 검증 통과 / 서식과 카테고리 / 기존 메모·날짜 유지 / 가로 배치 / 관련 정의 전달 / PIN 잠금·재시작 / 5,208개 페이지와 마지막 정의 검색');
   } finally {
     try {
       if (app) await closeInstalledApp(app, '개인 사전 검사 앱 정리');

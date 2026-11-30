@@ -1,7 +1,7 @@
 .page-inner.personal-dictionary {
   width:100%;max-width:1040px;min-width:0;margin-inline:auto;
   display:grid;align-content:start;gap:12px;padding:22px clamp(14px,3vw,30px);
-  font-family:var(--font-ui,NanumSquareRound,sans-serif);font-size:13px;line-height:21px;word-break:keep-all;
+  font-family:var(--font-ui,"Pretendard Variable",sans-serif);font-size:13px;line-height:21px;word-break:keep-all;
 }
 .dictionary-heading {padding-block:2px 6px}
 .page-inner.personal-dictionary .dictionary-heading h1 {
@@ -10,17 +10,43 @@
 }
 .dictionary-heading h1 svg {flex:none;color:var(--accent-ink)}
 .personal-dictionary .dictionary-chat-setting {
-  padding:10px 14px;border:1px solid var(--line-soft);border-radius:10px;background:var(--card-subtle);
+  padding:9px 12px;border:1px solid var(--line-soft);border-radius:10px;background:var(--card-subtle);
 }
 .dictionary-chat-setting>span:first-child {display:grid;gap:2px;min-width:0}
 .dictionary-chat-setting strong {color:var(--text);font-size:13px;line-height:19px}
-.dictionary-chat-setting small {color:var(--muted);font-size:12px;line-height:19px;overflow-wrap:anywhere}
+.dictionary-chat-setting small {color:var(--muted);font-size:12px;line-height:19px;overflow-wrap:break-word}
 
-.dictionary-add-form {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;gap:8px;min-width:0}
-.app-shell .personal-dictionary .dictionary-add-form input {width:100%;min-width:0;min-height:37px;padding:5px 9px}
-.personal-dictionary .dictionary-add-form button {
-  display:inline-flex;align-items:center;gap:6px;min-height:37px;
-  padding:5px 12px;white-space:nowrap;font-size:12px;line-height:20px;
+.dictionary-add-form {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:9px;min-width:0;
+  padding:10px 12px;border:1px solid var(--line-soft);border-radius:10px;background:var(--panel);
+}
+.dictionary-entry-fields {display:grid;gap:8px;min-width:0}
+.dictionary-field-row {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dictionary-field {display:grid;gap:4px;min-width:0;line-height:19px;color:var(--text)}
+:is(.app-shell .personal-dictionary,.personal-dictionary-dialog) .dictionary-field :is(input,select,textarea),
+.personal-dictionary-dialog .dictionary-category-form input {
+  width:100%;min-width:0;min-height:36px;margin:0;padding:5px 9px;font:inherit;line-height:20px;
+}
+:is(.app-shell .personal-dictionary,.personal-dictionary-dialog) .dictionary-field textarea {
+  min-height:72px;max-height:min(240px,36dvh);resize:vertical;
+  word-break:keep-all;overflow-wrap:break-word;white-space:pre-wrap;
+}
+.dictionary-visually-hidden {
+  position:absolute;width:1px;height:1px;margin:-1px;padding:0;
+  clip-path:inset(50%);overflow:hidden;white-space:nowrap;
+}
+.dictionary-add-form footer {display:flex;justify-content:flex-end;align-items:center}
+.personal-dictionary :is(.dictionary-add-form,.dictionary-filters,.dictionary-pagination) button,
+.personal-dictionary-dialog .dictionary-category-form button {
+  display:inline-flex;justify-content:center;align-items:center;gap:6px;min-height:36px;
+  padding:5px 10px;white-space:nowrap;font-size:12px;line-height:20px;
+}
+.personal-dictionary :is(.dictionary-add-form,.dictionary-filters,.dictionary-pagination) button svg {flex:none}
+.dictionary-filters {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(104px,170px) auto;gap:8px;align-items:stretch;min-width:0;
+}
+.app-shell .personal-dictionary .dictionary-filters > select {
+  width:100%;min-width:0;min-height:36px;padding:5px 9px;font:inherit;line-height:20px;
 }
 .personal-dictionary .dictionary-search {
   display:flex;align-items:center;gap:7px;min-width:0;padding:0 10px;
@@ -34,33 +60,56 @@
 
 .dictionary-list {display:grid;gap:7px;min-width:0}
 .dictionary-entry {
-  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;min-width:0;padding:9px 12px;
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0;padding:9px 12px;
   border:1px solid var(--line-soft);border-radius:10px;background:var(--panel);
 }
 .dictionary-entry-content {display:grid;gap:2px;min-width:0}
-.dictionary-entry h2 {margin:0;color:var(--text);font-size:14px;line-height:21px;overflow-wrap:anywhere}
+.dictionary-entry h2 {margin:0;color:var(--text);font-size:14px;line-height:21px;overflow-wrap:break-word}
+.dictionary-entry-meta {display:flex;align-items:center;flex-wrap:wrap;gap:2px 6px;min-width:0}
+.dictionary-entry-meta span {
+  min-width:0;padding:1px 6px;border-radius:6px;background:var(--accent-bg);color:var(--accent-ink);
+  font-size:11px;line-height:17px;overflow-wrap:break-word;
+}
 .dictionary-entry time {color:var(--muted);font-size:11px;line-height:17px;font-variant-numeric:tabular-nums}
-.dictionary-entry-actions {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:4px}
-.personal-dictionary .dictionary-entry-actions button {
+.dictionary-entry-actions {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:3px}
+:is(.personal-dictionary,.personal-dictionary-dialog) .dictionary-entry-actions button {
   display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:3px 6px;
   color:var(--muted);font-size:12px;line-height:18px;
 }
-.personal-dictionary .dictionary-entry-actions button:hover:not(:disabled) {background:var(--accent-bg);color:var(--accent-ink)}
-.personal-dictionary .dictionary-entry-actions button:last-child:hover:not(:disabled) {background:color-mix(in srgb,var(--danger) 10%,var(--panel));color:var(--danger)}
+:is(.personal-dictionary,.personal-dictionary-dialog) .dictionary-entry-actions button:hover:not(:disabled) {
+  background:var(--accent-bg);color:var(--accent-ink);
+}
+:is(.personal-dictionary,.personal-dictionary-dialog) .dictionary-entry-actions button:last-child:hover:not(:disabled) {
+  background:color-mix(in srgb,var(--danger) 10%,var(--panel));color:var(--danger);
+}
+.dictionary-entry-actions button[aria-expanded=true] svg {transform:rotate(180deg)}
+.dictionary-note {
+  grid-column:1/-1;display:grid;gap:6px;min-width:0;padding:8px 10px;
+  border-radius:8px;background:var(--card-subtle);overflow-wrap:break-word;
+}
+.dictionary-note :is(p,ul,ol,pre,blockquote,h1,h2,h3,h4,h5,h6) {margin:0}
+.dictionary-note p {white-space:pre-wrap}
+.dictionary-note em {font-style:oblique;font-synthesis:style}
+.dictionary-note :is(ul,ol) {padding-inline-start:22px}
+.dictionary-note :is(h1,h2,h3,h4,h5,h6) {font-size:14px;line-height:21px;font-weight:700}
+.dictionary-note blockquote {padding-inline-start:8px;border-inline-start:2px solid var(--line);color:var(--muted)}
+.dictionary-note pre {max-width:100%;overflow:auto}
+.dictionary-pagination {display:flex;justify-content:center;align-items:center;gap:8px}
+.dictionary-pagination p {margin:0;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 
 .dictionary-empty {
-  display:grid;justify-items:center;gap:8px;padding:20px 14px;margin:0;
+  display:grid;justify-items:center;gap:8px;padding:16px 14px;margin:0;
   border:1px solid var(--line-soft);border-radius:10px;background:var(--panel);color:var(--muted);text-align:center;
 }
-.dictionary-empty>p,.dictionary-error,.dictionary-notice,.dictionary-muted {margin:0;overflow-wrap:anywhere}
+.dictionary-empty>p,.dictionary-error,.dictionary-notice,.dictionary-muted {margin:0;overflow-wrap:break-word}
 .dictionary-error {color:var(--danger)}
 .dictionary-notice {color:var(--accent-ink)}
 .dictionary-muted {color:var(--muted)}
 .personal-dictionary .dictionary-empty button {display:inline-flex;align-items:center;gap:6px}
 
 .personal-dictionary-dialog>.motion-surface {
-  display:grid;gap:12px;width:min(460px,100%);padding:17px;
-  font-family:var(--font-ui,NanumSquareRound,sans-serif);font-size:13px;line-height:21px;word-break:keep-all;
+  display:grid;gap:12px;width:min(500px,100%);padding:17px;
+  font-family:var(--font-ui,"Pretendard Variable",sans-serif);font-size:13px;line-height:21px;word-break:keep-all;
 }
 .dictionary-dialog-head {
   display:flex;justify-content:space-between;align-items:center;gap:10px;
@@ -68,7 +117,12 @@
 }
 .dictionary-dialog-head h2 {margin:0;font-size:18px;line-height:25px}
 .dictionary-form {display:grid;gap:9px;min-width:0}
-.personal-dictionary-dialog .dictionary-form input {width:100%;min-width:0;min-height:36px;padding:5px 8px;font:inherit;line-height:21px}
+.dictionary-category-form {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px;min-width:0}
+.dictionary-category-list {display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.dictionary-category-list>li {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:3px 9px;
+  border:1px solid var(--line-soft);border-radius:8px;overflow-wrap:break-word;
+}
 .dictionary-dialog-actions {display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:7px}
 .personal-dictionary-dialog .dictionary-dialog-actions button {
   display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:4px 10px;
@@ -81,9 +135,18 @@
 .personal-dictionary-dialog .dictionary-dialog-actions .dictionary-delete:hover:not(:disabled) {
   background:color-mix(in srgb,var(--danger) 17%,var(--panel));
 }
-.dictionary-delete-text {margin:0;overflow-wrap:anywhere}
+.dictionary-delete-text {margin:0;overflow-wrap:break-word}
 
 @media (max-width:470px) {
   .personal-dictionary-dialog>.motion-surface {padding:13px}
+  .dictionary-filters {grid-template-columns:minmax(0,1fr) auto}
+  .dictionary-filters .dictionary-search {grid-column:1/-1}
+  .dictionary-add-form {grid-template-columns:minmax(0,1fr)}
   .dictionary-entry {padding-inline:10px;gap:6px}
+}
+@media (pointer:coarse) {
+  .app-shell .personal-dictionary :is(.dictionary-field :is(input,select),.dictionary-filters select,.dictionary-search input) {min-height:44px}
+  .personal-dictionary-dialog :is(.dictionary-field :is(input,select),.dictionary-category-form input) {min-height:44px}
+  .personal-dictionary :is(.dictionary-add-form,.dictionary-filters,.dictionary-pagination,.dictionary-entry-actions) button,
+  .personal-dictionary-dialog :is(.dictionary-category-form,.dictionary-dialog-actions,.dictionary-entry-actions) button {min-height:44px}
 }

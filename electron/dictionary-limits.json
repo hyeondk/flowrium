@@ -1,4 +1,7 @@
 {
   "term": 80,
-  "entries": 5000
+  "definition": 12000,
+  "category": 60,
+  "search": 200,
+  "pageSize": 60
 }

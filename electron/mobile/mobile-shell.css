@@ -31,7 +31,7 @@ body {background: var(--bg); color: var(--text); font-size: 14px; line-height: 1
   padding: env(safe-area-inset-top,0px) var(--page-gutter) 0; min-height:48px;
   border: 0; gap: 12px; background: transparent;
 }
-#home {display: inline-flex; align-items: center; gap: 9px; min-height: 44px; padding: 0; font-size: 17px; font-weight: 800; letter-spacing: .01em; color: var(--text)}
+#home {display: inline-flex; align-items: center; gap: 9px; min-height: 44px; padding: 0; font-size: 17px; font-weight: 700; letter-spacing: .01em; color: var(--text)}
 #home img {width: 26px; height: 26px; border-radius: 8px}
 #status {display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; padding: 6px 10px; border: 1px solid var(--line); border-radius: 20px; background: var(--panel); color: var(--soft); font-size: 12px; line-height: 18px}
 #status::before {content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--soft)}
@@ -125,7 +125,7 @@ body {background: var(--bg); color: var(--text); font-size: 14px; line-height: 1
 #nav button,#nav button[aria-current=page] {
   position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
   min-width:0; max-width:none; min-height:44px; padding:2px; border:0; background:transparent;-webkit-tap-highlight-color:transparent;
-  border-radius:20px; font-size:max(12px,.75rem); line-height:1.25; white-space:nowrap; color:var(--nav-text);
+  border-radius:20px; font-size:max(12px,.75rem); font-weight:500; line-height:1.25; white-space:nowrap; color:var(--nav-text);
 }
 #nav button[aria-current=page]{color:var(--nav-selected);font-weight:800}
 #nav[data-dragging] button[aria-current=page]:not([data-drag-target]){color:var(--nav-text);font-weight:500}

@@ -278,12 +278,12 @@ async function main(){
   await page.waitForFunction(()=>document.documentElement.dataset.workspaceLayout==='compact');
   const chart=await page.evaluate(()=>{
    const canvas=document.createElement('canvas');canvas.width=620;canvas.height=260;const c=canvas.getContext('2d');
-   c.fillStyle='#ffffff';c.fillRect(0,0,620,260);c.font='700 22px NanumSquareRound';c.fillStyle='#263d54';c.fillText('월별 매출',28,36);
-   c.font='16px NanumSquareRound';c.fillStyle='#5b6e81';c.fillText('단위 / 만 원',486,34);
+   c.fillStyle='#ffffff';c.fillRect(0,0,620,260);c.font='700 22px "Pretendard Variable"';c.fillStyle='#263d54';c.fillText('월별 매출',28,36);
+   c.font='16px "Pretendard Variable"';c.fillStyle='#5b6e81';c.fillText('단위 / 만 원',486,34);
    for(let i=0;i<3;i++){
     const x=95+i*195,heights=[94,112,142],h=heights[i];c.fillStyle=['#b5d6ff','#79b1f5','#2675da'][i];c.beginPath();c.roundRect(x,212-h,86,h,[9,9,0,0]);c.fill();
-    c.font='700 19px NanumSquareRound';c.fillStyle='#304960';c.fillText(['2,480','2,730','3,120'][i],x+10,199-h);
-    c.font='17px NanumSquareRound';c.fillStyle='#5b6e81';c.fillText(['8월','9월','10월'][i],x+25,241);
+    c.font='700 19px "Pretendard Variable"';c.fillStyle='#304960';c.fillText(['2,480','2,730','3,120'][i],x+10,199-h);
+    c.font='17px "Pretendard Variable"';c.fillStyle='#5b6e81';c.fillText(['8월','9월','10월'][i],x+25,241);
    }
    return canvas.toDataURL().split(',')[1];
   });

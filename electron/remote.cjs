@@ -766,10 +766,7 @@ function registerRemote(
       "/install.css": "install.css",
       "/icon-192.png": "icon-192.png",
       "/icon-512.png": "icon-512.png",
-      "/fonts/NanumSquareRoundL.woff2": "fonts/NanumSquareRoundL.woff2",
-      "/fonts/NanumSquareRoundR.woff2": "fonts/NanumSquareRoundR.woff2",
-      "/fonts/NanumSquareRoundB.woff2": "fonts/NanumSquareRoundB.woff2",
-      "/fonts/NanumSquareRoundEB.woff2": "fonts/NanumSquareRoundEB.woff2",
+      "/fonts/PretendardVariable.woff2": "fonts/PretendardVariable.woff2",
       "/fonts/OFL.txt": "fonts/OFL.txt",
 
       "/sw.js": "sw.js",
@@ -788,7 +785,9 @@ function registerRemote(
         : await fs.readFile(path.join(__dirname, "mobile", name)));
       if (name === 'index.html') {
         const stamp = String(mobileUpdater.version).replace(/[^\w.-]/g, '');
-        content = content.toString().replace('name="flowrium-mobile-version" content=""', 'name="flowrium-mobile-version" content="'+stamp+'"');
+        content = content.toString()
+          .replace('name="flowrium-mobile-version" content=""', 'name="flowrium-mobile-version" content="'+stamp+'"')
+          .replace('<html lang="ko" data-ui-font="">', '<html lang="ko" data-ui-font="pretendard">');
       }
       res.writeHead(200, {
         "Content-Type": name.endsWith(".html")

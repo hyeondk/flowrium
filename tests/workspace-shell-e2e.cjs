@@ -31,7 +31,7 @@ async function run(){
  async function projectList(){await dockHome();const picker=page.locator('.dock-project-picker');if(!await picker.evaluate(node=>node.open))await picker.locator('summary').click();await page.locator('.dock-project-row').filter({hasText:project.name}).click();await page.locator('.dock-session-list').waitFor();}
   app=await _electron.launch({args:[root],env,timeout:45000});page=await app.firstWindow();page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));
   await page.bringToFront();await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].focus());await page.setViewportSize({width:1440,height:1000});await page.getByRole('heading',{name:'프로젝트 대시보드',exact:true}).waitFor();await waitForCodexConnection(page);
-  await page.evaluate(async()=>{await document.fonts.load('400 14px NanumSquareRound','프로젝트');await document.fonts.ready;});
+  await page.evaluate(async()=>{await document.fonts.load('400 14px "Pretendard Variable"','프로젝트');await document.fonts.ready;});
   const rail=page.locator('.workspace-side'),surface=page.locator('.sidebar-surface'),main=page.locator('.main-shell');
   if(await rail.getAttribute('data-pinned')==='true')await button('메뉴 자동 접기').click();
   await page.mouse.move(650,110);
@@ -88,7 +88,7 @@ async function run(){
    });
    // 창 크기 요청과 DOM 좌표는 앱 배율에 따라 달라지므로 CSS 실사용 폭끼리 비교합니다.
    check(layout.document<=layout.width+1,'문서 가로 넘침 없음 '+width,layout);for(const key of ['main','topbar','page','content']){check(layout[key].scroll<=layout[key].client+1,'영역 내부 가로 넘침 없음 '+width+' '+key,layout[key]);check(layout[key].x>=-1&&layout[key].right<=layout.width+1,'영역이 실제 화면 안에 놓임 '+width+' '+key,layout[key]);}
-   check(layout.headerButtons.length>0&&layout.headerButtons.every(b=>b.left>=layout.topbar.x-.1&&b.right<=layout.topbar.right+.1&&b.height>=28-.1),'헤더 버튼 잘림과 최소 높이 '+width,layout.headerButtons);check(layout.actions.length>0&&Math.max(...layout.actions)-Math.min(...layout.actions)<=.1&&layout.actions.every(h=>h>=32-.1),'대시보드 같은 그룹 버튼 높이 일치 '+width,layout.actions);check(/NanumSquareRound/.test(layout.family)&&layout.wordBreak==='keep-all','글꼴과 어절 줄바꿈 '+width,{family:layout.family,wordBreak:layout.wordBreak});
+   check(layout.headerButtons.length>0&&layout.headerButtons.every(b=>b.left>=layout.topbar.x-.1&&b.right<=layout.topbar.right+.1&&b.height>=28-.1),'헤더 버튼 잘림과 최소 높이 '+width,layout.headerButtons);check(layout.actions.length>0&&Math.max(...layout.actions)-Math.min(...layout.actions)<=.1&&layout.actions.every(h=>h>=32-.1),'대시보드 같은 그룹 버튼 높이 일치 '+width,layout.actions);check(/Pretendard Variable/.test(layout.family)&&layout.wordBreak==='keep-all','글꼴과 어절 줄바꿈 '+width,{family:layout.family,wordBreak:layout.wordBreak});
    await page.locator('.dock-reopen-tab').click();await dock.waitFor();await settledLayout(dock);
    const panel=await dock.evaluate(e=>{const b=e.getBoundingClientRect();const browser=e.querySelector('.dock-browser');return{left:b.left,right:b.right,width:b.width,scroll:e.scrollWidth,client:e.clientWidth,body:browser?{scroll:browser.scrollWidth,client:browser.clientWidth}:null,animation:getComputedStyle(e).animationName}});
    check(panel.left>=-1&&panel.right<=layout.width+1&&panel.scroll<=panel.client+1&&(!panel.body||panel.body.scroll<=panel.body.client+1),'대화함 가로 넘침 없음 '+width,panel);if(layout.width<=760)check(panel.animation==='ui-sheet-in','모바일 대화함 하단 시트',panel);

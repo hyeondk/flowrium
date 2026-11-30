@@ -94,10 +94,24 @@ async function run() {
     await page.goto('http://127.0.0.1:'+server.httpServer.address().port+route+'/index.html');
     await page.waitForFunction(()=>Boolean(window.motion));
     const fonts = await page.evaluate(async()=>{
-      const rows = await Promise.all([300,400,700,800].map(weight=>document.fonts.load(weight+' 14px NanumSquareRound','한글')));
-      return {counts:rows.map(row=>row.length),family:getComputedStyle(document.body).fontFamily};
+      const rows = await Promise.all([300,400,500,700].map(weight=>document.fonts.load(weight+' 14px "Pretendard Variable"','한글')));
+      const canvas=document.createElement('canvas');
+      canvas.width=320;canvas.height=70;
+      const ctx=canvas.getContext('2d');
+      const masks=['300','400','500','700','italic 400'].map(style=>{
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        ctx.font=style+' 36px "Pretendard Variable"';
+        ctx.fillText('Flowrium 한글',8,52);
+        return canvas.toDataURL();
+      });
+      return {
+        counts:rows.map(row=>row.length),family:getComputedStyle(document.body).fontFamily,
+        appearances:new Set(masks).size,styleSynthesis:getComputedStyle(document.body).fontSynthesisStyle,
+      };
     });
-    assert.deepEqual(fonts.counts,[1,1,1,1]); assert.match(fonts.family,/NanumSquareRound/);
+    assert.deepEqual(fonts.counts,[1,1,1,1]); assert.match(fonts.family,/Pretendard Variable/);
+    assert.equal(fonts.appearances,5,'네 굵기와 이탤릭의 실제 픽셀 형태가 다름');
+    assert.equal(fonts.styleSynthesis,'auto','정자체 가변 글꼴의 이탤릭 표현');
     assert.equal(requests.some(url=>/^https?:/.test(url)&&!url.startsWith('http://127.0.0.1:')),false,'외부 글꼴 요청 없이 실행');
     assert.equal(await page.getByRole('textbox',{name:'일반 입력'}).evaluate(e=>e.getBoundingClientRect().height),40);
     assert.equal(await page.getByRole('button',{name:'팝업 열기'}).evaluate(e=>e.getBoundingClientRect().height),40);
@@ -212,7 +226,7 @@ async function run() {
     await page.getByRole('button',{name:'개인 비서',exact:true}).click();const assistant=page.locator('dialog[aria-label="개인 비서 연결"]');await assistant.waitFor();assert.equal(await assistant.evaluate(e=>e.open),true);await page.keyboard.press('Escape');assert.equal(await assistant.getAttribute('data-phase'),'exit');assert.equal(await assistant.evaluate(e=>e.open),true,'기본 Escape 닫힘을 지연하여 종료 애니메이션 보장');await assistant.waitFor({state:'detached'});
     await page.emulateMedia({reducedMotion:'reduce'});await page.evaluate(()=>window.motion.setPopup(true));await popup.waitFor();assert.equal(await popup.evaluate(e=>getComputedStyle(e).transform),'none');await page.evaluate(()=>window.motion.setPopup(false));await popup.waitFor({state:'detached'});
     assert.deepEqual(errors,[]);
-    console.log('공식 로컬 글꼴 4종 / 제어 요소 높이 / 체크박스 참조와 키보드 / 팝업과 알림 입퇴장 / 시트 / 대화 관리 스크롤과 버튼 정렬 / 실제 검색과 비서 팝업 / 재열기 / 동작 줄이기 검사 통과');
+    console.log('로컬 Pretendard 네 굵기와 이탤릭 / 제어 요소 높이 / 체크박스 참조와 키보드 / 팝업과 알림 입퇴장 / 시트 / 대화 관리 스크롤과 버튼 정렬 / 실제 검색과 비서 팝업 / 재열기 / 동작 줄이기 검사 통과');
   } catch(error) {
     if(errors.length) console.error("렌더러 오류",errors);
     if(page)console.error("실패 시 화면 상태",await page.evaluate(()=>({url:location.href,body:document.body.innerText.slice(0,500)})));

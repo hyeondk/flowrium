@@ -100,7 +100,7 @@ async function capture() {
     await page.getByRole('heading',{name:'오늘의 할 일',exact:true}).waitFor();
     assert.equal(await page.title(),'Flowrium');
     await page.evaluate(() => document.fonts.ready);
-    assert.ok(await page.evaluate(()=>getComputedStyle(document.body).fontFamily.includes('NanumSquareRound')&&document.fonts.check('400 14px NanumSquareRound')&&document.fonts.check('700 14px NanumSquareRound')),'나눔스퀘어라운드 본문과 굵은 글꼴 로드');
+    assert.ok(await page.evaluate(()=>getComputedStyle(document.body).fontFamily.includes('Pretendard Variable')&&document.fonts.check('400 14px "Pretendard Variable"')&&document.fonts.check('700 14px "Pretendard Variable"')),'Pretendard 본문과 굵은 글꼴 로드');
     await page.locator('.conversation-dock').getByRole('button',{name:'새 통합 대화',exact:true}).waitFor();
     await page.locator('.conversation-dock').getByRole('button',{name:'새 일반 대화',exact:true}).waitFor();
     await page.locator('.workspace-side').hover();
@@ -180,7 +180,7 @@ async function capture() {
       );
     }
     console.log(
-      "예시 데이터 실제 대시보드와 오른쪽 대화함 촬영 / 메뉴 펼침과 접힘 / 나눔스퀘어라운드 로드 / 밝은 테마와 어두운 테마 메뉴 제목 높이 / 768 / 390 / 320픽셀 대시보드 / 320픽셀 상세 아홉 탭",
+      "예시 데이터 실제 대시보드와 오른쪽 대화함 촬영 / 메뉴 펼침과 접힘 / Pretendard 로드 / 밝은 테마와 어두운 테마 메뉴 제목 높이 / 768 / 390 / 320픽셀 대시보드 / 320픽셀 상세 아홉 탭",
     );
   } finally {
     if (app) await app.close();
