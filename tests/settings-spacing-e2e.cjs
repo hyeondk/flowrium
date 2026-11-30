@@ -65,6 +65,12 @@ async function run(){
      assert(Math.round(row.top)>=15&&Math.round(row.bottom)>=15,`첫·마지막 여백 ${JSON.stringify(row)}`);
      assert(row.overflow<=1,`가로 넘침 ${JSON.stringify(row)}`);
      assert(row.boxes.every(box=>box.top===null||(box.top>=11.5&&box.bottom>=11.5)),`상자 안쪽 여백 ${JSON.stringify(row)}`);
+     if(id==='account'){
+      const standard=rows.find(item=>item.width===width&&item.id==='voice').boxes.find(box=>box.className.includes('voice-settings'));
+      const imports=row.boxes.filter(box=>/\b(?:claude-import-panel|codex-transfer-panel)\b/.test(box.className));
+      assert.equal(imports.length,2);
+      for(const box of imports)assert(Math.abs(box.bottom-standard.bottom)<0.75,`가져오기와 일반 설정 하단 여백 ${JSON.stringify({box,standard})}`);
+     }
     }
     if(id==='appearance'&&process.env.FLOWRIUM_SETTINGS_SCREENSHOTS){
      await fs.mkdir(process.env.FLOWRIUM_SETTINGS_SCREENSHOTS,{recursive:true});

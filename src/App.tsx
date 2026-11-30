@@ -1181,6 +1181,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
   function openDecisions(){setAttentionOpen(true)}
   function openCategorySettings(id: string) {
     setCategoryTarget(id);
+    setSidebarOpen(false);
     setSettingsOpen(true);
   }
   useEffect(() => { if (!settingsOpen) setCategoryTarget(undefined); }, [settingsOpen]);
@@ -2025,7 +2026,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
       <CommandCenter projects={data.projects} sessions={data.sessions} onProject={selectProject} onSession={selectSession} onView={value=>{if(value==="settings")setSettingsOpen(true);else if(value==="music")setMusicOpen(true);else setView(value as View);}} onNew={()=>{void newSession();}}/>
       <WorkspaceSidebar categories={categories} current={reportDialog||view} mobileOpen={sidebarOpen} onClose={()=>setSidebarOpen(false)} projects={panelProjects} onProjectMove={navigation.move}
         selected={["overview","home","workspace","terminal"].includes(view)?projectId:undefined}
-        onProjectMenu={(event,p)=>itemContext(event,{kind:"project",id:p.id,name:p.name})} counts={projectCounts} accountUsage={accountUsage}
+        onProjectMenu={(event,p)=>itemContext(event,{kind:"project",id:p.id,name:p.name})} onManageCategories={openCategorySettings} counts={projectCounts} accountUsage={accountUsage}
         onGo={value=>{if(value==='weekly'||value==='pause')setReportDialog(value);else setView(value);setSidebarOpen(false);}} onProject={selectProject}
         onTrash={()=>{setTrashOpen(true);setSidebarOpen(false);}} onSettings={()=>{setSettingsOpen(true);setSidebarOpen(false);}}
         onLock={()=>{setSidebarOpen(false);if(!security.state.hasPin){setSettingsOpen(true);notify("설정에서 잠금 번호를 정하세요.");return;}void security.lock().catch(fail);}}

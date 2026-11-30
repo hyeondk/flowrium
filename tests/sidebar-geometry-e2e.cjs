@@ -4,6 +4,7 @@ const path = require('node:path');
 const {randomUUID}=require('node:crypto');
 const { _electron } = require('playwright');
 const { Store } = require('../electron/store.cjs');
+const {registerProjectDetails}=require('../electron/project-details.cjs');
 const {trustFixtureProject,backendFixtureAccount,setFixtureAccountLinked}=require('./project-trust-fixture.cjs');
 const {settledRail}=require('./shell-test-helpers.cjs');
 
@@ -18,11 +19,15 @@ async function run() {
   let fixtureRuns=[];
   try {
     await store.load();
+    const details={};
+    registerProjectDetails((name,fn)=>{details[name]=fn;},store);
+    const categories=['','개인','업무','분석'];
     let markerProject;
     for (let i = 0; i < 8; i++) {
       const folder = path.join(temp, '프로젝트 ' + i);
       await fs.mkdir(folder);
       const project=await store.addProject(folder);
+      if(categories[i])await details.updateProjectDetails(project.id,null,{action:'category',category:categories[i]});
       if(i===0)markerProject=project;
     }
     await store.createSession(markerProject.id,{title:'추가 입력 대기',messages:[{id:randomUUID(),role:'assistant',text:'계속 진행할까요?',createdAt:new Date().toISOString()}]});
@@ -144,7 +149,10 @@ async function run() {
         groupTitleAligned:Math.abs(node.querySelector('.side-project-head h2').getBoundingClientRect().left-node.querySelector('.side-project-label strong').getBoundingClientRect().left)/scale,
         footerButtons,footerIconAligned:Math.abs(footerButtons[0].iconX-(firstFolder.x+firstFolder.width/2)/scale),
         statusProjects,bottomSummaryCount:node.querySelectorAll('.side-execution,.execution-summary').length,
-        functionWeights:[...node.querySelectorAll('.side-row:not(.side-project)>span,.side-project-head h2')].map(el=>Number(getComputedStyle(el).fontWeight)),
+        functionWeights:[...node.querySelectorAll('.side-row:not(.side-project)>span,.side-project-head h2')].map(el=>({
+          weight:Number(getComputedStyle(el).fontWeight),
+          expected:el.matches('h2')||el.closest('.side-row')?.getAttribute('aria-current')==='page'?700:500,
+        })),
         titleSizes:[node.querySelector('.side-dashboard>span'),node.querySelector('.side-project-head h2')].map(el=>parseFloat(getComputedStyle(el).fontSize)),
       };
     });
@@ -172,7 +180,7 @@ async function run() {
       assert(open.addProject.rightGap>=4&&open.addProject.rightGap<=6,'프로젝트 추가 버튼은 제목 행의 오른쪽 끝에 놓입니다.');
       assert(open.brandGap>=11&&open.brandGap<=13,'브랜드 아래에 약12px 간격을 둡니다.');
       assert(open.groupIconAligned<1&&open.groupTitleAligned<1,'프로젝트 묶음 아이콘과 제목은 실제 프로젝트의 아이콘·제목 열에 정렬합니다.');
-      assert(Math.abs(open.titleSizes[0]-open.titleSizes[1])<.1&&open.functionWeights.every(weight=>weight>=700),'프로젝트 제목 크기를 대시보드와 맞추고 기능 이름을 굵게 표시합니다.');
+      assert(Math.abs(open.titleSizes[0]-open.titleSizes[1])<.1&&open.functionWeights.every(({weight,expected})=>weight===expected),'제목과 활성 메뉴는 Bold, 다른 메뉴는 Medium으로 표시합니다.');
       for(const state of [closed,open]){
         assert.equal(state.bottomSummaryCount,0,'좌측 하단에 전체 상태 세 행을 반복 표시하지 않습니다.');
         assert.equal(state.statusProjects.length,1,'상태가 없는 프로젝트에는 빈 상태 공간을 만들지 않습니다.');
@@ -319,6 +327,10 @@ async function run() {
       return {image:style.backgroundImage,color:style.backgroundColor,stops,
         darkStops:['--sidebar','--bg'].map(token=>rgba(rootStyle.getPropertyValue(token).trim())),
         workspaceImage:getComputedStyle(document.querySelector('.app-shell')).backgroundImage,
+        folders:[...el.querySelectorAll('.side-project[data-project-category]')].map(row=>{
+          const icon=getComputedStyle(row.querySelector('.side-project-folder'));
+          return {kind:row.dataset.projectCategory,outline:rgba(icon.color),fill:rgba(icon.fill)};
+        }),
         markerColors:[...el.querySelectorAll('.side-project-marker')].map(marker=>{const computed=getComputedStyle(marker);return {text:rgba(computed.color),background:rgba(computed.backgroundColor)}}),
         colors:Object.fromEntries(['--panel','--panel-alt','--text','--muted','--accent-ink','--accent-soft','--accent-fill','--on-primary'].map(token=>[token,rgba(rootStyle.getPropertyValue(token).trim())]))};
     });
@@ -332,12 +344,14 @@ async function run() {
     };
     const lightStops={blue:[[222,235,250,255],[237,244,252,255]],green:[[223,238,229,255],[237,246,240,255]],purple:[[233,225,245,255],[243,238,249,255]]};
     const workspaceBackgrounds={light:[],dark:[]};
+    const folderPalettes={};
     for(const theme of ['light','dark'])for(const accentColor of ['blue','green','purple']){
       await page.evaluate(settings=>window.flowrium.saveSettings(settings),{theme,accentColor});
       await page.reload();
       await side.waitFor();
       await page.waitForFunction(theme=>document.documentElement.dataset.theme===theme,theme);
       await page.waitForFunction(accent=>document.documentElement.dataset.accent===accent,accentColor);
+      await page.waitForFunction(()=>document.querySelectorAll('.side-project[data-project-category]').length===2);
       await page.evaluate(()=>document.fonts.ready);
       if(await side.getAttribute('data-pinned')==='true'){
         await side.hover();
@@ -362,6 +376,15 @@ async function run() {
       for(const state of [collapsed,hovered,pinned])assert.deepEqual(state.stops,expected,'각 강조색의 그라데이션을 접힘·호버·고정에서 동일하게 유지합니다.');
       if(theme==='dark')assert(collapsed.stops.every(([r,g,b,a])=>Math.max(r,g,b)<160&&a===255),'어두운 모드의 좌측 패널이 흰색이나 투명한 배경으로 바뀌지 않습니다.');
       const colors=collapsed.colors;
+      const folders=collapsed.folders;
+      assert.deepEqual(folders.map(row=>row.kind).sort(),['personal','work']);
+      assert.notDeepEqual(folders[0].outline,folders[1].outline);
+      for(const folder of folders){
+        assert.notDeepEqual(folder.outline,colors['--accent-ink']);
+        assert([folder.fill,...collapsed.stops,colors['--accent-soft']].every(background=>contrast(folder.outline,background)>=3),'폴더 테두리는 프로젝트와 선택 배경에서 읽을 수 있어야 합니다.');
+      }
+      if(folderPalettes[theme])assert.deepEqual(folders,folderPalettes[theme],'카테고리 폴더는 강조색을 따라 바뀌지 않습니다.');
+      else folderPalettes[theme]=folders;
       const markerRatios=collapsed.markerColors.map(colors=>contrast(colors.text,colors.background));
       assert(markerRatios.length>0&&markerRatios.every(ratio=>ratio>=4.5),'모든 테마에서 작은 상태 박스의 글자 대비를 4.5 이상 유지합니다. '+JSON.stringify(markerRatios));
       const ratios={body:contrast(colors['--text'],colors['--panel']),muted:Math.min(...collapsed.stops.map(stop=>contrast(colors['--muted'],stop))),selected:contrast(colors['--accent-ink'],colors['--accent-soft']),primary:contrast(colors['--on-primary'],colors['--accent-fill'])};
@@ -374,6 +397,27 @@ async function run() {
     }
     assert.equal(new Set(workspaceBackgrounds.light).size,3,'밝은 모드의 앱 바깥 배경은 선택한 강조색에 따라 달라집니다.');
     assert.equal(new Set(workspaceBackgrounds.dark).size,1,'어두운 모드의 앱 바깥 배경은 모든 강조색에서 같은 중립색을 유지합니다.');
+    assert.notDeepEqual(folderPalettes.light,folderPalettes.dark);
+    const projectRows=side.locator('.side-project');
+    const projectOrder=()=>projectRows.evaluateAll(rows=>rows.map(row=>row.dataset.projectSortId));
+    const order=await projectOrder();
+    const categoryRow=side.getByRole('button',{name:'프로젝트 1',exact:true});
+    assert.match(await side.getByRole('button',{name:'프로젝트 3',exact:true}).getAttribute('aria-description'),/분석/);
+    await categoryRow.click({button:'right'});
+    await page.getByRole('menuitem',{name:'카테고리 관리',exact:true}).click();
+    const categorySettings=page.getByRole('dialog',{name:'설정',exact:true});
+    const categoryInput=categorySettings.getByRole('combobox',{name:'카테고리 이름',exact:true});
+    assert.equal(await categoryInput.inputValue(),'개인');
+    await categorySettings.getByRole('button',{name:'카테고리 이름 선택 목록',exact:true}).click();
+    await page.getByRole('option',{name:'업무',exact:true}).click();
+    await categorySettings.getByText('자동 저장했습니다.',{exact:true}).waitFor();
+    await categorySettings.getByRole('button',{name:'설정 닫기',exact:true}).click();
+    await categorySettings.waitFor({state:'detached'});
+    assert.equal(await categoryRow.getAttribute('data-project-category'),'work');
+    await page.reload();
+    await page.waitForFunction(()=>document.querySelector('.side-project[aria-label="프로젝트 1"]')?.dataset.projectCategory==='work');
+    assert.deepEqual(await projectOrder(),order,'카테고리를 변경해도 프로젝트 순서를 유지합니다.');
+    console.log('개인·업무 폴더 여섯 테마 / 기존 사용자 지정 카테고리 / 변경 직후와 다시 열기 / 프로젝트 순서 보존 통과');
   } finally {
     if(page&&!page.isClosed())await page.evaluate(async ids=>{for(const sessionId of ids)try{await window.flowrium.interrupt(sessionId)}catch{}},fixtureRuns).catch(()=>{});
     if(app) await app.close().catch(()=>{});

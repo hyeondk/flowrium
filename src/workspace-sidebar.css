@@ -53,6 +53,11 @@
 .side-project-list>p{padding:6px 10px;margin:0;color:var(--muted);font-size:12px;line-height:20px}
 .app-shell .workspace-side .sidebar-surface :is(.side-dashboard,.side-project){height:var(--side-project-row);min-height:var(--side-project-row)}
 .workspace-side .side-row>.side-project-icon{position:relative;display:grid;place-items:center;flex:none;width:18px;height:18px;overflow:visible}
+.workspace-side .side-project[data-project-category=personal]{--side-folder-stroke:#9d354a;--side-folder-fill:#f8dce3}
+.workspace-side .side-project[data-project-category=work]{--side-folder-stroke:#855400;--side-folder-fill:#f6e5b8}
+:root[data-theme=dark] .workspace-side .side-project[data-project-category=personal]{--side-folder-stroke:#ffa0ad;--side-folder-fill:#512833}
+:root[data-theme=dark] .workspace-side .side-project[data-project-category=work]{--side-folder-stroke:#f1c478;--side-folder-fill:#4b371a}
+.workspace-side .side-project[data-project-category] .side-project-folder{color:var(--side-folder-stroke);fill:var(--side-folder-fill)}
 .side-project-markers{position:absolute;left:-11px;bottom:calc(100% - 6px);display:flex;width:38px;pointer-events:none}
 .side-project-marker{display:flex;flex:none;width:100%;align-items:center;justify-content:center;gap:5px;height:14px;min-height:14px;padding:1px;border-radius:3px;background:color-mix(in srgb,var(--project-status-color) 16%,var(--panel));color:var(--text);font-size:8.5px;font-weight:700;line-height:12px;white-space:nowrap}
 .side-project-marker i{display:block;width:4px;height:4px;flex:none;border-radius:1px;background:var(--project-status-color)}
@@ -90,7 +95,7 @@
 .side-account{grid-row:3;height:14px;min-height:14px;justify-content:center;gap:5px;color:var(--muted);font-size:10px;font-weight:300;line-height:14px;white-space:nowrap}
 .side-copyright-icon{font-size:11px}
 .side-copyright-year{display:none}
-.workspace-side[data-expanded=false] :is(.side-collapse,.side-row>span:not(.side-project-icon),.side-brand>span,.side-project-head h2,.side-project-add,.side-account,.side-account-actions>.side-row:not(.settings-button),.side-usage-refresh>span,.side-usage-refresh>small){visibility:hidden;pointer-events:none}
+.workspace-side[data-expanded=false] :is(.side-collapse,.side-row>span:not(.side-project-icon),.side-brand>span,.side-project-head h2,.side-project-head button,.side-account,.side-account-actions>.side-row:not(.settings-button),.side-usage-refresh>span,.side-usage-refresh>small){visibility:hidden;pointer-events:none}
 .workspace-side[data-expanded=false] .side-project-list>p{visibility:hidden}
 .workspace-side[data-expanded=false] .side-usage-refresh>strong{position:absolute;top:25px;left:0;width:38px;font-size:10px;line-height:12px;text-align:center}
 .workspace-side[data-expanded=false] .side-usage-refresh progress{position:absolute;top:39px;left:7px;width:24px;height:3px}
@@ -108,5 +113,6 @@
   .app-shell .workspace-side .sidebar-surface .side-row,.app-shell .workspace-side .sidebar-surface .side-group .side-row{height:44px;min-height:44px}
   .app-shell .workspace-side{--side-project-row:44px}
   .side-project-head button{height:40px;min-height:40px}
+  .side-project-head .side-project-categories{width:44px;min-width:44px;height:44px;min-height:44px}
 }
 @media(prefers-reduced-motion:reduce){.sidebar-surface,.app-shell .workspace-side{transition:none}}

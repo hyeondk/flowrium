@@ -45,8 +45,11 @@
 }
 .settings-modal .settings-group > .settings-section.settings-compact-panel {
   display:grid;grid-template-columns:minmax(0,1fr);align-content:start;
-  gap:var(--settings-row-gap);padding-block:var(--settings-panel-pad);
+  gap:var(--settings-row-gap);padding-block-start:var(--settings-panel-pad);
   word-break:keep-all;overflow-wrap:break-word;
+}
+.settings-modal .settings-group > .settings-section.settings-compact-panel:where(:not(.claude-import-panel,.codex-transfer-panel)) {
+  padding-block-end:var(--settings-panel-pad);
 }
 .settings-modal .settings-group > .settings-section.settings-compact-panel > header {
   display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:0;
