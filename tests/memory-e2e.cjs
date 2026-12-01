@@ -45,23 +45,30 @@ async function run() {
     await openProjectTab(page,'규칙');
     await btn("메모 추가").click();
     await page.getByLabel("메모 제목").fill("업무 응답 방식");
-    await page.getByLabel("지시와 메모").fill("수량마다 단위를 표시해 주세요.");
+    const note = "수량마다 단위를 표시해 주세요.";
+    const field = page.getByRole("textbox", { name:"지시와 메모", exact:true });
+    const shortcut = process.platform === "darwin" ? "Meta" : "Control";
+    assert(await btn("메모 저장").isDisabled());
+    await field.fill(note);
+    await field.press(shortcut + "+a");
+    await field.press(shortcut + "+b");
+    await field.locator("strong").waitFor();
+    assert.equal(await field.innerText(), note);
     await page.getByLabel("Codex 요청에 연결").check();
     await btn("메모 저장").click();
     const row = page
       .locator(".memory-list button")
       .filter({ hasText: "업무 응답 방식" });
     await row.click();
-    await page.getByLabel("지시와 메모").fill("변경된 문장");
+    await field.fill("변경된 문장");
     await btn("메모 저장").click();
     await row.click();
     await btn("이전 버전").click();
+    assert.equal(await page.locator(".memory-history .rich-note-body strong").innerText(), note);
     await btn("이 버전 복원").click();
     await row.click();
-    assert.equal(
-      await page.getByLabel("지시와 메모").inputValue(),
-      "수량마다 단위를 표시해 주세요.",
-    );
+    assert.equal(await field.locator("strong").innerText(), note);
+    assert.equal(await field.innerText(), note);
     assert.equal(
       (await page.evaluate(() => window.flowrium.bootstrap())).sessions.length,
       0,

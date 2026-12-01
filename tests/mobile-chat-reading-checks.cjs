@@ -56,6 +56,7 @@ async function checkReading(page,chat,origin,key,folder) {
   assert.equal(await link.getAttribute('target'),'_blank');
   assert.notEqual(await link.evaluate(node=>getComputedStyle(node,'::before').maskImage),'none');
   const field=page.getByRole('textbox',{name:'요청',exact:true});
+  const source=field.locator('..').locator('textarea');
   const candidate=page.locator('button.mobile-followup');
   const started=Date.now();await candidate.waitFor();
   const prompt=await candidate.locator('span').innerText();assert.equal(prompt,'인터뷰 질문을 한 쪽으로 정리해줘');
@@ -64,8 +65,8 @@ async function checkReading(page,chat,origin,key,folder) {
   const watch=request=>{if(request.url().endsWith('/api/mobile/call'))actionTypes.push(request.postDataJSON()?.method);};
   page.on('request',watch);
   try {
-    await candidate.click();assert.equal(await field.inputValue(),prompt);
-    await field.fill('');await field.press('Tab');assert.equal(await field.inputValue(),prompt);
+    await candidate.click();assert.equal(await source.inputValue(),prompt);
+    await field.fill('');await field.press('Tab');assert.equal(await source.inputValue(),prompt);
     await field.fill('내가 고친 요청');assert.equal(await candidate.isVisible(),false);
     await field.fill('');assert(!actionTypes.includes('send')&&!actionTypes.includes('workflowAction'));
   }finally{page.off('request',watch);}
@@ -120,8 +121,17 @@ async function checkReading(page,chat,origin,key,folder) {
 
 async function checkDraftImages(page,png) {
   const names=['현장.png',...Array.from({length:7},(_,i)=>'추가'+i+'.png')];
-  await page.getByLabel('파일 첨부',{exact:true}).setInputFiles(names.map(name=>({name,mimeType:'image/png',buffer:png})));
   const strip=page.locator('form .mobile-photo-strip');
+  const editor=page.getByRole('textbox',{name:'요청',exact:true});
+  await editor.evaluate((surface,bytes)=>{
+    const data=new DataTransfer();
+    data.items.add(new File([new Uint8Array(bytes)],'현장.png',{type:'image/png'}));
+    surface.focus();
+    surface.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+  },[...png]);
+  await strip.locator('img').first().waitFor({state:'attached'});
+  assert.equal(await strip.locator('img').count(),1,'편집기에 붙여넣은 이미지는 하나만 첨부된다');
+  await page.getByLabel('파일 첨부',{exact:true}).setInputFiles(names.slice(1).map(name=>({name,mimeType:'image/png',buffer:png})));
   await strip.locator('img').nth(7).waitFor({state:'attached'});
   await strip.scrollIntoViewIfNeeded();
   await strip.locator('img[src^="data:image/"]').first().waitFor();

@@ -14,6 +14,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import type { MusicState, MusicLyrics, MusicInfo } from "../shared/music";
+import { RichTextNoteField } from './RichTextNote';
 import "./music.css";
 const initial: MusicState = {
   lists: [],
@@ -490,22 +491,10 @@ export default function MusicPanel({
             {lyrics && <section ref={lyricContainer} className="synced-lyrics" aria-label="자동 검색 가사"><p>{lyrics.track}<br/>{lyrics.artist} ({lyrics.source})</p>
               {lyrics.instrumental?<p>연주곡입니다.</p>:lyrics.lines.length?<ol>{lyrics.lines.map((line,i)=><li key={line.time+':'+i} aria-current={i===lyricIndex?'true':undefined}><button onClick={()=>command('seek',line.time)}>{line.text||'♪'}</button></li>)}</ol>:<pre>{lyrics.plain}</pre>}</section>}
             {lyricsNotice&&<p role="status">{lyricsNotice}</p>}
-            <label className="music-lyrics">
-              직접 보관할 가사나 메모
-              <textarea
-                value={entry.lyrics}
-                rows={10}
-                onChange={(e) =>
-                  setState({
-                    ...state,
-                    lists: state.lists.map((v) =>
-                      v.id === entry.id ? { ...v, lyrics: e.target.value } : v,
-                    ),
-                  })
-                }
-                onBlur={() => void save(latest.current)}
-              />
-            </label>
+            <RichTextNoteField key={entry.id} label="직접 보관할 가사나 메모" maxLength={50000} rows={10} value={entry.lyrics}
+              onChange={text => setState(current => ({
+                ...current, lists:current.lists.map(list => list.id === entry.id ? {...list, lyrics:text} : list),
+              }))} onBlur={() => void save(latest.current)}/>
             </section>
           ) : (
             <p>재생목록을 먼저 선택하세요.</p>

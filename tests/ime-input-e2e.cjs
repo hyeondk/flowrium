@@ -2,17 +2,23 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
 const {randomUUID,createHash}=require('node:crypto'),{EventEmitter}=require('node:events'),{_electron}=require('playwright');
 const {Store}=require('../electron/store.cjs'),{Controller}=require('../electron/controller.cjs');
 const {registerRemote}=require('../electron/remote.cjs');
-const {openConversation}=require('./shell-test-helpers.cjs');
-const {editorDigest}=require('./inline-draft-checks.cjs');
+const {editorValue,openConversation}=require('./shell-test-helpers.cjs');
+const {editorDigest,pasteEditor}=require('./inline-draft-checks.cjs');
 
 async function compose(page,input,{during,guardKeys=false}={}){
  await input.focus();const element=await input.elementHandle(),cdp=await page.context().newCDPSession(page);
  await element.evaluate(el=>{
-  const descriptor=Object.getOwnPropertyDescriptor(el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value');
+  const rich=el.isContentEditable;
+  const field=rich?'innerHTML':'value';
+  const descriptor=Object.getOwnPropertyDescriptor(rich?Element.prototype:el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,field);
   el.__imeWrites={value:0,selection:0,active:false};
-  Object.defineProperty(el,'value',{configurable:true,get(){return descriptor.get.call(this)},set(v){if(this.__imeWrites.active)this.__imeWrites.value++;descriptor.set.call(this,v)}});
-  const original=el.setSelectionRange;el.__originalSelection=original;
-  el.setSelectionRange=function(...args){if(this.__imeWrites.active)this.__imeWrites.selection++;return original.apply(this,args)};
+  Object.defineProperty(el,field,{configurable:true,get(){return descriptor.get.call(this)},set(v){if(this.__imeWrites.active)this.__imeWrites.value++;descriptor.set.call(this,v)}});
+  const method=rich?'replaceChildren':'setSelectionRange',original=el[method];
+  el[method]=function(...args){if(this.__imeWrites.active)this.__imeWrites[rich?'value':'selection']++;return original.apply(this,args)};
+  if(rich) {
+   const selection=document.getSelection(),move=selection.setBaseAndExtent;
+   selection.setBaseAndExtent=function(...args){if(el.__imeWrites.active)el.__imeWrites.selection++;return move.apply(this,args)};
+  }
   el.addEventListener('compositionstart',()=>el.__imeWrites.active=true,{once:true});
   el.addEventListener('compositionend',()=>el.__imeWrites.active=false,{once:true});
  });
@@ -30,7 +36,10 @@ async function compose(page,input,{during,guardKeys=false}={}){
   await cdp.send('Input.insertText',{text:'한'});await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   return writes;
  }finally{
-  await element.evaluate(el=>{delete el.value;el.setSelectionRange=el.__originalSelection;delete el.__originalSelection;delete el.__imeWrites;}).catch(()=>{});
+  await element.evaluate(el=>{
+   delete el.innerHTML;delete el.value;delete el.replaceChildren;delete el.setSelectionRange;delete el.__imeWrites;
+   if(el.isContentEditable)delete document.getSelection().setBaseAndExtent;
+  }).catch(()=>{});
   await cdp.detach();
  }
 }
@@ -53,10 +62,10 @@ async function main(){
    await page.evaluate(()=>window.dispatchEvent(new Event('resize')));assert(await el.evaluate(el=>el.isConnected),'검색 결과/앱 갱신에도 검색 입력이 유지됩니다');
   }});assert.equal(await search.inputValue(),'한');await search.press('Escape');await search.waitFor({state:'hidden'});
   await openConversation(page,session.title);const input=page.getByLabel('Codex에 보낼 작업 요청');await input.fill('분석 ');
-  proof.desktop.chat=await compose(page,input,{guardKeys:true});assert.equal(await input.inputValue(),'분석 한');assert.equal((await page.evaluate(()=>window.flowrium.bootstrap())).sessions.find(s=>s.id===session.id).messages.length,1,'조합키는 전송하지 않습니다');
+  proof.desktop.chat=await compose(page,input,{guardKeys:true});assert.equal(await editorValue(input),'분석 한');assert.equal((await page.evaluate(()=>window.flowrium.bootstrap())).sessions.find(s=>s.id===session.id).messages.length,1,'조합키는 전송하지 않습니다');
   const source=('자료 확인\n').repeat(45_000),expected='한'+source;
-  await input.evaluate((el,text)=>{const transfer=new DataTransfer();transfer.setData('text/plain',text);el.focus();el.select();el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:transfer}));el.setSelectionRange(0,0)},source);
-  assert.equal(await input.getAttribute('data-draft-windowed'),'true');await page.getByRole('navigation',{name:'긴 입력 편집 범위'}).getByRole('button',{name:'처음',exact:true}).click();proof.desktop.longDraft=await compose(page,input,{guardKeys:true});
+  await pasteEditor(input,source);
+  assert.equal(await input.locator('..').locator('textarea').getAttribute('data-draft-windowed'),'true');await page.getByRole('navigation',{name:'긴 입력 편집 범위'}).getByRole('button',{name:'처음',exact:true}).click();proof.desktop.longDraft=await compose(page,input,{guardKeys:true});
   const digest=await editorDigest(input);assert.deepEqual(digest,{length:expected.length,hash:createHash('sha256').update(expected).digest('hex')},'긴 초안 전체와 한글 조합 결과를 보존합니다');proof.desktop.longDraft.digest=digest;
   await desktop.close();desktop=undefined;
   }
@@ -81,14 +90,15 @@ async function main(){
    await page.evaluate(()=>document.dispatchEvent(new Event('flowrium-install-state')));await refresh();assert(await el.evaluate(el=>el.isConnected),'설정 갱신 중 입력 요소를 유지합니다');
   }});assert.equal(await device.inputValue(),'휴대폰 한');
   await page.getByRole('navigation',{name:'모바일 메뉴'}).getByRole('button',{name:'홈',exact:true}).click();await projectButton().click();await page.getByRole('button',{name:/모바일 한글 확인/}).click();const request=page.getByLabel('요청',{exact:true});await request.waitFor();await request.fill('요청 ');
-  proof.mobile.chat=await compose(page,request,{during:refresh});assert.equal(await request.inputValue(),'요청 한');
+  proof.mobile.chat=await compose(page,request,{during:refresh});assert.equal(await editorValue(request),'요청 한');
   const requestId=randomUUID();pending=[{type:'input',requestId,sessionId:chat.id,isBlocking:true,questions:[{id:'analysis',header:'분석 대상',question:'분석 대상을 적어 주세요.',isOther:true,isSecret:false,options:[]}]}];await refresh();const form=page.locator('[data-input-request="'+requestId+'"]');const answer=form.getByRole('textbox');await answer.waitFor();await answer.fill('대상 ');
   proof.mobile.question=await compose(page,answer,{during:async el=>{
    await refresh();await form.evaluate(el=>el.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));assert.equal(answers,0,'한글 조합 중 폼을 제출하지 않습니다');assert(await el.evaluate(el=>el.isConnected));
   }});assert.equal(await answer.inputValue(),'대상 한');assert.equal(answers,0);
   await answer.focus();const cdp=await page.context().newCDPSession(page);await cdp.send('Input.imeSetComposition',{text:'ㄱ',selectionStart:1,selectionEnd:1});locked=true;await refresh();await page.getByRole('heading',{name:'작업 공간이 잠겼습니다',exact:true}).waitFor();await cdp.detach();proof.mobile.lockOverridesComposition=true;
   assert.deepEqual(proof.errors,[]);proof.passed=true;
-  const out=path.join(root,'artifacts/actual-design-20261118');await fs.mkdir(out,{recursive:true});await fs.writeFile(path.join(out,'한글-입력-검증.json'),JSON.stringify(proof,null,2)+'\n');
+  const out=process.env.FLOWRIUM_TEST_REPORT_DIR;
+  if(out){await fs.mkdir(out,{recursive:true});await fs.writeFile(path.join(out,'한글-입력-검증.json'),JSON.stringify(proof,null,2)+'\n');}
   console.log('한글 입력 검증 통과 / '+(process.argv.includes('--mobile-only')?'모바일 설정·채팅·질문':'검색·채팅·긴 원문·모바일 설정·질문')+' / 조합 중 커서 재지정 0회 / 잠금 우선');
  }finally{
   if(desktop)await desktop.close().catch(()=>{});if(mobile)await mobile.close().catch(()=>{});if(remote)await remote.shutdown();if(workflow)await workflow.shutdown();if(controller)await controller.shutdown();await fs.rm(temp,{recursive:true,force:true,maxRetries:6,retryDelay:150});

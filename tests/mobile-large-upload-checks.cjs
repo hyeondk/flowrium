@@ -12,7 +12,8 @@ async function checkLargeMobileUpload(page,store,project,controller,origin){
   const expected=await input.evaluate(async el=>{
     const unit='한글조각경계🌿긴한줄',total=26*1024*1024+11,unitSize=new Blob([unit]).size;
     const raw=unit.repeat(Math.floor(total/unitSize))+' '.repeat(total%unitSize);
-    const transfer=new DataTransfer();transfer.setData('text/plain',raw);el.focus();el.select();
+    const transfer=new DataTransfer();transfer.setData('text/plain',raw);el.focus();
+    el.ownerDocument.getSelection().selectAllChildren(el);
     const event=new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:transfer});el.dispatchEvent(event);
     const bytes=new TextEncoder().encode(raw),sum=await crypto.subtle.digest('SHA-256',bytes);
     return {size:bytes.length,length:raw.length,hash:Array.from(new Uint8Array(sum),b=>b.toString(16).padStart(2,'0')).join('')};
@@ -21,8 +22,9 @@ async function checkLargeMobileUpload(page,store,project,controller,origin){
     await page.getByRole('button',{name:'전체 선택',exact:true}).click();
     const actual=await page.evaluate(async()=>{
       const el=document.querySelector('.chat-compose textarea');
+      const view=document.querySelector('.chat-compose .markdown-editor');
       const clipboard=new DataTransfer();
-      el.dispatchEvent(new ClipboardEvent('copy',{clipboardData:clipboard,bubbles:true,cancelable:true}));
+      view.dispatchEvent(new ClipboardEvent('copy',{clipboardData:clipboard,bubbles:true,cancelable:true}));
       const raw=clipboard.getData('text/plain'),sum=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));
       return {visible:el.value.length,length:Number(el.dataset.draftLength),hash:Array.from(new Uint8Array(sum),b=>b.toString(16).padStart(2,'0')).join('')};
     });

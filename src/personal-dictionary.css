@@ -23,17 +23,14 @@
 .dictionary-entry-fields {display:grid;gap:8px;min-width:0}
 .dictionary-field-row {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .dictionary-field {display:grid;gap:4px;min-width:0;line-height:19px;color:var(--text)}
-:is(.app-shell .personal-dictionary,.personal-dictionary-dialog) .dictionary-field :is(input,select,textarea),
+:is(.app-shell .personal-dictionary,.personal-dictionary-dialog) .dictionary-field :is(input,select),
 .personal-dictionary-dialog .dictionary-category-form input {
   width:100%;min-width:0;min-height:36px;margin:0;padding:5px 9px;font:inherit;line-height:20px;
 }
-:is(.app-shell .personal-dictionary,.personal-dictionary-dialog) .dictionary-field textarea {
-  min-height:72px;max-height:min(240px,36dvh);resize:vertical;
-  word-break:keep-all;overflow-wrap:break-word;white-space:pre-wrap;
-}
-.dictionary-visually-hidden {
-  position:absolute;width:1px;height:1px;margin:-1px;padding:0;
-  clip-path:inset(50%);overflow:hidden;white-space:nowrap;
+.dictionary-entry-fields .rich-note-field {
+  --rich-note-line-height:20px;
+  --rich-note-padding-block:5px;
+  --rich-note-padding-inline:9px;
 }
 .dictionary-add-form footer {display:flex;justify-content:flex-end;align-items:center}
 .personal-dictionary :is(.dictionary-add-form,.dictionary-filters,.dictionary-pagination) button,
@@ -84,16 +81,9 @@
 }
 .dictionary-entry-actions button[aria-expanded=true] svg {transform:rotate(180deg)}
 .dictionary-note {
-  grid-column:1/-1;display:grid;gap:6px;min-width:0;padding:8px 10px;
-  border-radius:8px;background:var(--card-subtle);overflow-wrap:break-word;
+  grid-column:1/-1;padding:8px 10px;
+  border-radius:8px;background:var(--card-subtle);
 }
-.dictionary-note :is(p,ul,ol,pre,blockquote,h1,h2,h3,h4,h5,h6) {margin:0}
-.dictionary-note p {white-space:pre-wrap}
-.dictionary-note em {font-style:oblique;font-synthesis:style}
-.dictionary-note :is(ul,ol) {padding-inline-start:22px}
-.dictionary-note :is(h1,h2,h3,h4,h5,h6) {font-size:14px;line-height:21px;font-weight:700}
-.dictionary-note blockquote {padding-inline-start:8px;border-inline-start:2px solid var(--line);color:var(--muted)}
-.dictionary-note pre {max-width:100%;overflow:auto}
 .dictionary-pagination {display:flex;justify-content:center;align-items:center;gap:8px}
 .dictionary-pagination p {margin:0;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 

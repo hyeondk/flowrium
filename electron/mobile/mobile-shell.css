@@ -360,12 +360,13 @@ html {background:var(--bg)}
 #content .chat-compose .mobile-file-remove {flex:none;width:32px;min-height:32px;border:0;background:transparent;padding:0;color:var(--soft)}
 #content .chat-compose .mobile-attach-button {position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;min-height:44px;padding:0;color:var(--soft);border:0;border-radius:8px;margin:0;overflow:hidden}
 #content .chat-compose .mobile-attach-button>input{position:absolute;inset:0;opacity:0;cursor:pointer}
-#content[data-view=chat] .chat-compose textarea {
-  width:100%;min-height:44px;max-height:clamp(44px,28dvh,132px);height:auto;field-sizing:content;
-  resize:none;border:0;border-radius:8px;background:transparent;scrollbar-width:thin;word-break:keep-all;overflow-wrap:normal;
+#content[data-view=chat] .chat-compose .markdown-editor {
+  box-sizing:border-box;width:100%;min-height:44px;max-height:clamp(44px,28dvh,132px);height:auto;
+  border:0;border-radius:8px;background:transparent;scrollbar-width:thin;
+  overflow:auto;overscroll-behavior:contain;word-break:keep-all;
 }
-#content[data-view=chat] .chat-compose textarea[data-inline-suggestion] {min-height:clamp(44px,12dvh,64px)}
-#content[data-view=chat] .chat-compose textarea[data-inline-suggestion][data-manual-height] {min-height:44px}
+#content[data-view=chat] .chat-compose .markdown-editor[data-inline-suggestion] {min-height:clamp(44px,12dvh,64px)}
+#content[data-view=chat] .chat-compose .markdown-editor[data-inline-suggestion][data-manual-height] {min-height:44px}
 #content .chat-compose :is(.mobile-chat-send,.mobile-chat-stop),#content .mobile-chat-live .mobile-chat-stop {
   flex:none;display:grid;place-items:center;width:44px;min-height:44px;padding:6px;border:0;border-radius:50%;
   background:var(--accent-fill);background-clip:content-box;color:var(--accent-text);
@@ -392,7 +393,7 @@ dialog.citation-zoom{max-width:calc(100vw - 22px);max-height:90dvh;background:va
 dialog.citation-zoom img{display:block;max-width:100%;max-height:75dvh;object-fit:contain}
 dialog.citation-zoom button{display:block;margin:6px 0 0 auto}
 
-html[data-mobile-keyboard] #content[data-view=chat] .chat-compose textarea{max-height:clamp(44px,calc(var(--mobile-visible-height,100dvh) * .28),132px)}
+html[data-mobile-keyboard] #content[data-view=chat] .chat-compose .markdown-editor{max-height:clamp(44px,calc(var(--mobile-visible-height,100dvh) * .28),132px)}
 html[data-mobile-keyboard] .chat-compose:focus-within{scroll-margin-block:8px}
 
 #content .mobile-stepper {display:grid;grid-template-columns:44px minmax(5ch,100px) 44px;align-items:center;justify-content:start;gap:5px}
@@ -420,8 +421,11 @@ html[data-mobile-keyboard] .chat-compose:focus-within{scroll-margin-block:8px}
 #content .chat-compose :is(.mobile-followup,.mobile-followup-progress){margin:0;padding:3px 6px;border-radius:6px;font-size:.75rem;line-height:14px;min-height:34px;gap:6px}
 #content .chat-compose .mobile-followup :is(small,kbd){font-size:.67rem;line-height:12px}
 #content .chat-compose :is(.mobile-followup,.mobile-followup-progress)>svg{width:13px;height:13px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-#content .chat-compose textarea{padding:5px 7px;line-height:22px}
-#content .chat-compose textarea::placeholder {font-size:.875rem;color:var(--soft);opacity:1}
+#content .chat-compose .markdown-editor{padding:5px 7px;font-size:max(16px,1rem);line-height:22px}
+#content .chat-compose .markdown-editor::before {font-size:.875rem;color:var(--soft);opacity:1}
+#content .chat-compose .markdown-editor :is(h1,h2,h3,h4,h5,h6) {
+  margin:0;font-size:inherit;line-height:inherit;letter-spacing:inherit;font-weight:700;
+}
 #content label:has(.ui-checkbox-control){min-height:40px;align-items:center;gap:9px}
 .ui-checkbox-control{align-self:center}
 

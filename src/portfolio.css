@@ -295,8 +295,7 @@
   font-size: 12px;
 }
 .pf-row p,
-.pf-row small,
-.pf-note-text {
+.pf-row small {
   white-space: pre-wrap;
 }
 .pf-path {

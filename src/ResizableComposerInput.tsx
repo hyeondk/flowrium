@@ -7,8 +7,11 @@ import {useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefOb
 const storageKey = 'flowrium.composer.height.v1';
 const minimum = 42;
 const maximum = 420;
-type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>,'value'|'onChange'> & {
+type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>,'value'|'onChange'|'onBlur'> & {
   value:string; onTextChange:(text:string)=>void; textareaRef:RefObject<HTMLTextAreaElement|null>;
+  onCaretChange?:(input:HTMLTextAreaElement)=>void;
+  onBlur?:()=>void;
+  'data-inline-suggestion'?:boolean;
 };
 
 function storedHeight() {
@@ -19,22 +22,23 @@ function storedHeight() {
   return undefined;
 }
 
-export default function ResizableComposerInput({textareaRef,value,onTextChange, ...props}: Props) {
+export default function ResizableComposerInput({textareaRef,value,onTextChange,onCaretChange,onBlur,...props}: Props) {
   const id = useId();
-  const ink = useRef<HTMLSpanElement>(null);
+  const surface = useRef<HTMLDivElement>(null);
   const editor = useRef<ReturnType<typeof attachComposerMarkdown> | null>(null);
   const draftEditor=useRef<ReturnType<typeof attachDraftEditor>|null>(null);
   const current=useRef({value,onTextChange});
   current.current={value,onTextChange};
   const [view,setView]=useState<{page:number;count:number}>(()=>draftWindow(value,0));
   useLayoutEffect(() => {
-    if (!textareaRef.current || !ink.current) return;
-    draftEditor.current=attachDraftEditor(textareaRef.current,{
+    const input=textareaRef.current;
+    if (!input || !surface.current) return;
+    draftEditor.current=attachDraftEditor(input,{
       read:()=>current.current.value,
       change:next=>current.current.onTextChange(next),
       render:next=>setView(previous=>previous.page===next.page&&previous.count===next.count?previous:next),
     });
-    editor.current=attachComposerMarkdown(textareaRef.current,ink.current);
+    editor.current=attachComposerMarkdown(input,surface.current);
     return () => {draftEditor.current?.dispose();draftEditor.current=null;editor.current?.dispose();editor.current=null;};
   },[textareaRef]);
   useLayoutEffect(() => {draftEditor.current?.refresh();editor.current?.refresh();},[value]);
@@ -45,7 +49,7 @@ export default function ResizableComposerInput({textareaRef,value,onTextChange, 
   const largeDraft = view.count>1;
 
   useLayoutEffect(() => {
-    const input = textareaRef.current;
+    const input = surface.current;
     const area = input?.closest<HTMLElement>('.composer-area');
     const main = area?.closest<HTMLElement>('.workspace-main');
     if (!input || !area || !main) return;
@@ -86,6 +90,14 @@ export default function ResizableComposerInput({textareaRef,value,onTextChange, 
     document.documentElement.removeAttribute('data-composer-resizing');
   }
 
+  function inspectCaret() {
+    const input=textareaRef.current;
+    const selection=editor.current?.selection();
+    if(!input || !selection || !onCaretChange)return;
+    input.setSelectionRange(selection.start,selection.end);
+    onCaretChange(input);
+  }
+
   return <>
     <div role="separator" className="composer-resize-handle" tabIndex={0}
       aria-label="입력창 높이 조절" aria-controls={id} aria-orientation="horizontal"
@@ -93,9 +105,9 @@ export default function ResizableComposerInput({textareaRef,value,onTextChange, 
       title="위아래로 끌어 높이 조절 / 두 번 눌러 자동 높이"
       onDoubleClick={() => save(undefined)}
       onPointerDown={event => {
-        if (event.button !== 0 || !textareaRef.current) return;
+        if (event.button !== 0 || !surface.current) return;
         event.preventDefault();
-        const height = textareaRef.current.offsetHeight;
+        const height = surface.current.offsetHeight;
         drag.current = {pointer: event.pointerId, y: event.clientY, height, last: height};
         event.currentTarget.setPointerCapture(event.pointerId);
         document.documentElement.dataset.composerResizing = 'true';
@@ -125,11 +137,17 @@ export default function ResizableComposerInput({textareaRef,value,onTextChange, 
       <button type="button" disabled={view.page+1===view.count} onClick={()=>draftEditor.current?.go(view.page+1)}>다음</button>
       <button type="button" disabled={view.page+1===view.count} onClick={()=>draftEditor.current?.go(view.count-1)}>마지막</button>
     </nav>}
-    <div className="markdown-input"><textarea {...props} ref={textareaRef} id={id} rows={1} className="composer-input"
-      data-large-draft={largeDraft || undefined} spellCheck={largeDraft ? false : props.spellCheck}
-      data-height-mode={actual === undefined ? 'auto' : 'manual'}
-      style={{height: actual === undefined ? undefined : actual, '--composer-limit': bounds.max + 'px'} as CSSProperties}/>
-      <span ref={ink} className="markdown-input-ink" aria-hidden="true"/>
+    <div className="markdown-input">
+      <textarea {...props} ref={textareaRef} aria-label={undefined} aria-controls={undefined}
+        aria-activedescendant={undefined} aria-hidden="true" tabIndex={-1} hidden/>
+      <div ref={surface} id={id} className="markdown-editor composer-input"
+        aria-label={props['aria-label']} aria-placeholder={props.placeholder}
+        aria-controls={props['aria-controls']} aria-activedescendant={props['aria-activedescendant']}
+        data-placeholder={props.placeholder} data-inline-suggestion={props['data-inline-suggestion']}
+        data-large-draft={largeDraft || undefined} spellCheck={largeDraft ? false : props.spellCheck}
+        data-height-mode={actual === undefined ? 'auto' : 'manual'}
+        onClick={inspectCaret} onKeyUp={inspectCaret} onBlur={onBlur}
+        style={{height: actual === undefined ? undefined : actual, '--composer-limit': bounds.max + 'px'} as CSSProperties}/>
     </div>
   </>;
 }

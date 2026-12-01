@@ -1,3 +1,4 @@
+const {editorValue}=require('./shell-test-helpers.cjs');
 const {addTrustedFixtureProject, backendFixtureAccount} = require('./project-trust-fixture.cjs');
 const {expect}=require('playwright/test');
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),{randomUUID}=require('node:crypto'),{_electron}=require('playwright');
@@ -35,10 +36,10 @@ async function main(){
   const composer=page.getByLabel('Codex에 보낼 작업 요청',{exact:true});
   await composer.fill('이미 쓰던 초안');
   assert(await restore.isDisabled());
-  assert.equal(await composer.inputValue(),'이미 쓰던 초안');
+  assert.equal(await editorValue(composer),'이미 쓰던 초안');
   await composer.fill('');
   await restore.click();
-  assert.equal(await composer.inputValue(),messages[7].text);
+  assert.equal(await editorValue(composer),messages[7].text);
   const removePhoto=page.getByRole('button',{name:photoName+' 첨부 제거',exact:true});
   await removePhoto.waitFor();
   await composer.fill('');

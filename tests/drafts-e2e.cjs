@@ -3,7 +3,7 @@ const assert = require("node:assert/strict"),
   os = require("node:os"),
   path = require("node:path");
 const { _electron } = require("playwright");
-const {openConversation}=require('./shell-test-helpers.cjs');
+const {editorValue,openConversation}=require('./shell-test-helpers.cjs');
 const {setFixtureAccountLinked}=require('./project-trust-fixture.cjs');
 const { Store } = require("../electron/store.cjs");
 const { registerMemory } = require("../electron/memory.cjs");
@@ -85,7 +85,7 @@ async function run() {
     await openConversation(page, session.title);
     await page.locator('.conversation-dock').getByRole('heading',{name:session.title,exact:true}).waitFor();
     await until(
-      async () => (await composer().inputValue()) === "이전 버전의 미전송 문장",
+      async () => (await editorValue(composer())) === "이전 버전의 미전송 문장",
     );
     assert.equal(await page.getByLabel("작업 모드").count(), 0);
     await until(()=>page.evaluate(async id=>(await window.flowrium.readDrafts((await window.flowrium.securityState()).accountRevision))['session:'+id]?.mode==='review',session.id));
@@ -96,7 +96,7 @@ async function run() {
     const longDraftHash=await composer().evaluate(async field=>{
       const text='  긴 초안 첫 줄\n'+'한글과 공백 '.repeat(1800000)+'\n끝 표시  ';
       const transfer=new DataTransfer(); transfer.setData('text/plain',text);
-      field.focus();field.select();
+      field.focus();document.getSelection().selectAllChildren(field);
       field.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:transfer}));
       const bytes=new TextEncoder().encode(text);
       if(bytes.length<=20*1024*1024) throw Error('시험 문장이 이전 크기 기준보다 짧습니다.');
@@ -146,7 +146,7 @@ async function run() {
       await page.evaluate((rev) => window.flowrium.readDrafts(rev), revision),
       {},
     );
-    assert.equal(await composer().inputValue(), "");
+    assert.equal(await editorValue(composer()), "");
     await assert.rejects(
       page.evaluate(() => window.flowrium.readDrafts(0)),
       /계정이 바뀌/,

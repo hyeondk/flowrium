@@ -6,6 +6,7 @@ import type {Session} from '../shared/types';
 import type {WorkflowState} from '../shared/workflow';
 import {findLatestMessage} from './ChatMessageMedia';
 import {messagePreview, safeLogPreview} from './message-content';
+import {RichTextNoteBody} from './RichTextNote';
 
 type Props = {
   cards: PortfolioCard[];
@@ -93,7 +94,7 @@ export default function DashboardResume({cards,sessions,drafts,decisionSessionId
         <FilePenLine size={14} aria-hidden="true"/>{visibleMemo?'복귀 메모 닫기':'복귀 메모 보기'}
       </button>}
     </header>
-    {visibleMemo&&<p className="dashboard-work-resume-memo" role={visibleMemo.failed?'alert':'status'}>{visibleMemo.text}</p>}
+    {visibleMemo&&<RichTextNoteBody text={visibleMemo.text} className="dashboard-work-resume-memo" role={visibleMemo.failed?'alert':'status'}/>}
     {rows.length ? <ul className="dashboard-work-resume-list">
       {shownRows.map(({session,project,status,reply,detail})=>{
         const {label,icon:Icon} = statuses[status];

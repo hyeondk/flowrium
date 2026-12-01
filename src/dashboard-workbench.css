@@ -111,7 +111,7 @@
 .dashboard-work-body .dashboard-work-resume-header {display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px}
 .dashboard-work-body .dashboard-work-resume-memo {
   margin:0; padding:10px; border:1px solid var(--line-soft); border-radius:8px; background:var(--card-subtle);
-  color:var(--text); font-size:12px; line-height:19px; white-space:pre-wrap; word-break:keep-all; overflow-wrap:anywhere;
+  color:var(--text); font-size:12px; line-height:19px;
 }
 .dashboard-work-resume-list>li {display:flex; min-inline-size:0}
 .dashboard-work-resume-row {

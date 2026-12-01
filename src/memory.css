@@ -61,7 +61,6 @@
   padding-top: 14px;
 }
 .memory-editor input:not([type="checkbox"]),
-.memory-editor textarea,
 .memory-editor select,
 .assistant-dialog select {
   padding: 8px;
@@ -70,10 +69,6 @@
   color: inherit;
   background: var(--panel, #282c32);
   font: inherit;
-}
-.memory-history p {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 .assistant-dialog {
   width: min(420px, 90vw);
@@ -103,7 +98,8 @@
 .memory-panel .memory-list > button:last-child { border-bottom:0; }.memory-panel .memory-list > button:hover:not(:disabled) { background:var(--card-subtle); }
 .memory-panel .memory-editor { gap:16px; padding-top:20px; border-color:var(--line-soft); }
 .memory-panel .memory-editor label { gap:8px; font-size:13px; line-height:22px; }
-.memory-panel .memory-editor :is(input:not([type=checkbox]),textarea,select) { min-height:40px; padding:8px 12px; border-color:var(--line); border-radius:10px; background:var(--input); font-size:13px; line-height:22px; }
+.memory-panel .memory-editor :is(input:not([type=checkbox]),select) { min-height:40px; padding:8px 12px; border-color:var(--line); border-radius:10px; background:var(--input); font-size:13px; line-height:22px; }
+.memory-editor .rich-note-field { --rich-note-label-gap:8px; }
 .memory-panel .memory-actions,.memory-panel .pf-actions { justify-content:flex-end; gap:8px; }
 .memory-panel :is(.memory-actions,.pf-actions) > button { min-height:36px; padding:6px 10px; border:1px solid transparent; border-radius:8px; background:transparent; box-shadow:none; font-size:12px; line-height:22px; }
 .memory-panel .memory-history { gap:12px; padding-top:20px; border-color:var(--line-soft); }
@@ -121,5 +117,5 @@
 
 .memory-panel .memory-editor .pf-actions > button.primary { min-height:40px; padding:8px 14px; border-radius:10px; background:var(--primary-gradient); border-color:transparent; color:var(--on-primary); font-size:13px; }
 
-.memory-panel .memory-history p { overflow-wrap:normal; }
+.memory-panel .memory-history .rich-note-body p { margin:0; color:inherit; }
 .memory-panel :is(a,code) { overflow-wrap:anywhere; }

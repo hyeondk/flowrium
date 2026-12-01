@@ -176,6 +176,7 @@ function renderQuestionArrival(){
   arrivalCard=card;document.body.append(card);
 }
 document.addEventListener('compositionstart',event=>{
+  if(event.target===mobileDraftSurface?.input)return;
   arrivalComposing=true;
   if(event.target instanceof HTMLElement && content.contains(event.target) && event.target.matches('input,textarea,[contenteditable="true"]')){
     composingField=event.target;compositionContext={route,session:selectedSession,epoch:accessEpoch};
@@ -183,6 +184,7 @@ document.addEventListener('compositionstart',event=>{
   renderQuestionArrival();
 },true);
 document.addEventListener('compositionend',event=>{
+  if(event.target===mobileDraftSurface?.input)return;
   arrivalComposing=false;arrivalQuietUntil=Date.now()+500;renderQuestionArrival();
   if(composingField===event.target)queueMicrotask(()=>{
     if(composingField!==event.target)return;composingField=undefined;compositionContext=undefined;
@@ -1501,12 +1503,6 @@ function chatIcon(kind) {
   path.setAttribute('d',chatIcons[kind]);svg.append(path);return svg;
 }
 let preferredMobileComposerHeight, activeComposerGrip;
-const nativeComposerFit=CSS.supports('field-sizing','content');
-function fitMobileComposer(text) {
-  if(nativeComposerFit || text.hasAttribute('data-manual-height') || !text.isConnected)return;
-  text.style.height='';
-  text.style.height=text.scrollHeight+'px';
-}
 function composerGrip(text,sessionId,signal) {
   const grip=node('div',undefined,'mobile-composer-grip');
   text.id='mobile-chat-request';
@@ -1521,7 +1517,6 @@ function composerGrip(text,sessionId,signal) {
   const applyHeight=()=>{
     text.style.height=preferredMobileComposerHeight?preferredMobileComposerHeight+'px':'';
     text.toggleAttribute('data-manual-height',preferredMobileComposerHeight!==undefined);
-    fitMobileComposer(text);
     updateValue();
   };
   const resize=height=>{
@@ -1689,10 +1684,16 @@ function chat(root) {
     root.append(node('p','가져온 Claude Code 대화입니다. 데스크톱 Flowrium에서 Claude Code로 이어서 열 수 있어요.','hint'));
     return;
   }
-  const dock=node('div',undefined,'mobile-chat-dock'), form=node('form',undefined,'chat-compose'), draftId='chat/'+s.id;
+  const dock=node('div',undefined,'mobile-chat-dock'), layoutForm=node('form',undefined,'chat-compose'), draftId='chat/'+s.id;
+  const mounted=mobileDraftSurface?.input.dataset.field===draftId && mobileDraftSurface.epoch===accessEpoch &&
+    mobileDraftSurface.form.isConnected;
+  const form=mounted?mobileDraftSurface.form:layoutForm;
+  const text=mounted?mobileDraftSurface.input:node('textarea');
+  const editor=mounted?mobileDraftSurface.editor:node('div',undefined,'markdown-editor');
+  const editorSlot=node('div',undefined,'markdown-input');
+  if(!mounted)editorSlot.append(text,editor);
   form.setAttribute('aria-label','작업 요청');
-  const oldInput=content.querySelector('.markdown-input > textarea');
-  const text=oldInput?.dataset.field===draftId ? oldInput : node('textarea');
+  editor.setAttribute('aria-label','요청');
   text.dataset.field=draftId;
   const fullText=()=>drafts.get(draftId)||'';
   const listener={signal:chatRenderEvents.signal};
@@ -1715,12 +1716,18 @@ function chat(root) {
   const options=node('div',undefined,'chat-options');
   options.toggleAttribute('data-multiple-providers',Boolean(data.settings.claudeEnabled||provider==='claude'));
   options.append(chatModelPicker(s));
-  const textLabel=label('요청',text),editor=node('span',undefined,'markdown-input');
-  const ink=node('span',undefined,'markdown-input-ink');ink.setAttribute('aria-hidden','true');
-  text.replaceWith(editor);editor.append(text,ink);
   const emptyHint='어떤 작업을 함께 해볼까요?';
-  text.rows=2;text.placeholder=emptyHint;textLabel.firstChild.remove();
-  form.append(composerGrip(text,s.id,listener.signal),textLabel);
+  const setPreview=preview=>{
+    editor.dataset.placeholder=preview||emptyHint;
+    editor.toggleAttribute('data-inline-suggestion',Boolean(preview));
+  };
+  setPreview();
+  layoutForm.append(composerGrip(editor,s.id,listener.signal),editorSlot);
+  const focusEditor=()=>{
+    if(mobileDraftSurface?.input!==text||!mobileEditor)return;
+    mobileEditor.focus({preventScroll:true});
+    mobileEditor.setSelectionRange(text.selectionStart,text.selectionEnd);
+  };
   const pages=node('div',undefined,'mobile-draft-pages');
   const previousPage=action('이전',()=>mobileDraftEditor.go(pageNumber-1));
   const nextPage=action('다음',()=>mobileDraftEditor.go(pageNumber+1));
@@ -1730,8 +1737,8 @@ function chat(root) {
   let pageNumber=draftPages.get(draftId)||0;
   const goToTypedPage=()=>{const value=Number(position.value);if(Number.isSafeInteger(value)&&value>=1)mobileDraftEditor.go(value-1);else position.value=String(pageNumber+1);};
   position.addEventListener('change',goToTypedPage);
-  position.addEventListener('keydown',e=>{if(e.isComposing||e.keyCode===229||composingField===position)return;if(e.key==='Enter'){e.preventDefault();goToTypedPage();text.focus({preventScroll:true});}});
-  pages.append(node('span','원문 편집'),previousPage,position,countLabel,nextPage);form.append(pages);
+  position.addEventListener('keydown',e=>{if(e.isComposing||e.keyCode===229||composingField===position)return;if(e.key==='Enter'){e.preventDefault();goToTypedPage();}});
+  pages.append(node('span','원문 편집'),previousPage,position,countLabel,nextPage);layoutForm.append(pages);
   const requestedPage=pageNumber;
   const updatePage=({page,count})=>{
       pageNumber=page;pages.hidden=count===1;
@@ -1744,8 +1751,9 @@ function chat(root) {
     catch{showNotice('클립보드에 복사할 수 없습니다. 브라우저의 클립보드 접근을 확인해 주세요.','error');}
   }));
   if(mobileDraftSurface?.input!==text){
+    mobileEditor?.dispose();mobileEditor=undefined;
     mobileDraftEditor?.dispose();
-    const surface={input:text,update:updatePage};
+    const surface={form,input:text,editor,container:editorSlot,update:updatePage,epoch:accessEpoch};
     mobileDraftSurface=surface;
     mobileDraftEditor=attachDraftEditor(text,{
       read:fullText,change:value=>{
@@ -1767,7 +1775,7 @@ function chat(root) {
     flight.abort.abort();discardUpload(s.id,flight.id,key);
   }));
   uploadStatus.hidden=!textUploads.has(s.id);
-  uploadLabel.textContent=textUploads.get(s.id)?.label||'';form.append(uploadStatus);
+  uploadLabel.textContent=textUploads.get(s.id)?.label||'';layoutForm.append(uploadStatus);
   let nextCommand;
   if(historyIsCurrent(s,historyPage) && s.executionState !== 'decision' && !running(s.id) && !pending.length && !busy) {
     const history={...s,messages:historyPage.messages};
@@ -1793,16 +1801,14 @@ function chat(root) {
         nextCommand=suggested.prompt;
         const syncPreview=()=>{
           const preview=!fullText()&&!composingField;
-          text.placeholder=preview?nextCommand:emptyHint;
-          text.toggleAttribute('data-inline-suggestion',preview);
+          setPreview(preview?nextCommand:undefined);
           if(suggestionButton)suggestionButton.hidden=!preview;
-          fitMobileComposer(text);
         };
         if(suggestionButton){suggestionLabel.textContent=suggested.title;syncPreview();return;}
         const accept=()=>{
           if(fullText() || composingField || busy)return;
           text.value=nextCommand;text.dispatchEvent(new Event('input',{bubbles:true}));
-          text.focus({preventScroll:true});text.setSelectionRange(text.value.length,text.value.length);
+          text.setSelectionRange(text.value.length,text.value.length);focusEditor();
         };
         const button=action('',accept,'mobile-followup');
         suggestionButton=button;
@@ -1811,7 +1817,7 @@ function chat(root) {
           node('kbd','Tab','mobile-followup-hint'),node('small','Touch','mobile-followup-hint touch-hint'));
         syncPreview();
         text.addEventListener('flowrium-draft-change',syncPreview,listener);
-        text.addEventListener('compositionstart',()=>{button.hidden=true;text.placeholder=emptyHint;text.removeAttribute('data-inline-suggestion');},listener);
+        text.addEventListener('compositionstart',()=>{button.hidden=true;setPreview();},listener);
         text.addEventListener('compositionend',()=>queueMicrotask(syncPreview),listener);
         text.addEventListener('keydown',event=>{
           if(event.key==='Tab' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing && event.keyCode!==229 && !composingField && !fullText() && !button.hidden){
@@ -1820,7 +1826,7 @@ function chat(root) {
         },listener);
         recommendation.replaceWith(button);
       };
-      form.append(recommendation);
+      layoutForm.append(recommendation);
       if(model){
         const cached=mobileRecommendation?.id===s.id && mobileRecommendation.answerId===answerId &&
           mobileRecommendation.messages===historyPage.messages && mobileRecommendation.model===true;
@@ -1863,9 +1869,9 @@ function chat(root) {
     const complete=action('완료',()=>run(async()=>{
       await call('workflowAction',{action:'completeContinuation',sessionId:s.id,messageId:continuationMessageId});showNotice('후속 대기를 완료했습니다.');
     }));
-    proceed.disabled=busy||!connected;complete.disabled=busy;choices.append(proceed,complete);form.append(choices);
+    proceed.disabled=busy||!connected;complete.disabled=busy;choices.append(proceed,complete);layoutForm.append(choices);
   }
-  const toolbar=node('div',undefined,'mobile-chat-toolbar'),attach=attachmentComposer(form,s);
+  const toolbar=node('div',undefined,'mobile-chat-toolbar'),attach=attachmentComposer(layoutForm,form,s,listener);
   toolbar.append(attach,options);
   const otherStops=[...stopControls].filter(([engine])=>engine!==provider);
   if(runningServices.length){
@@ -1883,7 +1889,7 @@ function chat(root) {
     queue.dataset.chatControl='queue';queue.disabled=submit.disabled;
     queue.setAttribute('aria-label','추가 지시 대기열에 넣기');choices.append(queue);
     if(canSteer){submit.dataset.delivery='steer';submit.setAttribute('aria-label','현재 작업에 추가 지시 보내기');choices.append(submit);}
-    form.append(choices);
+    layoutForm.append(choices);
     const stop=stopControls.get(provider);
     if(stop)toolbar.append(stop);
   }else{
@@ -1892,16 +1898,11 @@ function chat(root) {
     const syncSend=()=>{submit.disabled=busy||!connected||(!fullText().trim()&&!(attachedDrafts.get(s.id)||[]).length);};
     text.addEventListener('flowrium-draft-change',syncSend,listener);syncSend();
   }
-  form.append(toolbar);
+  layoutForm.append(toolbar);
   if (!connected)
-    form.append(
+    layoutForm.append(
       node("p", provider==='claude'?"컴퓨터의 Flowrium 설정에서 Claude 사용을 켜고 API 키를 연결하세요.":"데스크톱 설정에서 본인의 ChatGPT 계정을 연결하세요.", "hint"),
     );
-  if(!nativeComposerFit) {
-    const fit=()=>fitMobileComposer(text);
-    text.addEventListener('flowrium-draft-change',fit,listener);
-    window.addEventListener('resize',fit,listener);
-  }
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const value = fullText();
@@ -1920,8 +1921,9 @@ function chat(root) {
       clearSentDraft(s.id,value,attachments);await loadQueue();
       showNotice(result.steered ? "현재 작업에 추가 지시를 전달했습니다." : result.waitingForWriter ? writerWaitNotice : result.queued ? "추가 지시를 대기열에 넣었습니다." : "요청을 보냈습니다.");
     });
-  });
-  dock.append(form);root.append(dock);
+  },listener);
+  dock.append(layoutForm);root.append(dock);
+  return {dock,layoutForm,editorSlot,mounted};
 }
 async function mobileChatInput(session,text){
   if(text.length<=maxChatInput)return {text};
@@ -2059,7 +2061,7 @@ function appendAttachments(parent,items,projectId,id,remove) {
     parent.append(box);
   }
 }
-function attachmentComposer(form,s){
+function attachmentComposer(layoutForm,form,s,listener){
   const box=node('section',undefined,'attachments'),picker=node('input');picker.type='file';picker.multiple=true;picker.disabled=busy;picker.setAttribute('aria-label','파일 첨부');
   box.setAttribute('aria-label','첨부한 파일');
   picker.addEventListener('click',e=>{if(!s.scope&&!mayStartProjectWork(s.projectId))e.preventDefault();});
@@ -2067,10 +2069,10 @@ function attachmentComposer(form,s){
   const choose=label('파일 첨부',picker);choose.className='mobile-attach-button';choose.title='파일 첨부';
   choose.firstChild.remove();choose.prepend(chatIcon('attach'));picker.dataset.chatControl='attachments';
   appendAttachments(box,attachedDrafts.get(s.id)||[],s.projectId,'draft:'+s.id,id=>{attachedDrafts.set(s.id,(attachedDrafts.get(s.id)||[]).filter(x=>x.id!==id));render()});
-  form.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault()});
-  form.addEventListener('drop',e=>{if(e.dataTransfer?.files.length){e.preventDefault();void uploadAttachments(s,[...e.dataTransfer.files])}});
-  form.addEventListener('paste',e=>{const files=[...(e.clipboardData?.files||[])];if(files.length){e.preventDefault();void uploadAttachments(s,files)}});
-  if(box.hasChildNodes())form.append(box);
+  form.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault()},listener);
+  form.addEventListener('drop',e=>{if(e.dataTransfer?.files.length){e.preventDefault();void uploadAttachments(s,[...e.dataTransfer.files])}},listener);
+  form.addEventListener('paste',e=>{const files=[...(e.clipboardData?.files||[])];if(files.length){e.preventDefault();void uploadAttachments(s,files)}},listener);
+  if(box.hasChildNodes())layoutForm.append(box);
   return choose;
 }
 let uploadTail=Promise.resolve();
@@ -2561,6 +2563,17 @@ function visibleMessageAnchor(){
   if(first && top<Math.min(innerHeight,dockTop))return {id:first.dataset.messageId,top};
 }
 let mobileEditor, mobileDraftEditor, mobileDraftSurface, composingField, compositionContext, composerHistory, chatRenderEvents, pendingComposerRender=false;
+// Keep the editable element in the document while an incoming update refreshes the chat.
+function replaceAround(retained,staged) {
+  let before=true;
+  const previous=[],next=[];
+  for(const child of staged.parentNode.childNodes){
+    if(child===staged)before=false;
+    else (before?previous:next).push(child);
+  }
+  for(const child of [...retained.parentNode.childNodes])if(child!==retained)child.remove();
+  retained.before(...previous);retained.after(...next);
+}
 function render() {
   const composingCurrent=composingField?.isConnected&&compositionContext?.route===route&&compositionContext?.session===selectedSession&&compositionContext?.epoch===accessEpoch;
   const resizingCurrent=route==='chat'&&activeComposerGrip?.grip.isConnected&&activeComposerGrip.sessionId===selectedSession&&activeComposerGrip.epoch===accessEpoch;
@@ -2572,12 +2585,12 @@ function render() {
     if (!gate && key) return;
     calendar.close();
   }
-  mobileEditor?.dispose();mobileEditor=undefined;
   chatRenderEvents?.abort();chatRenderEvents=new AbortController();
   composingField=undefined;compositionContext=undefined;pendingComposerRender=false;
   photoObserver?.disconnect();
   const galleryPositions=new Map([...content.querySelectorAll('[data-gallery]')].map(strip=>[strip.dataset.gallery,strip.scrollLeft]));
   const active = document.activeElement,
+    composerActive=mobileEditor?.view===active,
     progressFocus=active?.dataset?.workGroup,
     field = active?.dataset?.field,
     chatControl=route==='chat' && renderedChatId===selectedSession && active?.dataset?.chatControl,
@@ -2588,10 +2601,12 @@ function render() {
     anchor=followEnd?undefined:visibleMessageAnchor();
   const fieldTop=field && renderedChatId===selectedSession && route==='chat' ? active.getBoundingClientRect().top : undefined;
   const fieldOffset=active?.scrollTop;
+  const composerSelection=composerActive?mobileEditor.selection():undefined;
   const start =
       field && "selectionStart" in active ? active.selectionStart : null,
     end = field && "selectionEnd" in active ? active.selectionEnd : null;
   const root = document.createDocumentFragment();
+  let chatLayout;
   content.dataset.view = gate || !data ? 'connection' : route;
   navigation.hidden = !data || !!gate;
   if(conversationHome) {
@@ -2647,15 +2662,21 @@ function render() {
   else if (route === "settings") settingsPage(root);
   else if (route === "project") projectPage(root);
   else if (route === "new") newWork(root);
-  else if (route === "chat") chat(root);
-  content.replaceChildren(root);
+  else if (route === "chat") chatLayout=chat(root);
+  if(chatLayout?.mounted){
+    const {form,container}=mobileDraftSurface;
+    replaceAround(container,chatLayout.editorSlot);
+    replaceAround(form,chatLayout.layoutForm);
+    replaceAround(form.parentNode,chatLayout.dock);
+  }else content.replaceChildren(root);
   for(const strip of content.querySelectorAll('[data-gallery]'))strip.scrollLeft=galleryPositions.get(strip.dataset.gallery)||0;
-  const composingInput=content.querySelector('.markdown-input > textarea');
-  if(composingInput){
-    fitMobileComposer(composingInput);
-    if(composerHistory?.id!==selectedSession)composerHistory={id:selectedSession};
-    mobileEditor=attachComposerMarkdown(composingInput,composingInput.nextElementSibling,composerHistory);
+  if(chatLayout){
+    if(!mobileEditor){
+      if(composerHistory?.id!==selectedSession)composerHistory={id:selectedSession};
+      mobileEditor=attachComposerMarkdown(mobileDraftSurface.input,mobileDraftSurface.editor,composerHistory);
+    }
   }else{
+    mobileEditor?.dispose();mobileEditor=undefined;
     composerHistory=undefined;mobileDraftEditor?.dispose();mobileDraftEditor=undefined;mobileDraftSurface=undefined;
   }
   reconcileConfirmation(Boolean(gate) || !data);
@@ -2675,13 +2696,18 @@ function render() {
   if(progressFocus)content.querySelector('[data-work-group="'+CSS.escape(progressFocus)+'"]')?.focus({preventScroll:true});
   if(chatControl)content.querySelector('[data-chat-control="'+CSS.escape(chatControl)+'"]')?.focus({preventScroll:true});
   if (field) {
-    const next = [...content.querySelectorAll("[data-field]")].find(
+    const next = composerActive && mobileEditor?.view.dataset.field===field ? mobileEditor.view
+      : [...content.querySelectorAll("[data-field]")].find(
       (el) => el.dataset.field === field,
     );
     if (next) {
-      next.focus({ preventScroll: true });
-      if (start !== null && typeof next.setSelectionRange === "function")
-        next.setSelectionRange(start, end);
+      if(document.activeElement!==next){
+        next.focus({ preventScroll: true });
+        if(composerSelection && next===mobileEditor?.view)
+          mobileEditor.setSelectionRange(composerSelection.start,composerSelection.end);
+        else if (start !== null && typeof next.setSelectionRange === "function")
+          next.setSelectionRange(start, end);
+      }
       if(fieldOffset)next.scrollTop=fieldOffset;
       if(!followEnd && !restored && fieldTop!==undefined && fieldTop>=0 && fieldTop<innerHeight)
         window.scrollBy(0,next.getBoundingClientRect().top-fieldTop);

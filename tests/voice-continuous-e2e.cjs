@@ -1,6 +1,6 @@
 const {addTrustedFixtureProject, backendFixtureAccount} = require('./project-trust-fixture.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),http=require('node:http');
-const {openConversation,newProjectConversation,closeSettings,leaveConversation,settledLayout}=require('./shell-test-helpers.cjs');
+const {editorValue,openConversation,newProjectConversation,closeSettings,leaveConversation,settledLayout}=require('./shell-test-helpers.cjs');
 const {_electron}=require('playwright');const {Store}=require('../electron/store.cjs');
 async function main(createNew=false){
   const temp=await fs.mkdtemp(path.join(os.tmpdir(),'flowrium-voice-dialogue-')),profile=path.join(temp,'profile'),folder=path.join(temp,'project');
@@ -60,8 +60,8 @@ async function main(createNew=false){
     await page.getByLabel('음성 인식 방식').selectOption('local');await page.getByLabel('로컬 인식 서버 주소').fill(endpoint);await page.getByLabel('연속 듣기 사용',{exact:true}).check();assert.equal(await page.getByLabel('호출어 뒤 요청을 ChatGPT에 바로 전송',{exact:true}).isChecked(),false);await closeSettings(page);
     await button('음성으로 입력').click();await button('녹음 끝내기').waitFor();await page.evaluate(()=>{window.voiceTest.segment();window.voiceTest.segment();});
     await page.waitForFunction(()=>document.querySelector('[aria-label="Codex에 보낼 작업 요청"]').value.includes('다음 검토할 요청'));
-    assert.equal(await composer().inputValue(),'먼저 검토할 요청\n다음 검토할 요청');let state=await page.evaluate(()=>window.flowrium.bootstrap());assert.equal(state.sessions.every(session=>session.messages.length===0),true);assert.equal(calls,2);
-    await page.evaluate(()=>window.voiceTest.segment());await page.getByRole('status').filter({hasText:'호출어를 기다리는 중'}).waitFor();assert.equal(await composer().inputValue(),'먼저 검토할 요청\n다음 검토할 요청');
+    assert.equal(await editorValue(composer()),'먼저 검토할 요청\n다음 검토할 요청');let state=await page.evaluate(()=>window.flowrium.bootstrap());assert.equal(state.sessions.every(session=>session.messages.length===0),true);assert.equal(calls,2);
+    await page.evaluate(()=>window.voiceTest.segment());await page.getByRole('status').filter({hasText:'호출어를 기다리는 중'}).waitFor();assert.equal(await editorValue(composer()),'먼저 검토할 요청\n다음 검토할 요청');
     const before=await page.evaluate(()=>window.voiceTest.stopped);await button('설정').click();await page.locator('[data-settings-target=voice]').click();await page.waitForFunction(value=>window.voiceTest.stopped>value,before);
     await page.getByLabel('호출어 뒤 요청을 ChatGPT에 바로 전송',{exact:true}).check();await page.getByLabel('답변 읽기 방식').selectOption('local');await page.getByLabel('로컬 읽기 서버 주소').fill(endpoint);await page.getByLabel('기준 음성 경로').fill('/test/server/reference.wav');await closeSettings(page);
     await page.waitForFunction(async({endpoint})=>{
@@ -73,7 +73,7 @@ async function main(createNew=false){
     await page.getByText('확인한 결과입니다.',{exact:false}).first().waitFor();await button('녹음 끝내기').waitFor();
     assert.equal(await page.evaluate(()=>window.voiceTest.contexts.filter(context=>context.state==='running').length),1);
     await button('답변 읽어주기').first().click();await page.waitForFunction(()=>window.voiceTest.plays===1);assert.equal(ttsCalls,1);await button('읽기 중단').first().click();assert.equal(await page.evaluate(()=>window.voiceTest.paused),1);
-    hold=true;await page.evaluate(()=>window.voiceTest.segment());while(!pendingResponse)await new Promise(resolve=>setTimeout(resolve,10));const oldDraft=await composer().inputValue();await leaveConversation(page);await page.getByRole('heading',{name:'프로젝트 대시보드',exact:true}).waitFor();pendingResponse.end(JSON.stringify({text:'플로리움, 화면을 떠난 뒤 전달 금지'}));pendingResponse=null;
+    hold=true;await page.evaluate(()=>window.voiceTest.segment());while(!pendingResponse)await new Promise(resolve=>setTimeout(resolve,10));const oldDraft=await editorValue(composer());await leaveConversation(page);await page.getByRole('heading',{name:'프로젝트 대시보드',exact:true}).waitFor();pendingResponse.end(JSON.stringify({text:'플로리움, 화면을 떠난 뒤 전달 금지'}));pendingResponse=null;
     assert.equal(await page.evaluate(()=>window.voiceTest.contexts.filter(context=>context.state==='running').length),0);await page.waitForTimeout(100);
     state=await page.evaluate(()=>window.flowrium.bootstrap());assert.equal(state.sessions.some(session=>session.messages.some(message=>message.text.includes('화면을 떠난 뒤 전달 금지'))),false);assert.equal(oldDraft,'');
     await button('설정').click();assert.equal(await page.getByLabel('호출어 뒤 요청을 ChatGPT에 바로 전송',{exact:true}).isChecked(),true);

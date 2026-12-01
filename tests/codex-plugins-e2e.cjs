@@ -5,7 +5,7 @@ const path=require('node:path');
 const {_electron}=require('playwright');
 const {Store}=require('../electron/store.cjs');
 const {addTrustedFixtureProject,backendFixtureAccount}=require('./project-trust-fixture.cjs');
-const {openConversation,waitForCodexConnection}=require('./shell-test-helpers.cjs');
+const {editorValue,openConversation,waitForCodexConnection}=require('./shell-test-helpers.cjs');
 
 (async()=>{
   const root=path.resolve(__dirname,'..'), temp=await fs.mkdtemp(path.join(os.tmpdir(),'flowrium-codex-plugins-'));
@@ -35,7 +35,7 @@ const {openConversation,waitForCodexConnection}=require('./shell-test-helpers.cj
     await picker.getByRole('option',{name:/시험 연결 앱/}).waitFor();
     assert.equal(await picker.getByText('숨길 비활성 앱').count(),0);
     await composer.press('Enter');
-    assert(!await composer.inputValue().then(text=>text.includes('@')));
+    assert(!await editorValue(composer).then(text=>text.includes('@')));
     await page.getByRole('button',{name:'시험 연결 앱 연결 도구 제거'}).waitFor();
     await composer.fill('연결 도구가 들어간 시험 요청 @doc');
     await picker.getByRole('option',{name:/Documents/}).click();
@@ -45,7 +45,7 @@ const {openConversation,waitForCodexConnection}=require('./shell-test-helpers.cj
     page=await launch();
     await openConversation(page,session.title);
     composer=page.getByRole('textbox',{name:'Codex에 보낼 작업 요청',exact:true});
-    assert.equal((await composer.inputValue()).trim(),'연결 도구가 들어간 시험 요청');
+    assert.equal((await editorValue(composer)).trim(),'연결 도구가 들어간 시험 요청');
     await page.getByRole('button',{name:'시험 연결 앱 연결 도구 제거'}).waitFor();
     await page.getByRole('button',{name:'Documents 연결 도구 제거'}).waitFor();
     await page.getByRole('button',{name:'작업 보내기',exact:true}).click();

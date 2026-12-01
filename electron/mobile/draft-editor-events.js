@@ -1,4 +1,5 @@
-import {draftWindow,draftWindowSize,largeDraftThreshold,shouldWindowDraft} from './large-draft-editor.js';
+import {draftWindow,draftPageAt,largeDraftThreshold,shouldWindowDraft} from './large-draft-editor.js';
+import {editorFor,focusComposer} from './composer-markdown.js';
 
 // Keep the original draft intact. Browsers only need to shape the visible part.
 export function attachDraftEditor(input,{read,change,render}) {
@@ -25,7 +26,7 @@ export function attachDraftEditor(input,{read,change,render}) {
     selectedAll=false;
     if(remember)edit={before:source,beforePage:view.page,after:next,afterCaret:caret};
     source=next;
-    const page=Math.floor(Math.max(0,caret-1)/draftWindowSize);
+    const page=draftPageAt(source,caret);
     show(page,caret);
     change(next);
   }
@@ -46,7 +47,7 @@ export function attachDraftEditor(input,{read,change,render}) {
     composition=undefined;compositionFrame=undefined;selectedAll=false;
     // Native IME owns the value and selection until its final input has arrived.
     // Short drafts need no value/selection write even after composition commits.
-    if(windowed)show(Math.floor(Math.max(0,caret-1)/draftWindowSize),caret);
+    if(windowed)show(draftPageAt(source,caret),caret);
     else view=draftWindow(source,0);
   }
   function settleCommittedComposition() {
@@ -92,7 +93,7 @@ export function attachDraftEditor(input,{read,change,render}) {
     if(!edit || source!==(redo?edit.before:edit.after))return false;
     event.preventDefault();event.stopImmediatePropagation();selectedAll=false;
     source=redo?edit.after:edit.before;
-    show(redo?Math.floor(Math.max(0,edit.afterCaret-1)/draftWindowSize):edit.beforePage,redo?edit.afterCaret:undefined);
+    show(redo?draftPageAt(source,edit.afterCaret):edit.beforePage,redo?edit.afterCaret:undefined);
     change(source);return true;
   }
   listen('keydown',event=>{
@@ -136,10 +137,21 @@ export function attachDraftEditor(input,{read,change,render}) {
     go(page){
       settleCommittedComposition();
       if(composition)return;
-      selectedAll=false;show(page);
-      input.focus();input.setSelectionRange(0,0);input.scrollTop=0;
+      selectedAll=false;show(page,0);
+      const editor=editorFor(input);
+      focusComposer(input);
+      if(editor){editor.setSelectionRange(0);editor.view.scrollTop=0;}
+      else {input.setSelectionRange(0,0);input.scrollTop=0;}
     },
-    selectAll(){settleCommittedComposition();if(composition)return;input.focus();selectedAll=view.count>1;input.select();},
+    selectAll(){
+      settleCommittedComposition();
+      if(composition)return;
+      focusComposer(input);
+      selectedAll=view.count>1;
+      const editor=editorFor(input);
+      if(editor)editor.setSelectionRange(0,input.value.length);
+      else input.select();
+    },
     dispose(){if(compositionFrame)cancelAnimationFrame(compositionFrame);controller.abort();}
   };
 }

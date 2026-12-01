@@ -20,7 +20,7 @@
 :is(.app-shell,.settings-modal,.motion-overlay) .music-lists { margin-top: 24px; padding: 20px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--panel); min-width: 0; }
 :is(.app-shell,.settings-modal,.motion-overlay) .music-lists h2 { margin: 0 0 16px; font-size: 15px; line-height: 24px; }
 :is(.app-shell,.settings-modal,.motion-overlay) .music-lists form { display: grid; grid-template-columns: minmax(0,1.8fr) minmax(0,1fr) auto; gap: 8px; align-items: center; }
-:is(.app-shell,.settings-modal,.motion-overlay) .music-lists input,:is(.app-shell,.settings-modal,.motion-overlay) .music-lyrics textarea { width: 100%; min-width: 0; box-sizing: border-box; background: var(--input); color: var(--text); border: 1px solid var(--line); padding: 9px 12px; border-radius: 8px; font-size: 13px; line-height: 22px; }
+:is(.app-shell,.settings-modal,.motion-overlay) .music-lists input { width: 100%; min-width: 0; box-sizing: border-box; background: var(--input); color: var(--text); border: 1px solid var(--line); padding: 9px 12px; border-radius: 8px; font-size: 13px; line-height: 22px; }
 :is(.app-shell,.settings-modal,.motion-overlay) .music-list { display: flex; justify-content: space-between; align-items: center; gap: 16px; border-top: 1px solid var(--line-soft); margin-top: 12px; padding: 12px 0 0; min-width: 0; }
 :is(.app-shell,.settings-modal,.motion-overlay) .music-list > button:first-child { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; }
 :is(.app-shell,.settings-modal,.motion-overlay) .music-list button { display: inline-flex; gap: 10px; align-items: center; font-size: 13px; line-height: 22px; min-height: 40px; border-radius: 8px; }
@@ -32,7 +32,7 @@
 :is(.app-shell,.settings-modal,.motion-overlay) .music-page > ol { display: grid; gap: 4px; margin: 0; padding: 16px 16px 16px 40px; background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; }
 :is(.app-shell,.settings-modal,.motion-overlay) .music-page > ol button { width: 100%; text-align: left; justify-content: flex-start; border-radius: 8px; font-size: 13px; line-height: 22px; }
 :is(.app-shell,.settings-modal,.motion-overlay) .music-page > ol button[aria-pressed=true] { color: var(--accent-bright); background: var(--accent-bg); }
-:is(.app-shell,.settings-modal,.motion-overlay) .music-lyrics { display: grid; gap: 8px; min-width: 0; font-size: 13px; line-height: 22px; }
+:is(.app-shell,.settings-modal,.motion-overlay) .music-lyrics-panel .rich-note-field { --rich-note-label-gap:8px; --rich-note-padding-block:9px; }
 :is(.app-shell,.settings-modal,.motion-overlay) .music-lyrics-panel { display: grid; gap: 16px; min-width: 0; padding: 20px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--panel); }
 :is(.app-shell,.settings-modal,.motion-overlay) .music-lyrics-panel > button { justify-self: end; }
 :is(.app-shell,.settings-modal,.motion-overlay) .music-lyrics-panel > p { margin: 0; font-size: 12px; line-height: 20px; color: var(--muted); }

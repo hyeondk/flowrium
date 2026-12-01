@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
 const {trustFixtureProject,backendFixtureAccount}=require('./project-trust-fixture.cjs');
-const {openConversation}=require('./shell-test-helpers.cjs');
+const {editorValue,openConversation}=require('./shell-test-helpers.cjs');
 const {_electron}=require('playwright'),{Store}=require('../electron/store.cjs'),{png}=require('./chat-fixtures.cjs');
 async function main(){
  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'flowrium-chat-screen-')),profile=path.join(temp,'profile');let app,page;
@@ -23,9 +23,9 @@ async function main(){
   await input().evaluate((el,data)=>el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true})),paste);await page.locator('.attachment-composer .chat-attachment-list img').waitFor();await paste.dispose();
   const drop=await page.evaluateHandle(()=>{const data=new DataTransfer();data.items.add(new File(['끌어놓은 자료'],'드롭.txt',{type:'text/plain'}));return data;});
   await page.locator('.attachment-composer').dispatchEvent('drop',{dataTransfer:drop});await page.locator('.attachment-composer').getByText('드롭.txt',{exact:true}).waitFor();await drop.dispose();
-  await open('다른 프로젝트 대화');assert.equal(await page.locator('.attachment-composer .chat-attachment-list').count(),0);assert.equal(await input().inputValue(),'');
-  await open('첨부 검증 대화');assert.equal(await input().inputValue(),'저장할 미전송 초안');assert.equal(await page.locator('.attachment-composer .chat-attachment-list li').count(),3);
-  await app.close();app=null;await launch();await open('첨부 검증 대화');assert.equal(await input().inputValue(),'저장할 미전송 초안');assert.equal(await page.locator('.attachment-composer .chat-attachment-list li').count(),3);
+  await open('다른 프로젝트 대화');assert.equal(await page.locator('.attachment-composer .chat-attachment-list').count(),0);assert.equal(await editorValue(input()),'');
+  await open('첨부 검증 대화');assert.equal(await editorValue(input()),'저장할 미전송 초안');assert.equal(await page.locator('.attachment-composer .chat-attachment-list li').count(),3);
+  await app.close();app=null;await launch();await open('첨부 검증 대화');assert.equal(await editorValue(input()),'저장할 미전송 초안');assert.equal(await page.locator('.attachment-composer .chat-attachment-list li').count(),3);
   await button('드롭.txt 첨부 제거').click();await input().fill('');await button('작업 보내기').click();
   await until(async()=> (await snapshot()).sessions.find(s=>s.id===session.id).messages.some(m=>m.role==='assistant'));
   let current=(await snapshot()).sessions.find(s=>s.id===session.id);assert.equal(current.messages[0].attachments.length,2);assert.equal(current.messages[0].text,'첨부한 자료를 확인해 주세요.');
@@ -53,7 +53,7 @@ async function main(){
   await until(async()=>await button('작업 보내기').isVisible());await button('대화 관리').click();await page.getByLabel('기준 요청').selectOption({index:1});await button('여기까지 새 대화로 분기').click();await page.getByRole('heading',{name:'분기 / '+current.title,exact:true}).waitFor();
   let branched=(await snapshot()).sessions.find(s=>s.title==='분기 / '+current.title);assert(branched.threadId!==current.threadId);assert.equal(branched.messages.filter(m=>m.role==='user').length,1);assert.equal(branched.messages[0].attachments.length,2);
   await button('대화 관리').click();await page.getByLabel('기준 요청').selectOption({index:1});await button('이 요청 전으로 되감기').click();await button('되감기 확인').click();
-  await until(async()=> (await snapshot()).sessions.find(s=>s.id===branched.id).messages.length===0);await until(async()=>await input().inputValue()==='첨부한 자료를 확인해 주세요.');assert.equal(await page.locator('.attachment-composer .chat-attachment-list li').count(),2);
+  await until(async()=> (await snapshot()).sessions.find(s=>s.id===branched.id).messages.length===0);await until(async()=>await editorValue(input())==='첨부한 자료를 확인해 주세요.');assert.equal(await page.locator('.attachment-composer .chat-attachment-list li').count(),2);
   await button('대화 관리').click();await page.getByLabel('대화 동작은 앱 기본 설정 따르기').uncheck();await page.getByLabel('답변 길이',{exact:true}).selectOption('short');assert.equal(await page.getByLabel('실행 허용 범위').count(),0);await button('대화 연결 설정 저장').click();
   const saved=(await snapshot()).sessions.find(s=>s.id===branched.id);assert.equal(saved.preferences.answerLength,'short');assert.notEqual(saved.preferences.sandbox,'read-only');
   await open('다른 프로젝트 대화');

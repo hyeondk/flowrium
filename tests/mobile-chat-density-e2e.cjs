@@ -145,13 +145,14 @@ async function verifyCommandDrafts(page,store,finished,model,modelCommand,trace,
   await page.getByRole('button',{name:new RegExp(finished.title)}).click();
   await candidate.filter({hasText:expected}).waitFor({timeout:8000});
   assert.doesNotMatch(await candidate.innerText(),/필요한 순서|확인 방법/);
-  assert.equal(await input.getAttribute('placeholder'),expected);
-  assert.equal(await input.inputValue(),'','추천 미리보기는 전송할 초안에 미리 입력하지 않는다');
+  const source=input.locator('..').locator('textarea');
+  assert.equal(await input.getAttribute('data-placeholder'),expected);
+  assert.equal(await source.inputValue(),'','추천 미리보기는 전송할 초안에 미리 입력하지 않는다');
   await candidate.click();
-  assert.equal(await input.inputValue(),expected);
+  assert.equal(await source.inputValue(),expected);
   await input.fill('읽던 기록을 유지하는지 확인하는 테스트를 추가해줘');
   await input.press('Tab');
-  assert.equal(await input.inputValue(),'읽던 기록을 유지하는지 확인하는 테스트를 추가해줘');
+  assert.equal(await source.inputValue(),'읽던 기록을 유지하는지 확인하는 테스트를 추가해줘');
   assert.equal(store.session(finished.id).messages.length,2);
   assert.equal(await fs.readFile(trace,'utf8'),'','기기 내 추천이 모델을 호출하지 않는다');
   await list.click();
@@ -168,7 +169,7 @@ async function verifyCommandDrafts(page,store,finished,model,modelCommand,trace,
   const elapsed=Date.now()-started;
   assert(elapsed<10000);
   await input.focus();await input.press('Tab');
-  assert.equal(await input.inputValue(),modelCommand.prompt);
+  assert.equal(await source.inputValue(),modelCommand.prompt);
   await input.fill('정산표에서 결제 수수료 누락분만 별도 표로 저장해줘');
   assert.equal(store.session(model.id).messages.length,2);
   assert.deepEqual(writes,[]);
@@ -303,8 +304,9 @@ async function main(){
   const retainedMs=Date.now()-retainedStarted;
   assert(retainedMs<10000);
   const retainedInput=page.getByRole('textbox',{name:'요청',exact:true});
-  assert.equal(await retainedInput.getAttribute('placeholder'),retainedPrompt);
-  assert.equal(await retainedInput.inputValue(),'');
+  const retainedSource=retainedInput.locator('..').locator('textarea');
+  assert.equal(await retainedInput.getAttribute('data-placeholder'),retainedPrompt);
+  assert.equal(await retainedSource.inputValue(),'');
   assert(await retainedButton.getByText('Touch',{exact:true}).isVisible());
   assert.equal(await retainedButton.getByText('Tab',{exact:true}).isVisible(),false);
   await capture('mobile-chat-long-suggestion.png');
@@ -319,7 +321,7 @@ async function main(){
     await touch.send('Emulation.setTouchEmulationEnabled',{enabled:false});
     await touch.detach();
   }
-  assert.equal(await retainedInput.inputValue(),retainedPrompt);
+  assert.equal(await retainedSource.inputValue(),retainedPrompt);
   console.log('이전 중계가 남은 휴대폰 대화 추천 '+retainedMs+'ms / QR 보존과 교체 후 정리가 편집 가능한 초안에 반영');
   await page.getByRole('button',{name:'프로젝트로',exact:true}).click();
   await verifyCommandDrafts(page,store,finished,model,modelCommand,trace,value=>{modelEnabled=value;});
@@ -330,12 +332,13 @@ async function main(){
   assert.equal(await page.locator('article').getByText(/send_user_message_question_reply|questionItemId|codex-file-citation/).count(),0);
   assert.equal(await page.getByRole('region',{name:'보낸 질문 답변'}).getByRole('button').count(),0);
   const candidate=page.locator('.mobile-followup'),field=page.getByRole('textbox',{name:'요청',exact:true});await candidate.waitFor();
+  const fieldSource=field.locator('..').locator('textarea');
   await page.locator('[data-chat-picker=effort] select').waitFor();
   assert.equal(await candidate.locator('span').innerText(),'매출 변화에 가장 크게 영향을 준 요인을 분석해줘');
   const calls=[];page.on('request',req=>{if(req.url().endsWith('/api/mobile/call'))calls.push(req.postDataJSON()?.method)});
-  await field.focus();await field.press('Tab');assert.equal(await field.inputValue(),'매출 변화에 가장 크게 영향을 준 요인을 분석해줘');
+  await field.focus();await field.press('Tab');assert.equal(await fieldSource.inputValue(),'매출 변화에 가장 크게 영향을 준 요인을 분석해줘');
   await field.fill('작성 중인 요청');assert.equal(await candidate.isVisible(),false);await field.fill('');
-  await field.dispatchEvent('compositionstart');await field.press('Tab');assert.equal(await field.inputValue(),'');await field.dispatchEvent('compositionend');
+  await field.dispatchEvent('compositionstart');await field.press('Tab');assert.equal(await fieldSource.inputValue(),'');await field.dispatchEvent('compositionend');
   await field.blur();await candidate.waitFor();assert(!calls.includes('send')&&!calls.includes('workflowAction'));
   const grip=page.getByRole('separator',{name:'입력창 높이 조절'});
   const height=async()=>(await field.boundingBox()).height;
@@ -360,7 +363,7 @@ async function main(){
     const modelText=bounds('[data-chat-picker=model] .mobile-chat-choice-text > span');
     const effort=document.querySelector('[data-chat-picker=effort] .mobile-chat-choice-text > span');
     const recommendation=document.querySelector('.mobile-followup'),work=getComputedStyle(document.querySelector('.mobile-work > button'));
-    const input=getComputedStyle(document.querySelector('.chat-compose textarea'));
+    const input=getComputedStyle(document.querySelector('.chat-compose .markdown-editor'));
     const send=bounds('.mobile-chat-send'),attach=bounds('.mobile-attach-button');
     return {width:innerWidth,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,heading:heading.height,navHeight:nav.height,
       aligned:Math.abs(back.top-states.top)<=1&&title.top>=back.bottom,composer:form.height,dockAboveNav:dock.bottom<=nav.top+1,
@@ -380,7 +383,7 @@ async function main(){
    assert(m.workFill==='rgba(0, 0, 0, 0)'&&m.workBorder==='0px',JSON.stringify(m));
    assert(m.inputFill==='rgba(0, 0, 0, 0)'&&m.inputBorder==='0px',JSON.stringify(m));
    assert.equal(Number(m.zoom),.9);metrics.push(m);
-   const chatType=await typography(page,['.mobile-markdown','.chat-compose textarea','.mobile-chat-heading h1']);
+   const chatType=await typography(page,['.mobile-markdown','.chat-compose .markdown-editor','.mobile-chat-heading h1']);
    assert(chatType[0].font>=13&&chatType[0].font<14&&chatType[1].font===16&&chatType[2].font>=14&&chatType[2].font<15,JSON.stringify(chatType));
    assert(chatType[1].height>=44&&chatType[1].height<=132,JSON.stringify(chatType));
   }
@@ -444,6 +447,19 @@ async function main(){
   await page.getByRole('navigation',{name:'모바일 메뉴'}).getByRole('button',{name:'홈',exact:true}).click();
   await page.getByRole('button',{name:/온라인 스토어 분석.*업무/}).click();await page.getByRole('button',{name:/월별 매출 분석/}).click();
   await field.fill('답변 중에도 보존할 요청');
+  const originalField=await field.elementHandle();
+  await field.evaluate(element=>{
+    const text=element.ownerDocument.createTreeWalker(element,NodeFilter.SHOW_TEXT).nextNode();
+    element.ownerDocument.getSelection().setBaseAndExtent(text,3,text,7);
+  });
+  await store.saveSettings({accentColor:'green'});
+  await refresh();
+  await page.waitForFunction(()=>document.documentElement.dataset.accent==='green');
+  assert(await originalField.evaluate(element=>{
+    const selection=element.ownerDocument.getSelection();
+    return element.isConnected&&element.ownerDocument.activeElement===element&&selection.toString()==='중에도 ';
+  }),'대화 자동 갱신 중 같은 입력창의 초점과 선택 영역을 유지한다');
+  await originalField.dispose();
   await field.dispatchEvent('compositionstart');pending=[question];await refresh();
   await page.waitForTimeout(850);assert.equal(await page.locator('.mobile-response-notice').count(),0,'한글 조합 중에는 질문 알림을 미룬다');
   await field.dispatchEvent('compositionend');await field.blur();
@@ -454,7 +470,7 @@ async function main(){
   await capture('mobile-question-arrival.png');
   await arrival.getByRole('button',{name:'대화에서 답하기',exact:true}).click();
   const form=page.locator('[data-input-request="'+requestId+'"]');await form.waitFor();
-  assert.equal(await field.inputValue(),'답변 중에도 보존할 요청');
+  assert.equal(await fieldSource.inputValue(),'답변 중에도 보존할 요청');
   await form.getByLabel('추가 분석에 포함할 기간을 선택해 주세요.').selectOption('0');
   await form.getByRole('button',{name:'질문 답변 보내기',exact:true}).click();await form.waitFor({state:'detached'});
   assert.equal(delivered.length,1);assert.equal(delivered[0].answers.period.answers[0],'최근 3개월');assert.equal(await arrival.count(),0);

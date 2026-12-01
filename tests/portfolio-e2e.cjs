@@ -165,9 +165,13 @@ async function main() {
     assert.ok(await goalField.evaluate(field => field === document.activeElement));
     assert.equal(await goalField.inputValue(), goalText);
     await page.getByLabel("담당자 또는 내 역할").fill("지역 편집팀");
-    await page
-      .getByLabel("킥오프 메모")
-      .fill("현장 답사 전 검토사항을 기록합니다.");
+    const kickoffNote = "현장 답사 전 검토사항을 기록합니다.";
+    const noteEditor = page.getByRole("textbox", {name:"킥오프 메모",exact:true});
+    const shortcut = process.platform === "darwin" ? "Meta" : "Control";
+    await noteEditor.fill(kickoffNote);
+    await noteEditor.press(shortcut + "+a");
+    await noteEditor.press(shortcut + "+i");
+    assert.equal(await noteEditor.locator("em").innerText(), kickoffNote);
     await page.getByLabel("규칙과 디자인, 회의록 폴더 만들기").check();
     await button("프로젝트 만들기").click();
     await page.getByRole("heading", { name, exact: true }).waitFor();
@@ -179,6 +183,7 @@ async function main() {
     }, name);
     assert.equal(savedGoal, goalText);
     await page.locator(".overview-tools>summary").click();
+    assert.equal(await page.locator(".pf-note-text em").innerText(), kickoffNote);
     const panels = page.locator(".pf-project-summary .pf-overview-group");
     await panels.last().waitFor();
     const bounds = await panels.evaluateAll(groups => groups.map(group => {

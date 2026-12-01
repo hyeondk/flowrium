@@ -43,10 +43,11 @@ async function verifyMobileProjectTrust({page,store,temp,handlers,url}) {
     await button('프로젝트로').click();
     await page.getByRole('button',{name:/제품 설명 정리/}).click();
     const draft=page.getByLabel('요청',{exact:true});
+    const draftSource=draft.locator('..').locator('textarea');
     await draft.fill('허용한 폴더에서 안내문을 편집해 주세요.');
     await button('요청 보내기').click();await dismiss();
     assert.equal(sent.length,0);assert.deepEqual(written,[]);
-    assert.equal(await draft.inputValue(),'허용한 폴더에서 안내문을 편집해 주세요.');
+    assert.equal(await draftSource.inputValue(),'허용한 폴더에서 안내문을 편집해 주세요.');
     for(const [method,input] of [['requestProjectTrust',project.id],['send',{sessionId:chat.id,text:'직접 요청',mode:'build'}],
       ['startWork',{projectId:project.id,kind:'task',title:'직접 생성'}]]){
       assert.equal((await direct(method,input)).status,400,method);
@@ -57,7 +58,7 @@ async function verifyMobileProjectTrust({page,store,temp,handlers,url}) {
     let accepted=0;
     assert.equal(await store.requestProjectTrust(project.id,async info=>{accepted++;assert.equal(info.path,await fs.realpath(root));return true;}),true);
     await page.locator('.folder-guide').waitFor({state:'detached'});
-    assert.equal(await draft.inputValue(),'허용한 폴더에서 안내문을 편집해 주세요.');
+    assert.equal(await draftSource.inputValue(),'허용한 폴더에서 안내문을 편집해 주세요.');
     assert.equal(await store.isProjectTrusted(sibling.id),false);
     if(process.env.FLOWRIUM_MOBILE_TRUST_SCREENSHOT){
       await page.getByText('제품 안내문에 들어갈 사용 순서와 구성품 목록을 정리했습니다.',{exact:true}).waitFor();
@@ -72,7 +73,7 @@ async function verifyMobileProjectTrust({page,store,temp,handlers,url}) {
     try{
       await page.locator('.folder-guide').waitFor();
       await button('요청 보내기').click();await dismiss();
-      assert.equal(await draft.inputValue(),'허용한 폴더에서 안내문을 편집해 주세요.');
+      assert.equal(await draftSource.inputValue(),'허용한 폴더에서 안내문을 편집해 주세요.');
       assert(await attachment.isVisible());assert.deepEqual(written,[]);
     }finally{await fs.rmdir(root);await fs.rename(moved,root);}
     await page.locator('.folder-guide').waitFor({state:'detached'});

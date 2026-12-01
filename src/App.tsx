@@ -4,6 +4,7 @@ import {withLiveTurn} from '../electron/mobile/live-turn.js';
 import {RequestSource} from './RequestSource';
 import {isPendingQueuedInput, maxChatInput, nativeQueueNotice, writerWaitNotice} from '../electron/mobile/chat-input.js';
 import {projectMode} from '../electron/mobile/project-mode.js';
+import {focusComposer} from '../electron/mobile/composer-markdown.js';
 import {useModelCatalog} from './useModelCatalog';
 import codexAvatar from "../electron/mobile/chatgpt.svg?no-inline";
 import claudeAvatar from "../electron/mobile/claude.svg?no-inline";
@@ -910,7 +911,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         if (!settingsOpen && !deletionTarget && !historyOpen)
-          composer.current?.focus();
+          focusComposer(composer.current);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1168,7 +1169,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
       const value=scope==='project'?await api.createSession(id||projectId!,undefined,provider):await api.createHubConversation({scope,provider});
       if(scope!=='project')setData(await api.bootstrap());
       rememberSession(value);selectSession(value);
-      setTimeout(()=>{if(currentDraftKey.current===`session:${value.id}`)composer.current?.focus();},240);
+      setTimeout(()=>{if(currentDraftKey.current===`session:${value.id}`)focusComposer(composer.current);},240);
     }catch(error){fail(error)}finally{setCreatingConversation(false)}
   }
   async function newSession(){
@@ -1208,7 +1209,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
     }));
     setDockOpen(true);setChatActive(true);setDockFilter("all");
     selectConversationId(undefined);
-    setTimeout(() => composer.current?.focus(), 0);
+    setTimeout(() => focusComposer(composer.current), 0);
   }
   const submissionReceipts=useRef(new Map<string,{id:string;text:string;references:string}>());
   async function restoreFailedRequest(message:Message){
@@ -1223,7 +1224,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
         if(draft?.text||draft?.attachments?.length||draft?.codexReferences?.length)return previous;
         return {...previous,[draftKey]:{mode:draft?.mode||mode,text,attachments:message.attachments||[],codexReferences:message.codexReferences}};
       });
-      composer.current?.focus();
+      focusComposer(composer.current);
     } catch(error){ fail(error); }
   }
   function longSubmission(key:string,text:string,mentions:CodexReference[]=[]){
@@ -1885,7 +1886,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
                         return {...previous, [draftKey]: {...draft, mode: draft?.mode || mode,
                           text: draft?.text.trim() ? draft.text + "\n\n" + prompt : prompt}};
                       });
-                      composer.current?.focus();
+                      focusComposer(composer.current);
                     }}
                   />
                   <div className="composer-toolbar">

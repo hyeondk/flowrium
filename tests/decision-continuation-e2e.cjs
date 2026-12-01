@@ -1,3 +1,4 @@
+const {editorValue}=require('./shell-test-helpers.cjs');
 const {addTrustedFixtureProject, backendFixtureAccount} = require('./project-trust-fixture.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),{randomUUID}=require('node:crypto'),{_electron}=require('playwright');
 const {Store}=require('../electron/store.cjs'),{openConversation,composer,waitForCodexConnection}=require('./shell-test-helpers.cjs');
@@ -53,7 +54,7 @@ async function main(){const root=path.resolve(__dirname,'..'),qa=path.join(root,
  const after=await page.evaluate(id=>window.flowrium.bootstrap().then(s=>s.sessions.find(row=>row.id===id)),completed.id);
  assert.deepEqual(after.messages,completed.messages);
  assert.equal(after.completedContinuationId,completed.messages.at(-1).id);
- assert.equal(await composer(page).inputValue(),draft);
+ assert.equal(await editorValue(composer(page)),draft);
  const target={sessionId:completed.id,messageId:completed.messages.at(-1).id};
  await page.evaluate(value=>window.flowrium.workflowAction({action:'completeContinuation',...value}),target);
  await assert.rejects(page.evaluate(value=>window.flowrium.workflowAction({action:'continueConversation',mode:'plan',...value}),target),/상태가 바뀌/);

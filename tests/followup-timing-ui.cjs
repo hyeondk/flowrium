@@ -5,7 +5,7 @@ const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const {_electron} = require('playwright');
 const {Store} = require('../electron/store.cjs');
-const {openConversation, composer, settledLayout,waitForCodexConnection} = require('./shell-test-helpers.cjs');
+const {editorValue,openConversation, composer, settledLayout,waitForCodexConnection} = require('./shell-test-helpers.cjs');
 const {closeInstalledApp} = require('./update-installed-ui.cjs');
 
 async function verifyContinuationRows(page) {
@@ -113,13 +113,13 @@ async function verifyFollowupTiming() {
     await verifyContinuationRows(page);
     await input.fill('직접 작성한 초안');
     await accept.click();
-    assert.equal(await input.inputValue(),'직접 작성한 초안\n\n'+expected);
+    assert.equal(await editorValue(input),'직접 작성한 초안\n\n'+expected);
     await openConversation(page,finished.title);
     await accept.filter({hasText:fixedCommand}).waitFor({timeout:10000});
     assert.doesNotMatch(await accept.innerText(),/필요한 순서|확인 방법/);
-    assert.equal(await input.inputValue(),'');
+    assert.equal(await editorValue(input),'');
     await input.press('Tab');
-    assert.equal(await input.inputValue(),fixedCommand);
+    assert.equal(await editorValue(input),fixedCommand);
     await input.fill('읽던 기록을 유지하는지 확인하는 테스트를 추가해줘');
     const finishedState=await page.evaluate(sessionId=>window.flowrium.bootstrap().then(s=>s.sessions.find(v=>v.id===sessionId)),finished.id);
     assert.equal(finishedState.messages.length,2,'추천을 골라 편집해도 대화에 전송하지 않는다');
@@ -131,7 +131,7 @@ async function verifyFollowupTiming() {
     const lineBreakCommand='여러 줄로 작성한 메시지를 보내서 수신 후에도 줄바꿈이 유지되는지 확인해줘';
     await accept.filter({hasText:lineBreakCommand}).waitFor({timeout:10000});
     await input.press('Tab');
-    assert.equal(await input.inputValue(),lineBreakCommand);
+    assert.equal(await editorValue(input),lineBreakCommand);
     await openConversation(page,contextual.title);
     await accept.filter({hasText:'아이폰 연결 유지를 확인해줘'}).waitFor({timeout:10000});
     const contextChangedAt=Date.now();
@@ -149,12 +149,12 @@ async function verifyFollowupTiming() {
     const retainedMs=Date.now()-retainedStarted;
     assert(retainedMs<10000);
     await accept.click();
-    assert.equal(await input.inputValue(),retainedPrompt);
+    assert.equal(await editorValue(input),retainedPrompt);
     console.log('이전 중계가 남은 실제 대화 추천 '+retainedMs+'ms / QR 보존과 교체 후 정리가 편집 가능한 초안에 반영');
     for(const session of [declined,fresh]){
       await openConversation(page,session.title);
       assert.equal(await accept.count(),0);
-      assert.equal(await input.inputValue(),'');
+      assert.equal(await editorValue(input),'');
       assert.equal(await page.getByRole('progressbar',{name:'작업 추천 중'}).count(),0);
     }
     assert.equal(await fs.readFile(trace,'utf8'),'','대화를 열고 초안을 선택해도 모델 호출 없음');
@@ -169,14 +169,14 @@ async function verifyFollowupTiming() {
     await page.evaluate(sessionId=>window.flowrium.send({sessionId,text:'분류표를 확인해줘',mode:'plan'}),fresh.id);
     await accept.waitFor({timeout:10000});
     const metrics = await page.evaluate(()=>({
-      delay:performance.now()-window.followupArrival, focused:document.activeElement===document.querySelector('.composer textarea'),
+      delay:performance.now()-window.followupArrival, focused:document.activeElement===document.querySelector('.composer .markdown-editor'),
     }));
     assert(Number.isFinite(metrics.delay) && metrics.delay>=0 && metrics.delay<10000,JSON.stringify(metrics));
     assert.equal(metrics.focused,false);
-    assert.equal(await input.inputValue(),'');
-    assert.equal(await input.getAttribute('placeholder'),expected);
+    assert.equal(await editorValue(input),'');
+    assert.equal(await input.getAttribute('data-placeholder'),expected);
     await input.press('Tab');
-    assert.equal(await input.inputValue(),expected);
+    assert.equal(await editorValue(input),expected);
     const state = await page.evaluate(sessionId=>window.flowrium.bootstrap().then(s=>s.sessions.find(v=>v.id===sessionId)),fresh.id);
     assert.deepEqual(state.messages.filter(m=>m.role==='user').map(m=>m.text),['분류표를 확인해줘']);
     assert.equal(await fs.readFile(trace,'utf8'),'전송\n','실제 사용자 턴 이외의 요청이 없어 추가 토큰을 사용하지 않음');
@@ -195,7 +195,7 @@ async function verifyFollowupTiming() {
     await accept.filter({hasText:modelCommand.prompt}).waitFor({timeout:10000});
     assert(Date.now()-modelStarted<10000);
     await accept.click();
-    assert.equal(await input.inputValue(),modelCommand.prompt);
+    assert.equal(await editorValue(input),modelCommand.prompt);
     await input.fill('정산표에서 결제 수수료 누락분만 별도 표로 저장해줘');
     const modelState=await page.evaluate(sessionId=>window.flowrium.bootstrap().then(s=>s.sessions.find(v=>v.id===sessionId)),model.id);
     assert.equal(modelState.messages.length,2);

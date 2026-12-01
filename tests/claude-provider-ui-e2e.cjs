@@ -159,7 +159,7 @@ async function main() {
     await slider.press('Escape');
     await draft.fill('이 대화의 Claude 모델 기본 추론 수준으로 요청해 줘.');
     await page.getByRole('button', { name: '작업 보내기', exact: true }).click();
-    await page.waitForFunction(() => !document.querySelector('textarea[aria-label="Claude에 보낼 작업 요청"]').value);
+    await page.waitForFunction(() => !document.querySelector('.markdown-editor[aria-label="Claude에 보낼 작업 요청"]').parentElement.querySelector('textarea').value);
     await chooseModel('Claude Sonnet 시험 모델');
     await reasoning.click();
     assert.equal(await slider.getAttribute('aria-valuetext'),'Default (High)');
@@ -169,7 +169,7 @@ async function main() {
 
     await draft.fill('같은 대화에서 이 내용을 Claude로 이어서 보내 줘.');
     await page.getByRole('button', { name: '작업 보내기', exact: true }).click();
-    await page.waitForFunction(() => !document.querySelector('textarea[aria-label="Claude에 보낼 작업 요청"]').value);
+    await page.waitForFunction(() => !document.querySelector('.markdown-editor[aria-label="Claude에 보낼 작업 요청"]').parentElement.querySelector('textarea').value);
     const calls = await app.evaluate(() => globalThis.claudeUiTest);
     assert.equal(calls.codexChecks, 0);
     assert.deepEqual(calls.trusted, Array.from({length:2},()=>({id:project.id,provider:'claude'})));
@@ -196,7 +196,7 @@ async function main() {
     await codexDraft.waitFor();
     await codexDraft.fill('Claude가 답하는 동안 Codex에도 보내 줘.');
     await page.getByRole('button',{name:'작업 보내기',exact:true}).click();
-    await page.waitForFunction(() => !document.querySelector('textarea[aria-label="Codex에 보낼 작업 요청"]').value);
+    await page.waitForFunction(() => !document.querySelector('.markdown-editor[aria-label="Codex에 보낼 작업 요청"]').parentElement.querySelector('textarea').value);
     const parallelCalls = await app.evaluate(()=>globalThis.claudeUiTest);
     assert.deepEqual(parallelCalls.sent.map(row=>[row.sessionId,row.provider,row.delivery]), [[session.id,'claude',undefined],[session.id,'claude',undefined],[session.id,'codex',undefined]]);
     const sendCodexStreaming={id:randomUUID(),createdAt:now};

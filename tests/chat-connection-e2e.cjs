@@ -6,7 +6,7 @@ const path = require('node:path');
 const {_electron} = require('playwright');
 const {expect} = require('playwright/test');
 const {Store} = require('../electron/store.cjs');
-const {composer,openConversation} = require('./shell-test-helpers.cjs');
+const {editorValue,composer,openConversation} = require('./shell-test-helpers.cjs');
 const {addTrustedFixtureProject,backendFixtureAccount} = require('./project-trust-fixture.cjs');
 
 const loginUrl = 'https://auth.openai.com/authorize?test=true';
@@ -71,7 +71,7 @@ async function main() {
     await fallback.waitFor();
     await page.getByText(notice,{exact:true}).waitFor();
     assert.deepEqual(await recorded(),{opened:[],copied:[]});
-    assert.equal(await composer(page).inputValue(),draft);
+    assert.equal(await editorValue(composer(page)),draft);
     assert(await fallback.getByRole('button',{name:'Flowrium에서 로그인',exact:true}).isVisible());
     await fallback.getByRole('button',{name:'초안 복사하고 웹 열기',exact:true}).click();
     assert.deepEqual(await recorded(),{opened:['https://chatgpt.com/'],copied:[draft]});
@@ -80,7 +80,7 @@ async function main() {
 
     await page.reload();
     await openConversation(page,session.title);
-    assert.equal(await composer(page).inputValue(),draft);
+    assert.equal(await editorValue(composer(page)),draft);
     await send.click();
     await fallback.waitFor();
     assert.equal(await page.getByText(notice,{exact:true}).count(),0);

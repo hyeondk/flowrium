@@ -1,4 +1,4 @@
-const {openProjectTab}=require('./shell-test-helpers.cjs');
+const {editorValue,openProjectTab}=require('./shell-test-helpers.cjs');
 const {addTrustedFixtureProject, backendFixtureAccount} = require('./project-trust-fixture.cjs');
 const assert=require("node:assert/strict"),fs=require("node:fs/promises"),path=require("node:path"),os=require("node:os");
 const { _electron }=require("playwright");
@@ -99,7 +99,7 @@ async function main(){
     await page.locator('.session-heading').getByRole('heading',{name:sourceNow.title,exact:true}).waitFor();
     await wait(d=>d.notifications.some(n=>n.id===resultNotice.id&&n.readAt));
     assert.equal(await page.locator('.main-shell').getAttribute('data-view'),mainView);
-    await openConversation(page,integrated.title);assert.equal(await composer(page).inputValue(),draft);
+    await openConversation(page,integrated.title);assert.equal(await editorValue(composer(page)),draft);
     await page.getByLabel("처리한 기록",{exact:true}).check();await proposal.getByRole("button",{name:"목록에서 숨기기",exact:true}).click();await page.getByLabel("숨긴 항목과 미룬 항목",{exact:true}).check();
     await proposal.getByRole("button",{name:"목록에 복원",exact:true}).click();
     await page.getByRole("button",{name:/^알림 \d+$/}).click();await button("모두 읽음").click();await wait(d=>d.notifications.every(n=>n.readAt));

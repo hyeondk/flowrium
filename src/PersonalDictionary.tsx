@@ -1,17 +1,14 @@
-import {useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode} from 'react';
+import {useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode} from 'react';
 import {BookOpen, ChevronDown, ChevronLeft, ChevronRight, FolderCog, Pencil, Plus, RefreshCw, Search, Trash2} from 'lucide-react';
-import ReactMarkdown from 'react-markdown';
-import {attachComposerMarkdown} from '../electron/mobile/composer-markdown.js';
-import '../electron/mobile/composer-markdown.css';
 import {dictionaryLimits, type DictionaryAction, type DictionaryCategory, type DictionaryEntry, type DictionaryQuery, type DictionaryState} from '../shared/dictionary';
 import LoadingProgress from './LoadingProgress';
+import {RichTextNoteBody, RichTextNoteField} from './RichTextNote';
 import {AnimatedSwitch, CloseButton, MotionOverlay} from './ui-motion';
 import './personal-dictionary.css';
 
 const dictionaryDate = new Intl.DateTimeFormat('ko-KR', {year:'numeric', month:'2-digit', day:'2-digit'});
 const numberFormat = new Intl.NumberFormat('ko-KR');
 const uncategorized = '__uncategorized__';
-const noteElements = ['p','br','strong','em','ul','ol','li','code','pre','blockquote','hr','h1','h2','h3','h4','h5','h6'];
 type EntryDraft = {term:string; categoryId:string|null; definition:string};
 type Editor = {kind:'edit'; entry:DictionaryEntry; draft:EntryDraft}
   | {kind:'delete'; entry:DictionaryEntry}
@@ -36,33 +33,6 @@ function DictionaryPage({children}: {children:ReactNode}) {
   </div>;
 }
 
-function DefinitionField({value,onChange,disabled}: {value:string; onChange:(value:string)=>void; disabled:boolean}) {
-  const id=useId(), helpId=useId();
-  const input=useRef<HTMLTextAreaElement>(null);
-  const ink=useRef<HTMLSpanElement>(null);
-  const editor=useRef<ReturnType<typeof attachComposerMarkdown>>(null);
-  useLayoutEffect(()=>{
-    if (!input.current || !ink.current) return;
-    const instance=attachComposerMarkdown(input.current,ink.current);
-    editor.current=instance;
-    return ()=>{instance.dispose();editor.current=null;};
-  },[]);
-  useLayoutEffect(()=>{editor.current?.refresh();},[value]);
-  return <div className="dictionary-field">
-    <label htmlFor={id}>정의</label>
-    <div className="markdown-input">
-      <textarea id={id} ref={input} value={value} rows={3} maxLength={dictionaryLimits.definition}
-        aria-describedby={helpId} placeholder="정의나 메모를 입력하세요" disabled={disabled}
-        onChange={event=>onChange(event.currentTarget.value)}/>
-      <span ref={ink} className="markdown-input-ink" aria-hidden="true"/>
-    </div>
-    <span id={helpId} className="dictionary-visually-hidden">
-      Command 또는 Control과 B를 누르면 굵게, I를 누르면 기울임으로 표시합니다.
-      번호나 하이픈 뒤에 공백을 입력하면 목록을 시작합니다.
-    </span>
-  </div>;
-}
-
 function EntryFields({draft,categories,onChange,disabled,editing=false}: {
   draft:EntryDraft; categories:DictionaryCategory[]; onChange:(draft:EntryDraft)=>void; disabled:boolean; editing?:boolean;
 }) {
@@ -81,7 +51,8 @@ function EntryFields({draft,categories,onChange,disabled,editing=false}: {
         </select>
       </label>
     </div>
-    <DefinitionField value={draft.definition} onChange={definition=>onChange({...draft,definition})} disabled={disabled}/>
+    <RichTextNoteField label="정의" value={draft.definition} onChange={definition=>onChange({...draft,definition})}
+      disabled={disabled} placeholder="정의나 메모를 입력하세요" rows={3} maxLength={dictionaryLimits.definition}/>
   </div>;
 }
 
@@ -288,9 +259,7 @@ function ConnectedDictionary({api}: {api:NonNullable<typeof window.flowrium>}) {
               }})}><Pencil size={14} aria-hidden="true"/>수정</button>
               <button type="button" disabled={busy} onClick={()=>begin({kind:'delete',entry})}><Trash2 size={14} aria-hidden="true"/>삭제</button>
             </footer>
-            {entry.definition&&expanded===entry.id&&<div className="dictionary-note">
-              <ReactMarkdown allowedElements={noteElements} unwrapDisallowed skipHtml>{entry.definition}</ReactMarkdown>
-            </div>}
+            {entry.definition&&expanded===entry.id&&<RichTextNoteBody className="dictionary-note" text={entry.definition}/>}
           </article>)}
         </section>:<p className="dictionary-empty">{query.trim()||filter?'검색 조건에 맞는 단어가 없습니다.':'기록한 단어가 없습니다.'}</p>}
       {ready&&(offset>0||state.nextOffset!==undefined)&&<nav className="dictionary-pagination" aria-label="사전 페이지">

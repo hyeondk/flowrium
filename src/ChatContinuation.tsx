@@ -128,7 +128,7 @@ export default function ChatContinuation({
       onCompositionStart={()=>{composing.current=true;}}
       aria-controls={referenceMenu.listId} aria-activedescendant={referenceMenu.activeOption}
       onInput={event=>{if(!composing.current)referenceMenu.inspect(event.currentTarget);}}
-      onSelect={event=>{if(!composing.current)referenceMenu.inspect(event.currentTarget);}}
+      onCaretChange={input=>{if(!composing.current)referenceMenu.inspect(input);}}
       onBlur={referenceMenu.close}
       onCompositionEnd={event=>{composing.current=false;referenceMenu.inspect(event.currentTarget);}}
       onKeyDown={e => {

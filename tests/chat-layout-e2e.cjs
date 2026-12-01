@@ -1,4 +1,4 @@
-const {settledLayout,waitForCodexConnection}=require('./shell-test-helpers.cjs');
+const {editorValue,settledLayout,waitForCodexConnection}=require('./shell-test-helpers.cjs');
 const {addTrustedFixtureProject, backendFixtureAccount} = require('./project-trust-fixture.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
@@ -18,8 +18,8 @@ async function verifyComposerResize(page, historyTitle, recommendationTitle) {
   await openConversation(page,recommendationTitle);
   await page.setViewportSize({width:390,height:680});
   await input.focus();
-  await page.waitForFunction(()=>document.querySelector('.composer textarea')?.dataset.inlineSuggestion==='true');
-  const preview=await input.getAttribute('placeholder');
+  await page.waitForFunction(()=>document.querySelector('.composer .markdown-editor')?.dataset.inlineSuggestion==='true');
+  const preview=await input.getAttribute('data-placeholder');
   assert(preview.length>65 && preview.length<=190,'여러 줄에 걸친 직전 답변의 후속 제안');
   const lineHeight=await input.evaluate(el=>parseFloat(getComputedStyle(el).lineHeight));
   assert((await height(input))>=lineHeight*2,'좁은 창의 긴 추천이 여러 줄로 자연스럽게 표시');
@@ -38,7 +38,7 @@ async function verifyComposerResize(page, historyTitle, recommendationTitle) {
   const before=await height(history);
   assert(before>=260,'추천 표시 중에도 본문 공간 보존');
   await page.locator('.followup-accept[data-source="conversation"]').click();
-  assert.equal(await input.inputValue(),preview);
+  assert.equal(await editorValue(input),preview);
   await input.fill('높이 조절 후 남아 있어야 하는 초안');
   await page.setViewportSize({width:1440,height:900});
   const start=await height(input), grip=await handle.boundingBox();
@@ -55,7 +55,7 @@ async function verifyComposerResize(page, historyTitle, recommendationTitle) {
   await page.waitForFunction(async()=>Object.values(await window.flowrium.readDrafts((await window.flowrium.securityState()).accountRevision)).some(d=>d.text==='높이 조절 후 남아 있어야 하는 초안'));
   await page.reload(); await openConversation(page,recommendationTitle);
   assert.equal(await height(input),saved);
-  assert.equal(await input.inputValue(),'높이 조절 후 남아 있어야 하는 초안');
+  assert.equal(await editorValue(input),'높이 조절 후 남아 있어야 하는 초안');
   await openConversation(page,historyTitle);
   const position=()=>history.evaluate(el=>({top:el.scrollTop,gap:el.scrollHeight-el.scrollTop-el.clientHeight,height:el.clientHeight}));
   await handle.focus(); await page.keyboard.press('End');
@@ -109,7 +109,7 @@ async function run(){
   await openConversation(page,session.title,{expanded:false});
   await followup.filter({hasText:groundedPrompt}).waitFor();
   await settledLayout(page.locator('.conversation-dock'));
-  async function measure(){return page.evaluate(()=>{const rect=selector=>{const e=document.querySelector(selector),r=e?.getBoundingClientRect();return r?{x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom,right:r.right,client:e.clientWidth,scroll:e.scrollWidth,scrollTop:e.scrollTop,scrollHeight:e.scrollHeight}:null;};return{viewport:{width:innerWidth,height:innerHeight},dock:rect('.conversation-dock'),heading:rect('.dock-heading'),session:rect('.session-heading'),link:rect('.codex-link-bar'),messages:rect('.messages'),composer:rect('.composer-area'),composerBox:rect('.composer'),toolbar:rect('.composer-toolbar'),continuation:rect('.chat-continuation'),continuationActions:rect('.chat-continuation-actions'),footnote:rect('.composer-footnote'),history:rect('.message-history-controls'),documentOverflow:document.documentElement.scrollWidth-innerWidth,focus:document.querySelector('.app-shell').dataset.chatFocus,textarea:rect('.composer textarea')};});}
+  async function measure(){return page.evaluate(()=>{const rect=selector=>{const e=document.querySelector(selector),r=e?.getBoundingClientRect();return r?{x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom,right:r.right,client:e.clientWidth,scroll:e.scrollWidth,scrollTop:e.scrollTop,scrollHeight:e.scrollHeight}:null;};return{viewport:{width:innerWidth,height:innerHeight},dock:rect('.conversation-dock'),heading:rect('.dock-heading'),session:rect('.session-heading'),link:rect('.codex-link-bar'),messages:rect('.messages'),composer:rect('.composer-area'),composerBox:rect('.composer'),toolbar:rect('.composer-toolbar'),continuation:rect('.chat-continuation'),continuationActions:rect('.chat-continuation-actions'),footnote:rect('.composer-footnote'),history:rect('.message-history-controls'),documentOverflow:document.documentElement.scrollWidth-innerWidth,focus:document.querySelector('.app-shell').dataset.chatFocus,textarea:rect('.composer .markdown-editor')};});}
   for(const [width,height]of [[1440,900],[1280,800],[1024,768],[800,700],[390,844],[320,568]]){
    await page.setViewportSize({width,height});await settledLayout(page.locator('.conversation-dock'));const m=await measure();measurements.push(m);
    assert.equal(m.focus,'false','대화가 본 화면을 숨기지 않음');

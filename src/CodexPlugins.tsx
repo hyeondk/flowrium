@@ -1,4 +1,5 @@
 import {useEffect,useId,useRef,useState,type KeyboardEvent,type RefObject} from 'react';
+import {focusComposer,editorFor} from '../electron/mobile/composer-markdown.js';
 import {AtSign,ExternalLink,Plug,Plus,RefreshCw,X} from 'lucide-react';
 import type {CodexPlugin,CodexPluginApp,CodexPluginList,CodexReference} from '../shared/codex-plugins';
 import {useSettingsSection} from './SettingsLayout';
@@ -81,7 +82,8 @@ export function useCodexReferenceMenu({textareaRef,enabled,active,authenticated,
     input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertReplacementText'}));
     onSelect({kind:row.kind,id:row.id,name:row.name});
     setToken(null);setPosition(0);
-    input.focus();
+    focusComposer(input);
+    editorFor(input)?.setSelectionRange(token.start);
   }
   function onKey(event:KeyboardEvent<HTMLTextAreaElement>) {
     if(!visible)return false;

@@ -34,6 +34,7 @@ import ArtifactViewer from "./ArtifactViewer";
 import DashboardInsights from "./DashboardInsights";
 import DashboardWorkbench,{type DashboardWorkContext} from "./DashboardWorkbench";
 import ChoicePicker from "./ChoicePicker";
+import { RichTextNoteField } from './RichTextNote';
 
 const api = window.flowrium;
 export const errorText = (error: unknown) =>
@@ -236,16 +237,8 @@ export function KickoffForm({
             min: values.startedAt || undefined,
           })}
         </div>
-        <label>
-          킥오프 메모
-          <textarea
-            rows={3}
-            maxLength={8000}
-            value={values.notes}
-            onChange={(e) => field("notes", e.target.value)}
-            placeholder="범위, 합의한 내용, 첫 작업에 참고할 내용을 적으세요."
-          />
-        </label>
+        <RichTextNoteField label="킥오프 메모" rows={3} maxLength={8000} value={values.notes}
+          disabled={busy || choosingFolder} onChange={value => field("notes", value)} placeholder="범위, 합의한 내용, 첫 작업에 참고할 내용을 적으세요."/>
         <div className="pf-grid2">
           <label>
             자료 분류

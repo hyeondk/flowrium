@@ -1,6 +1,7 @@
 import { CloseButton, AnimatedCheckbox, AnimatedSwitch, ModalPortal, usePresence } from './ui-motion';
 import { useEffect, useRef, useState } from "react";
 import { BookMarked, MessagesSquare, RotateCcw } from "lucide-react";
+import { RichTextNoteBody, RichTextNoteField } from './RichTextNote';
 import type { MemoryImportPlan, MemoryNote, MemoryScope } from "../shared/memory";
 import type { Project, Session } from "../shared/types";
 import "./memory.css";
@@ -174,6 +175,7 @@ export function ProjectMemory({ projectId }: { projectId: string }) {
           className="memory-editor"
           onSubmit={(e) => {
             e.preventDefault();
+            if (!draft.body.trim()) return;
             void run(async () => {
               update(
                 await api.changeMemory(projectId, {
@@ -227,18 +229,8 @@ export function ProjectMemory({ projectId }: { projectId: string }) {
               onChange={(e) => change("title", e.target.value)}
             />
           </label>
-          <label>
-            지시와 메모
-            <textarea
-              aria-label="지시와 메모"
-              required
-              maxLength={16000}
-              rows={5}
-              value={draft.body}
-              disabled={busy || selected?.deleted}
-              onChange={(e) => change("body", e.target.value)}
-            />
-          </label>
+          <RichTextNoteField label="지시와 메모" required maxLength={16000} rows={5}
+            value={draft.body} disabled={busy || selected?.deleted} onChange={value => change("body", value)}/>
           <label>
             적용할 담당 역할
             <input
@@ -271,7 +263,7 @@ export function ProjectMemory({ projectId }: { projectId: string }) {
             Codex 요청에 연결
           </label>
           <div className="pf-actions">
-            {!selected?.deleted && <button className="primary" disabled={busy}>메모 저장</button>}
+            {!selected?.deleted && <button className="primary" disabled={busy || !draft.body.trim()}>메모 저장</button>}
             {selected&&!selected.deleted&&<button type="button" disabled={busy} onClick={()=>void run(async()=>{
               const result=await api.moveMemory(projectId,{id:selected.id,scope:selected.scope,revision:selected.rev,to:selected.scope==="project"?"personal":"project"});
               setNotice(result.notice||"메모 범위를 옮겼습니다. 원본 개정은 보존됩니다.");setReload(n=>n+1);
@@ -335,7 +327,7 @@ export function ProjectMemory({ projectId }: { projectId: string }) {
                   ))}
                 </select>
               </label>
-              {historical && <p>{historical.body}</p>}
+              {historical && <RichTextNoteBody text={historical.body}/>}
               <button
                 type="button"
                 disabled={busy || revision === selected.rev}

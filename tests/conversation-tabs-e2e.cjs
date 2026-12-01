@@ -6,7 +6,7 @@ const {randomUUID} = require('node:crypto');
 const {_electron} = require('playwright');
 const {Store} = require('../electron/store.cjs');
 const {addTrustedFixtureProject,backendFixtureAccount} = require('./project-trust-fixture.cjs');
-const {openConversation,dockDismissButton,settledLayout,waitForCodexConnection} = require('./shell-test-helpers.cjs');
+const {editorValue,openConversation,dockDismissButton,settledLayout,waitForCodexConnection} = require('./shell-test-helpers.cjs');
 
 async function testConversationTabs() {
   const root = path.resolve(__dirname,'..');
@@ -57,14 +57,14 @@ async function testConversationTabs() {
     assert.match(await tab(second.title).getAttribute('aria-description'),/지역 행사/);
     await tab(second.title).press('ArrowLeft');
     await open(first.title);
-    assert.equal(await composer.inputValue(),'지도의 색상을 검토할 초안');
+    assert.equal(await editorValue(composer),'지도의 색상을 검토할 초안');
     assert.equal(await tab(first.title).evaluate(button=>button===document.activeElement),true);
     await composer.fill('대기검증');
     await dock.getByRole('button',{name:'작업 보내기',exact:true}).click();
     await dock.getByRole('button',{name:'작업 중지',exact:true}).waitFor();
     await tab(second.title).click();
     await open(second.title);
-    assert.equal(await composer.inputValue(),'행사 순서를 조정할 초안');
+    assert.equal(await editorValue(composer),'행사 순서를 조정할 초안');
     await list.locator('[data-active=false]:has(i[data-state=running])').waitFor();
     await scopes.getByRole('button',{name:'일반',exact:true}).click();
     await dock.getByRole('button',{name:'새 대화 시작',exact:true}).click();
@@ -99,7 +99,7 @@ async function testConversationTabs() {
       await dock.getByRole('button',{name:'작업 중지',exact:true}).waitFor();
       await tab(first.title).press('End');
       await open(general);
-      assert.equal(await composer.inputValue(),'일반 대화에 남길 초안');
+      assert.equal(await editorValue(composer),'일반 대화에 남길 초안');
     }
 
     await close(first.title);
@@ -117,7 +117,7 @@ async function testConversationTabs() {
     await dock.waitFor({state:'detached'});
     await page.getByRole('button',{name:'대화 패널 펼치기',exact:true}).click();
     await open(general);
-    assert.equal(await composer.inputValue(),'일반 대화에 남길 초안');
+    assert.equal(await editorValue(composer),'일반 대화에 남길 초안');
     assert.equal(await list.getByRole('tab').count(),2);
     assert.deepEqual(errors,[]);
     console.log('대화 탭 / 프로젝트 간 열기 / 독립 초안 / 새 대화 / 390·320픽셀 가로 이동 / 백그라운드 실행 / 닫기와 복귀 통과');

@@ -45,7 +45,8 @@ async function checkDesign(app,page,store,folder) {
   await page.getByRole('list',{name:'작업 과정'}).getByText('현장 메모에서 갈림길을 확인했어요.').waitFor();
   await summary.click();assert.equal(await summary.getAttribute('aria-expanded'),'false');
   const field=page.getByRole('textbox',{name:'요청',exact:true}),candidate=page.locator('button.mobile-followup');
-  await candidate.waitFor();const prior=await field.inputValue();
+  const source=field.locator('..').locator('textarea');
+  await candidate.waitFor();const prior=await source.inputValue();
   const fontSession=await page.context().newCDPSession(page);await fontSession.send('DOM.enable');await fontSession.send('CSS.enable');
   const root=(await fontSession.send('DOM.getDocument')).root.nodeId;
   try{
@@ -75,7 +76,7 @@ async function checkDesign(app,page,store,folder) {
   }
   await page.setViewportSize({width:390,height:844});
   const keyboard=await page.evaluate(async()=>{
-    const input=document.querySelector('.chat-compose textarea'),send=document.querySelector('.chat-compose button[type=submit]'),v=visualViewport;
+    const input=document.querySelector('.chat-compose .markdown-editor'),send=document.querySelector('.chat-compose button[type=submit]'),v=visualViewport;
     input.focus({preventScroll:true});scrollTo(0,0);const before=scrollY,height=v.height;
     const next=()=>new Promise(requestAnimationFrame);
     try{
@@ -103,7 +104,7 @@ async function checkDesign(app,page,store,folder) {
       colors.push({theme,accentColor,contrast});assert(contrast.every(x=>x>=4.5),JSON.stringify(colors.at(-1)));
     }
   }
-  assert.equal(await field.inputValue(),prior);
+  assert.equal(await source.inputValue(),prior);
   await page.evaluate(()=>{document.activeElement?.blur();scrollTo(0,0);});
   if(process.env.FLOWRIUM_MOBILE_CHAT_SCREENSHOT)await page.screenshot({path:process.env.FLOWRIUM_MOBILE_CHAT_SCREENSHOT,animations:'disabled'});
   await fs.unlink(path.join(projectDir,'docs',name));

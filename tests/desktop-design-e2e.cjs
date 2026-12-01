@@ -374,7 +374,7 @@ async function run(){
     }
     const input=page.getByLabel('Codex에 보낼 작업 요청');
     await input.press('Tab');
-    await expect(input).toHaveValue('갈림길과 쉬어 갈 곳을 표로 정리해줘');
+    await expect(input).toHaveText('갈림길과 쉬어 갈 곳을 표로 정리해줘');
     await input.fill('');
     results.projectNavigation=await verifyProjectNavigation(page);
     await openConversation(page,'긴 안내문');

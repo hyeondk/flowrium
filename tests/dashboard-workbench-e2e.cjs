@@ -8,7 +8,7 @@ const { Store } = require('../electron/store.cjs');
 const { updateDetails } = require('../electron/project-details.cjs');
 const { saveArtifact } = require('../electron/workbench.cjs');
 const { addTrustedFixtureProject, backendFixtureAccount } = require('./project-trust-fixture.cjs');
-const { composer } = require('./shell-test-helpers.cjs');
+const {editorValue, composer } = require('./shell-test-helpers.cjs');
 
 async function main() {
   const root = path.join(__dirname, '..');
@@ -108,7 +108,7 @@ async function main() {
     assert.equal((await page.evaluate(id=>window.flowrium.readProjectDetails(id),projects[0].id)).checklist.filter(item=>item.text===task).length,1);
     await followup.getByRole('button',{name:'대화 초안 열기',exact:true}).click();
     await composer(page).waitFor();
-    assert.equal(await composer(page).inputValue(),task);
+    assert.equal(await editorValue(composer(page)),task);
     assert.equal((await storedMessages(walking.id)).length,2);
     await page.waitForFunction(async id=>{
       const state=await window.flowrium.securityState();
@@ -120,7 +120,7 @@ async function main() {
     await resume.getByRole('button',{name:/산책 지도 확인.*미전송 초안/}).waitFor();
     await snapshot('3-업무-재개.png');
     await resume.getByRole('button',{name:/산책 지도 확인.*미전송 초안/}).click();
-    assert.equal(await composer(page).inputValue(),task);
+    assert.equal(await editorValue(composer(page)),task);
     assert.equal((await storedMessages(walking.id)).length,2);
 
     await tool('작업 묶음').click();
@@ -163,12 +163,12 @@ async function main() {
     await page.waitForFunction(async ({id,text})=>(await window.flowrium.bootstrap()).sessions.find(row=>row.id===id).messages.some(row=>row.role==='user'&&row.text===text),
       {id:interview.id,text:'고객 인터뷰 두 건에서 반복된 의견이 있는지 비교해줘.'});
     assert.equal((await storedMessages(walking.id)).length,2);
-    assert.equal(await composer(page).inputValue(),task);
+    assert.equal(await editorValue(composer(page)),task);
 
     await tool('완료 전 점검').click();
     await review.getByRole('button',{name:'검토 초안 작성',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('[aria-label="Codex에 보낼 작업 요청"]')?.value.includes('아래 기록을 바탕으로 프로젝트를 검토해줘'));
-    assert.match(await composer(page).inputValue(), /이전 조사 기록\.md/);
+    assert.match(await editorValue(composer(page)), /이전 조사 기록\.md/);
     assert.equal((await storedMessages(walking.id)).length,2);
 
     for(const width of [320,390,800,1024,1440]){

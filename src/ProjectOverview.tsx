@@ -39,6 +39,7 @@ import AdvancedGoals from "./AdvancedGoals";
 import ProjectRepositories from "./ProjectRepositories";
 import ProjectAIActions from "./ProjectAIActions";
 import ProjectShortcuts from "./ProjectShortcuts";
+import { RichTextNoteBody } from './RichTextNote';
 
 const api = window.flowrium;
 export const projectTabs: [ProjectTab, string][] = [
@@ -649,7 +650,7 @@ export function ProjectOverview({
                       </div>
                     ))}
                 </dl>
-                {meta.notes && <p className="pf-note-text">{meta.notes}</p>}
+                {meta.notes && <RichTextNoteBody text={meta.notes} className="pf-note-text"/>}
                 </div>
               </section>
             </div>
@@ -745,11 +746,8 @@ export function ProjectOverview({
                   setEditing(false);
                 }}
               />
-            ) : (
-              <p className="pf-muted">
-                {meta.notes ||
-                  "프로젝트의 범위, 담당자, 기간과 저장소를 관리하세요."}
-              </p>
+            ) : meta.notes ? <RichTextNoteBody text={meta.notes} className="pf-muted"/> : (
+              <p className="pf-muted">프로젝트의 범위, 담당자, 기간과 저장소를 관리하세요.</p>
             )}
             <ProjectDetails
               key={project.id + "-" + settingsEpoch}

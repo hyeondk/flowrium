@@ -47,7 +47,7 @@ async function run() {
   const {_electron}=require('playwright');
   const {Store}=require('../electron/store.cjs');
   const {Security}=require('../electron/security.cjs');
-  const {composer,dockHome,openConversation,newProjectConversation}=require('./shell-test-helpers.cjs');
+  const {editorValue,composer,dockHome,openConversation,newProjectConversation}=require('./shell-test-helpers.cjs');
   const {closeInstalledApp,within}=require('./update-installed-ui.cjs');
   const windows=process.platform==='win32';
   assert(windows || process.platform==='darwin');
@@ -185,7 +185,7 @@ async function run() {
     await page.getByRole('button',{name:'작업 보내기',exact:true}).click();
     const {expect}=require('playwright/test');
     await expect.poll(()=>app.evaluate(()=>globalThis.flowriumTrustPrompts.length)).toBe(1);
-    assert.equal(await composer(page).inputValue(),'시험요청1','취소한 초안 보존');
+    assert.equal(await editorValue(composer(page)),'시험요청1','취소한 초안 보존');
     assert.deepEqual(inputs,[],'신뢰 취소 시 모델 전송 없음');
     const first=await send('시험요청1',undefined,projects[0].id);
     await newProjectConversation(page,projects[1].id);

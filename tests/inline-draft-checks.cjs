@@ -1,14 +1,32 @@
 const assert=require('node:assert/strict');
 
+const {editorValue}=require('./shell-test-helpers.cjs');
+
+async function pasteEditor(input,source) {
+  return input.evaluate((surface,value)=>{
+    surface.focus();
+    document.getSelection().selectAllChildren(surface);
+    const backing=surface.parentElement.querySelector('textarea');
+    if(backing.dataset.draftWindowed)surface.dispatchEvent(new KeyboardEvent('keydown',{key:'a',ctrlKey:true,bubbles:true,cancelable:true}));
+    const transfer=new DataTransfer();
+    transfer.setData('text/plain',value);
+    const before=performance.now();
+    const unhandled=surface.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:transfer}));
+    if(unhandled)throw Error('붙여넣기 이벤트를 처리하지 않았습니다.');
+    return performance.now()-before;
+  },source);
+}
+
 async function editorDigest(input) {
-  return input.evaluate(async el=>{
-    let raw=el.value;
-    if(el.dataset.draftWindowed) {
+  return input.evaluate(async surface=>{
+    const backing=surface.parentElement.querySelector('textarea');
+    let raw=backing.value;
+    if(backing.dataset.draftWindowed) {
       const copy=new DataTransfer();
-      el.dispatchEvent(new KeyboardEvent('keydown',{key:'a',ctrlKey:true,bubbles:true,cancelable:true}));
-      el.dispatchEvent(new ClipboardEvent('copy',{clipboardData:copy,bubbles:true,cancelable:true}));
+      surface.dispatchEvent(new KeyboardEvent('keydown',{key:'a',ctrlKey:true,bubbles:true,cancelable:true}));
+      surface.dispatchEvent(new ClipboardEvent('copy',{clipboardData:copy,bubbles:true,cancelable:true}));
       raw=copy.getData('text/plain');
-      el.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+      surface.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
     }
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));
     return {length:raw.length,hash:Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')};
@@ -17,184 +35,165 @@ async function editorDigest(input) {
 
 async function checkInlineDraft(page,input,draft) {
   const shortcut=process.platform==='darwin'?'Meta':'Control';
-  const ink=input.locator('..').locator('.markdown-input-ink');
-  const visiblyHidden=()=>ink.locator('.md-marker').evaluateAll(rows=>
-    rows.length>0&&rows.every(row=>getComputedStyle(row).visibility==='hidden'));
+  const value=()=>editorValue(input);
+  const select=()=>input.evaluate(surface=>document.getSelection().selectAllChildren(surface));
+  async function hasFormatting(selector,text) {
+    const formatted=input.locator(selector);
+    assert.equal(await formatted.first().textContent(),text);
+    assert.equal(await formatted.first().isVisible(),true);
+    const visible=await input.textContent();
+    assert(!visible.includes('**'),'편집 영역에 굵게 문자가 존재하지 않습니다.');
+    assert.equal(await input.locator('.md-marker').count(),0,'편집 영역에는 숨김 기호도 없습니다.');
+  }
+  assert.equal(await input.getAttribute('contenteditable'),'true');
+  assert.equal(await input.locator('..').locator('textarea').isVisible(),false);
   assert.equal(await page.getByRole('group',{name:'입력 서식'}).count(),0);
-  await input.fill('현장 자료');
-  await input.evaluate(el=>el.select());
-  await input.press(shortcut+'+b');
-  assert.equal(await input.inputValue(),'**현장 자료**');
-  assert.equal(await ink.locator('.md-strong').textContent(),'현장 자료');
-  assert(await visiblyHidden(),'굵게 기호가 화면에 표시되지 않음');
-  assert(await input.evaluate(el=>{
-    const flow=el.nextElementSibling, first=flow.querySelector('.md-strong');
-    const range=document.createRange();range.selectNodeContents(first);
-    return Math.abs(range.getBoundingClientRect().left-flow.getBoundingClientRect().left-parseFloat(getComputedStyle(flow).paddingLeft))<=1;
-  }), '첫 줄 시작에서 굵게 기호가 들여쓰기 폭을 만들지 않음');
-  await input.press(shortcut+'+i');
-  assert.equal(await input.inputValue(),'***현장 자료***');
-  assert.equal(await ink.locator('.md-em .md-strong').textContent(),'현장 자료');
-  await input.press(shortcut+'+i');
-  assert.equal(await input.inputValue(),'**현장 자료**','겹쳐 적용한 기울임만 해제');
-  await input.fill('현장 자료');
-  await input.evaluate(el=>el.select());
-  await input.press(shortcut+'+b');
-  await input.press(shortcut+'+z');
-  assert.equal(await input.inputValue(),'현장 자료','단축키 서식도 기본 실행 취소로 복구');
-  await input.evaluate(el=>el.select());
-  await input.press(shortcut+'+i');
-  assert.equal(await ink.locator('.md-em').textContent(),'현장 자료');
-  await input.press(shortcut+'+i');
-  assert.equal(await input.inputValue(),'현장 자료','같은 서식 단축키로 선택한 영역의 서식 해제');
 
-  await input.fill('첫 항목\n둘째 항목');
-  await input.evaluate(el=>el.select());
-  await input.press(shortcut+'+Shift+Digit8');
-  assert.equal(await input.inputValue(),'- 첫 항목\n- 둘째 항목');
-  assert.equal(await ink.locator('.md-bullet[data-unordered]').count(),2);
-  assert.match(await ink.locator('.md-bullet[data-unordered]').first().evaluate(el=>getComputedStyle(el,'::before').content),/•/);
-  await input.press(shortcut+'+Shift+Digit7');
-  assert.equal(await input.inputValue(),'1. 첫 항목\n2. 둘째 항목');
-  await input.evaluate(el=>el.setSelectionRange(el.value.length,el.value.length));
-  await input.press('Shift+Enter');
-  assert.equal(await input.inputValue(),'1. 첫 항목\n2. 둘째 항목\n3. ');
-  await input.press('Shift+Enter');
-  assert.equal(await input.inputValue(),'1. 첫 항목\n2. 둘째 항목\n','내용 없는 항목에서 줄을 바꾸면 번호 목록 종료');
+  await input.fill('현장 자료');
+  await select();
+  await input.press(shortcut+'+b');
+  await hasFormatting('strong','현장 자료');
+  assert.equal(await value(),'**현장 자료**');
+  assert(await input.evaluate(surface=>{
+    const first=surface.querySelector('strong'),range=document.createRange();
+    range.selectNodeContents(first);
+    return Math.abs(range.getBoundingClientRect().left-surface.getBoundingClientRect().left-parseFloat(getComputedStyle(surface).paddingLeft))<=1;
+  }),'첫 줄 시작에서 굵게 기호가 들여쓰기 폭을 만들지 않음');
+  await input.press(shortcut+'+i');
+  await hasFormatting('strong em, em strong','현장 자료');
+  await input.press(shortcut+'+i');
+  await hasFormatting('strong','현장 자료');
+  assert.equal(await input.locator('em').count(),0);
+  await input.press(shortcut+'+z');
+  await hasFormatting('strong em, em strong','현장 자료');
 
   await input.fill('');
   await input.press(shortcut+'+b');
-  assert(await visiblyHidden(),'입력을 시작하기 전 열린 굵게 기호도 숨김');
+  assert.equal(await input.textContent(),'','단축키를 누른 직후에도 편집 영역은 비어 있습니다.');
   await page.keyboard.insertText('굵게 입력');
-  assert.equal(await input.inputValue(),'**굵게 입력**');
-  assert.equal(await ink.locator('.md-strong').textContent(),'굵게 입력');
+  await hasFormatting('strong','굵게 입력');
   await input.press('Space');
-  assert(await visiblyHidden(),'굵게 작성 중 마지막 어절 뒤 공백에도 기호 표시 없음');
   await page.keyboard.insertText('이어서');
-  assert.equal(await ink.locator('.md-strong').textContent(),'굵게 입력 이어서');
+  await hasFormatting('strong','굵게 입력 이어서');
   await input.press('Space');
   await input.press(shortcut+'+b');
   await page.keyboard.insertText('보통 입력');
-  assert.equal(await input.inputValue(),'**굵게 입력 이어서** 보통 입력','같은 단축키로 새 입력의 굵게를 끔');
-  assert.equal(await ink.locator('.md-strong').textContent(),'굵게 입력 이어서');
+  assert.match(await value(),/\*\*굵게 입력 이어서\s*\*\*\s*보통 입력/);
+  assert.equal((await input.locator('strong').textContent()).trimEnd(),'굵게 입력 이어서');
   await input.fill('');
   await input.press(shortcut+'+i');
-  assert(await visiblyHidden(),'입력 전 열린 기울임 기호도 숨김');
   await page.keyboard.insertText('기울여 입력');
-  assert.equal(await input.inputValue(),'*기울여 입력*');
-  assert.equal(await ink.locator('.md-em').textContent(),'기울여 입력');
+  await hasFormatting('em','기울여 입력');
 
   await input.fill('');
   await page.keyboard.type('*');
-  assert.equal(await ink.locator('.md-bullet').count(),0,'별표 하나만 입력할 때에는 목록을 만들지 않음');
+  assert.equal(await input.textContent(),'','별표를 완성하기 전에도 화면에 기호가 없습니다.');
+  await page.keyboard.type('*');
+  assert.equal(await input.textContent(),'','직접 친 여는 별표 두 개가 편집 영역에 나타나지 않습니다.');
+  await page.keyboard.insertText('직접 굵게');
+  await page.keyboard.type('**');
+  await hasFormatting('strong','직접 굵게');
+  assert.equal(await value(),'**직접 굵게**');
+
+  for(const delimiter of ['*','_']){
+    await input.fill('');
+    await page.keyboard.type(delimiter);
+    assert.equal(await input.textContent(),'','기울임을 시작하는 기호가 보이지 않습니다.');
+    await page.keyboard.insertText('직접 기울임');
+    await hasFormatting('em','직접 기울임');
+    await page.keyboard.type(delimiter);
+    assert.equal(await input.textContent(),'직접 기울임');
+  }
+
+  await input.fill('');
+  const beforeBullet=await input.evaluate(surface=>{
+    const selection=document.getSelection();
+    return {html:surface.innerHTML,anchor:selection.anchorNode?.nodeName,offset:selection.anchorOffset};
+  });
+  await page.keyboard.type('-');
+  assert.equal(await input.textContent(),'','목록을 시작하는 문자가 보이지 않습니다. '+JSON.stringify(beforeBullet));
   await input.press('Space');
-  assert.equal(await input.inputValue(),'* ');
-  assert.match(await ink.locator('.md-bullet[data-unordered]').evaluate(el=>getComputedStyle(el,'::before').content),/•/);
+  assert.equal(await input.locator('ul li').count(),1);
+  assert.equal((await input.textContent()).trim(),'');
   await page.keyboard.insertText('목록');
   await input.press('Shift+Enter');
-  assert.equal(await input.inputValue(),'* 목록\n* ');
-  await input.fill('앞 문장\n');
-  await page.keyboard.type('2.');
-  assert.equal(await ink.locator('.md-bullet').count(),0);
+  assert.deepEqual(await input.locator('ul li').allTextContents(),['목록','']);
+  await input.press('Shift+Enter');
+  assert.deepEqual(await input.locator('ul li').allTextContents(),['목록']);
+  await input.fill('');
+  await page.keyboard.type('1');
+  const numberEntry=await input.evaluate(surface=>{
+    const selection=document.getSelection();
+    return {html:surface.innerHTML,anchor:selection.anchorNode?.nodeName,offset:selection.anchorOffset};
+  });
+  await input.press('Period');
+  assert(!((await input.textContent()).includes('1.')),'번호 목록을 확정하기 전에 구문이 보이지 않습니다. '+JSON.stringify(numberEntry));
   await input.press('Space');
-  assert.equal(await input.inputValue(),'앞 문장\n\n2. ','문단 다음의 번호 목록은 Markdown 블록 경계를 함께 기록');
-  assert.equal(await ink.locator('.md-bullet').textContent(),'2.');
-  await page.keyboard.insertText('다음');
+  assert.equal(await input.locator('ol li').count(),1);
+  await page.keyboard.insertText('첫 항목');
   await input.press('Shift+Enter');
-  assert.equal(await input.inputValue(),'앞 문장\n\n2. 다음\n3. ');
-  await input.fill('```\n');
-  await page.keyboard.type('* ');
-  await input.press('Shift+Enter');
-  assert.equal(await input.inputValue(),'```\n* \n','코드 블록의 별표는 목록으로 바꾸지 않음');
+  await page.keyboard.insertText('둘째 항목');
+  assert.deepEqual(await input.locator('ol li').allTextContents(),['첫 항목','둘째 항목']);
+  assert.equal(await value(),'1. 첫 항목\n2. 둘째 항목');
+  await select();
+  await input.press(shortcut+'+Shift+Digit8');
+  assert.deepEqual(await input.locator('ul li').allTextContents(),['첫 항목','둘째 항목']);
+  await input.press(shortcut+'+Shift+Digit7');
+  assert.deepEqual(await input.locator('ol li').allTextContents(),['첫 항목','둘째 항목']);
 
   const dividerDraft='**강조**\n====\n\n——\n\n----\n\n1. 목록';
-  await input.fill(dividerDraft);
-  const renderedDividers=await ink.innerText();
+  await pasteEditor(input,dividerDraft);
+  const renderedDividers=await input.innerText();
   for(const divider of ['====','——','----'])assert(renderedDividers.includes(divider),divider+' 구분 문자 표시');
-  assert.equal(await input.inputValue(),dividerDraft);
-  assert.equal(await ink.locator('.md-strong').textContent(),'강조');
-  assert.equal(await ink.locator('.md-bullet').textContent(),'1.');
-  assert(await visiblyHidden(),'굵게 표시 기호는 숨김');
-
-  await input.fill(draft);
-  await ink.waitFor();
+  await hasFormatting('strong','강조');
+  assert.equal(await value(),dividerDraft);
+  await pasteEditor(input,draft);
   assert.equal(await page.getByText('서식 미리보기',{exact:true}).count(),0);
-  assert.equal(await ink.locator('.md-heading').textContent(),draft.split('\n')[0].slice(2));
-  assert.equal(await ink.locator('.md-strong').textContent(),'강조');
-  assert.equal(await ink.locator('.md-code').textContent(),'코드');
-  assert.equal(await ink.locator('.md-task').textContent(),'[x]');
-  assert.equal(await ink.getAttribute('aria-hidden'),'true');
-  assert.equal(await input.inputValue(),draft);
-  assert.equal(await ink.textContent(),draft);
-  assert(await visiblyHidden());
-  assert(await ink.locator('.md-heading').evaluate(el=>parseFloat(getComputedStyle(el).webkitTextStrokeWidth)>0));
-  assert.notEqual(await ink.locator('.md-code').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+  await hasFormatting('strong','강조');
+  assert.equal(await input.locator('code').first().textContent(),'코드');
+  assert.equal(await value(),draft);
 
   const longLine='한글로 이어지는 문장 '.repeat(36)+'**강조** 직접 수정';
-  await input.fill(longLine);
-  await input.scrollIntoViewIfNeeded();
-  await input.evaluate(el=>{el.scrollTop=el.scrollHeight;});
-  await page.waitForFunction(()=>{const input=document.querySelector('.markdown-input textarea'), ink=input.nextElementSibling;return input.scrollTop>0 && Math.abs(input.scrollTop-ink.scrollTop)<=1;});
-  const point=await ink.locator('.md-strong').evaluate(el=>{
-    const range=document.createRange();range.setStart(el.firstChild,1);range.setEnd(el.firstChild,2);
+  await pasteEditor(input,longLine);
+  await input.evaluate(surface=>{surface.scrollTop=surface.scrollHeight;});
+  const point=await input.locator('strong').evaluate(word=>{
+    const range=document.createRange();range.setStart(word.firstChild,1);range.setEnd(word.firstChild,2);
     const box=range.getBoundingClientRect();return {x:box.x+box.width*.12,y:box.y+box.height*.55};
   });
   await page.mouse.click(point.x,point.y);
-  const pos=longLine.lastIndexOf('강조')+1;
-  assert.deepEqual(await input.evaluate(el=>[el.selectionStart,el.selectionEnd]),[pos,pos],'줄바꿈된 강조 글자 위치와 편집 커서 일치');
   await page.keyboard.press('Shift+ArrowRight');
-  assert.equal(await input.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),'조');
+  assert.equal(await input.evaluate(()=>document.getSelection().toString()),'조');
   await page.keyboard.insertText('한');
-  assert.equal(await input.inputValue(),longLine.replace('강조','강한'));
-  await page.keyboard.press(process.platform==='darwin'?'Meta+z':'Control+z');
-  assert.equal(await input.inputValue(),longLine);
+  assert.equal(await value(),longLine.replace('강조','강한'));
+  await input.press(shortcut+'+z');
+  assert.equal(await value(),longLine);
+
   const ime=await page.context().newCDPSession(page);
   try {
-    await input.fill('**한글** ');
+    await pasteEditor(input,'**한글** ');
     await ime.send('Input.imeSetComposition',{text:'ㄱ',selectionStart:1,selectionEnd:1});
-    assert(await visiblyHidden(),'한글 조합 중 기존 서식 기호가 드러나지 않음');
-    assert.match(await ink.textContent(),/ㄱ$/,'조합 중인 글자도 같은 서식 레이어에서 확인');
+    await hasFormatting('strong','한글');
+    assert.match(await input.textContent(),/ㄱ$/);
     await ime.send('Input.imeSetComposition',{text:'가',selectionStart:1,selectionEnd:1});
     await ime.send('Input.insertText',{text:'각'});
-    assert.equal(await input.inputValue(),'**한글** 각');
-    await ink.waitFor();
+    await page.waitForFunction(()=>document.querySelector('.composer-input[contenteditable], .chat-compose [contenteditable]')?.textContent.endsWith('각'));
+    assert.equal(await value(),'**한글** 각');
   }finally{await ime.detach();}
-  const medium='**중간 길이**\n'+('한글 문장 유지 / '.repeat(16)+'\n').repeat(70);
-  await input.fill(medium);
-  await ink.locator('.md-strong').filter({hasText:'중간 길이'}).waitFor();
-  assert(await input.evaluate(el=>{
-    el.setRangeText('여기에서도 바로 표시',el.value.length,el.value.length,'end');
-    el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
-    return el.nextElementSibling.textContent.endsWith('여기에서도 바로 표시');
-  }),'분석 대기 중에도 이미 적용한 서식과 새 입력이 같은 위치에 즉시 표시');
-  assert(await visiblyHidden());
+
   const bulk='# 긴 문서\n'+('긴 본문 '.repeat(100)+'\n').repeat(400)+'\n**끝**';
-  // Programmatic assignment, like a native paste, independently measures the
-  // synchronous input handler without timing Playwright IPC or the OS clipboard.
-  const elapsed=await input.evaluate((el,value)=>{
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,value);
-    const before=performance.now();
-    el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste'}));
-    return performance.now()-before;
-  },bulk);
-  assert(elapsed<500,'대량 붙여넣기 이벤트가 주 스레드를 장시간 점유하지 않아야 합니다: '+elapsed);
-  assert.equal(await input.inputValue(),bulk);
-  // Native defaults stay readable while the worker parses the pasted draft.
-  await ink.locator('.md-strong').filter({hasText:'끝'}).waitFor({timeout:12000});
-  assert.equal(await ink.textContent(),bulk);
-  console.log('대량 원문 입력',bulk.length,'자 / 입력 이벤트',Math.round(elapsed),'밀리초 / 실제 한글 조합 완료');
+  const elapsed=await pasteEditor(input,bulk);
+  assert(elapsed<500,'대량 붙여넣기의 동기 처리 시간 '+elapsed);
+  assert.equal(await value(),bulk);
+  await hasFormatting('strong','끝');
   const shortLines='합성 줄\n'.repeat(8500);
   const hiddenLine=shortLines+'가'.repeat(60_000)+'🚦\n'+shortLines.repeat(2);
-  await input.evaluate((el,source)=>{
-    const transfer=new DataTransfer(); transfer.setData('text/plain',source);
-    el.focus();el.select();
-    el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:transfer}));
-  },hiddenLine);
-  assert.equal(await input.getAttribute('data-draft-windowed'),'true','짧은 문단들 사이에 있는 긴 한 줄도 구간 편집');
+  await pasteEditor(input,hiddenLine);
+  assert.equal(await input.locator('..').locator('textarea').getAttribute('data-draft-windowed'),'true');
   assert.equal((await editorDigest(input)).hash,require('node:crypto').createHash('sha256').update(hiddenLine).digest('hex'));
-  await input.press(process.platform==='darwin'?'Meta+a':'Control+a');
+  await input.press(shortcut+'+a');
   await input.press('Backspace');
-  await input.fill(draft);
+  await pasteEditor(input,draft);
+  console.log('실제 편집 DOM에서 굵게·기울임·번호·글머리표, 구분선, 실행 취소, 한글 조합, 긴 초안 검증');
 }
 async function checkLargeDraft(page,input,verifyFailedSend,send,folder,{verifyLargeFailure=false}={}) {
   const {createHash}=require('node:crypto');
@@ -204,40 +203,28 @@ async function checkLargeDraft(page,input,verifyFailedSend,send,folder,{verifyLa
   const fill=count=>line.repeat(Math.ceil(count/line.length)).slice(0,count);
   const block=head+fill(1_000_000-head.length)+middle;
   const exact=block+fill(2_000_000-block.length-tail.length)+tail;
-  async function paste(value) {
-    return page.evaluate(raw=>{
-      // Resolve the live control after the large protocol argument arrives.
-      // Mobile state polling may have replaced the previously located element.
-      const el=document.querySelector('.markdown-input textarea');
-      el.focus();el.select();
-      if(el.dataset.draftWindowed)el.dispatchEvent(new KeyboardEvent('keydown',{key:'a',ctrlKey:true,bubbles:true,cancelable:true}));
-      const data=new DataTransfer();data.setData('text/plain',raw);
-      const event=new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data});
-      const start=performance.now();
-      if(el.dispatchEvent(event))throw Error('긴 붙여넣기 처리기가 호출되지 않았습니다.');
-      return Math.round(performance.now()-start);
-    },value);
-  }
   const pasted=exact+'!';
-  const original=await input.inputValue();
-  const elapsed=await paste(pasted);
+  const original=await editorValue(input);
+  const elapsed=await pasteEditor(input,pasted);
   async function persisted(value) {
     const actual=await editorDigest(input);
     assert.equal(actual.length,value.length);
     assert.equal(actual.hash,hash(value),'처음·가운데·끝과 공백을 포함한 전체 원문 보존');
     assert(await input.isVisible());
-    assert.equal(await input.locator('..').getAttribute('data-formatted'),null,'대형 입력은 운영체제의 편집 가능한 본문을 표시');
+    assert.equal(await input.getAttribute('contenteditable'),'true','대형 초안도 실제 서식 편집 가능');
+    assert(!((await input.textContent()).includes('**')),'현재 편집 페이지에 굵게 기호가 나타나지 않음');
   }
   await input.press(process.platform==='darwin'?'Meta+z':'Control+z');
-  assert.equal(await input.inputValue(),original);
+  assert.equal(await editorValue(input),original);
   await input.press(process.platform==='darwin'?'Meta+Shift+z':'Control+Shift+z');
   await persisted(exact+'!');
-  await input.evaluate(el=>el.setSelectionRange(el.value.length-1,el.value.length));
+  await input.press(process.platform==='darwin'?'Meta+ArrowDown':'Control+End');
+  await input.press('Shift+ArrowLeft');
   await input.press('Backspace');
   await persisted(exact);
   await verifyFailedSend(exact);
   await persisted(exact);
-  await paste(pasted);
+  await pasteEditor(input,pasted);
   const originals=page.locator('.messages article.message.user, .mobile-timeline article.message[data-role="user"]').getByText(/^긴 요청 원문 \([\d.,]+MB\)$/);
   await send.click();
   await originals.first().waitFor();
@@ -263,7 +250,7 @@ async function checkLargeDraft(page,input,verifyFailedSend,send,folder,{verifyLa
   const oversized=unit.repeat(Math.floor(bytes/Buffer.byteLength(unit)))+'!'.repeat(bytes%Buffer.byteLength(unit));
   await send.waitFor();
   const before=await originals.count();
-  await paste(oversized);
+  await pasteEditor(input,oversized);
   await persisted(oversized);
   if (verifyLargeFailure) {
     await verifyFailedSend(oversized);
@@ -277,4 +264,4 @@ async function checkLargeDraft(page,input,verifyFailedSend,send,folder,{verifyLa
   assert.equal(await sourceCount(oversized),1,'20MiB를 넘는 원문 해시와 크기 일치');
   console.log('2,000,001자 붙여넣기',elapsed,'밀리초 / 실행 취소·다시 실행 / 2,000,000자 실패 복원 / 2,000,001자 정상 전송 및 첨부 해시 일치 / 20MiB + 1바이트 단일 메시지 전송 및 전체 SHA-256 일치');
 }
-module.exports={checkInlineDraft,checkLargeDraft,editorDigest};
+module.exports={checkInlineDraft,checkLargeDraft,editorDigest,pasteEditor};

@@ -1,36 +1,59 @@
-.markdown-input {position:relative;display:block;width:100%;min-width:0;}
-.markdown-input > textarea {display:block;}
-/* Both surfaces use the same text and line geometry to keep the native caret aligned. */
-.markdown-input > .markdown-input-ink {
-  display:none;position:absolute;z-index:1;margin:0;border:none;box-sizing:border-box;
-  pointer-events:none;user-select:none;overflow:hidden;color:var(--text,CanvasText);
-  text-size-adjust:none;-webkit-text-size-adjust:none;
+.markdown-input {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
 }
-.markdown-input[data-formatted=true] > .markdown-input-ink {display:block;}
-.markdown-input[data-formatted=true] > textarea {
-  -webkit-text-fill-color:transparent!important;color:transparent!important;caret-color:var(--text,CanvasText)!important;
-  text-indent:var(--composer-marker-indent,0px);
+
+.markdown-input[data-rich-editor=true] > textarea {
+  display: none !important;
 }
-.markdown-input-ink .md-heading,.markdown-input-ink .md-strong {
-  -webkit-text-stroke:.45px currentColor;
+
+/* Older mobile UI versions still serve this shared stylesheet version check
+   under the `.markdown-input-ink` name. Both hosts act as the actual editor. */
+.markdown-input > :is(.markdown-editor,.markdown-input-ink) {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  color: var(--text,CanvasText);
+  caret-color: var(--text,CanvasText);
+  background: transparent;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  -webkit-user-select: text;
+  user-select: text;
 }
-.markdown-input-ink .md-heading {color:var(--accent,var(--focus,#255e91));}
-.markdown-input-ink .md-em {font-synthesis:style;font-style:oblique;}
-.markdown-input-ink .md-strike {text-decoration:line-through;}
-.markdown-input-ink .md-code {
-  background:var(--selected,var(--row-tint,#e5edf4));color:var(--accent,var(--focus,#255e91));border-radius:3px;
+
+.markdown-editor[data-empty]::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  max-width: calc(100% - 24px);
+  color: var(--muted,var(--soft,#61788d));
+  pointer-events: none;
 }
-.markdown-input-ink .md-link {color:var(--accent,var(--focus,#255e91));text-decoration:underline;}
-.markdown-input-ink .md-destination,.markdown-input-ink .md-quote {color:var(--muted,var(--soft,#61788d));}
-.markdown-input-ink .md-marker {visibility:hidden;}
-.markdown-input-ink .md-bullet,.markdown-input-ink .md-task {color:var(--accent,var(--focus,#255e91));-webkit-text-stroke:.35px currentColor;}
-.markdown-input-ink .md-bullet[data-unordered] {position:relative;color:transparent;}
-.markdown-input-ink .md-bullet[data-unordered]::before {
-  content:'•';position:absolute;inset-inline-start:0;color:var(--accent,var(--focus,#255e91));
+
+.markdown-editor > div { min-height: 1lh; }
+.markdown-editor :is(strong,b) { font-weight: 700; }
+.markdown-editor :is(em,i) { font-synthesis: style; font-style: oblique; }
+.markdown-editor :is(ol,ul) { margin-block: 0; padding-inline-start: 1.55em; }
+.markdown-editor li { min-height: 1lh; }
+.markdown-editor li::marker { color: var(--accent,var(--focus,#255e91)); }
+.markdown-editor :is(h1,h2,h3,h4,h5,h6) {
+  margin-block: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--accent,var(--focus,#255e91));
 }
-@media (forced-colors:active) {
-  .markdown-input[data-formatted=true] > .markdown-input-ink {
-    forced-color-adjust:none;color:CanvasText;--accent:CanvasText;--muted:CanvasText;--selected:Canvas;
-  }
-  .markdown-input[data-formatted=true] > textarea {forced-color-adjust:none;caret-color:CanvasText!important;}
+.markdown-editor code {
+  background: var(--selected,var(--row-tint,#e5edf4));
+  color: var(--accent,var(--focus,#255e91));
+  border-radius: 3px;
 }
+.markdown-editor [data-markdown-link] {
+  color: var(--accent,var(--focus,#255e91));
+  text-decoration: underline;
+}
+.markdown-editor[aria-disabled=true] { cursor: not-allowed; }

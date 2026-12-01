@@ -329,7 +329,7 @@ async function run() {
     await page.getByLabel('요청',{exact:true}).fill('후속 완료 전에 적은 초안');
     await observeToast(page);
     await btn('완료').click();await btn('완료').waitFor({state:'detached'});
-    assert.equal(await page.getByLabel('요청',{exact:true}).inputValue(),'후속 완료 전에 적은 초안');
+    assert.equal(await page.locator('.chat-compose textarea').inputValue(),'후속 완료 전에 적은 초안');
     assert.equal(archivedSession.completedContinuationId,tail.id);assert.equal(archivedSession.messages.length,121);
     await verifyToast(page,'후속 대기를 완료했습니다.',()=>btn('대기 대화 목록으로').click());
     await page.getByText('대기 상태의 대화가 없습니다.',{exact:true}).waitFor();await btn('대시보드로').click();
@@ -429,7 +429,7 @@ async function run() {
     await btn("대화 만들기").click();
     await page.getByRole("heading", { name: "현장 조사" }).waitFor();
     assert.equal(
-      await page.getByLabel("요청", { exact: true }).inputValue(),
+      await page.locator(".chat-compose textarea").inputValue(),
       "접근성을 살펴주세요.",
     );
     await btn("요청 보내기").click();
@@ -574,7 +574,7 @@ async function run() {
     store.state.sessions[0].updatedAt = new Date().toISOString();
     await page.waitForTimeout(2150);
     assert.equal(
-      await page.getByLabel("요청", { exact: true }).inputValue(),
+      await page.locator(".chat-compose textarea").inputValue(),
       "이어 쓸 내용",
     );
     locked = true;

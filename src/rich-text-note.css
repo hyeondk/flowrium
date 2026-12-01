@@ -1,0 +1,54 @@
+.rich-note-field {
+  display:grid;
+  gap:var(--rich-note-label-gap,4px);
+  min-width:0;
+  font-size:13px;
+  line-height:var(--rich-note-line-height,22px);
+}
+.rich-note-field .rich-note-editor {
+  box-sizing:border-box;
+  min-width:0;
+  min-height:calc(var(--rich-note-rows,3) * var(--rich-note-line-height,22px) + 2 * var(--rich-note-padding-block,8px) + 2px);
+  max-height:min(240px,42dvh);
+  padding:var(--rich-note-padding-block,8px) var(--rich-note-padding-inline,12px);
+  border:1px solid var(--line);
+  border-radius:var(--radius-control,10px);
+  background:var(--input);
+  color:var(--text);
+  font:inherit;
+  line-height:var(--rich-note-line-height,22px);
+  overflow:auto;
+  resize:vertical;
+  word-break:keep-all;
+  overflow-wrap:normal;
+}
+.rich-note-field .rich-note-editor[aria-disabled=true] {resize:none;cursor:default}
+.rich-note-toolbar {display:none}
+@media (pointer:coarse) {
+  .rich-note-toolbar {display:flex;justify-content:flex-end;gap:2px}
+  .rich-note-field .rich-note-toolbar button {
+    display:inline-grid;place-items:center;min-width:44px;min-height:44px;padding:0;
+    border:0;border-radius:var(--radius-control,8px);background:transparent;color:var(--muted);
+  }
+  .rich-note-field .rich-note-toolbar button:active {color:var(--text);background:var(--card-subtle)}
+}
+.rich-note-help {
+  position:absolute;width:1px;height:1px;margin:-1px;padding:0;
+  clip-path:inset(50%);overflow:hidden;white-space:nowrap;
+}
+.rich-note-body {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:6px;
+  min-width:0;
+  overflow-x:auto;
+  word-break:keep-all;
+  overflow-wrap:normal;
+}
+.rich-note-body :is(p,ul,ol,pre,blockquote,h1,h2,h3,h4,h5,h6) {margin:0}
+.rich-note-body p {white-space:pre-wrap;color:inherit}
+.rich-note-body em {font-style:oblique;font-synthesis:style}
+.rich-note-body :is(ul,ol) {padding-inline-start:22px}
+.rich-note-body :is(h1,h2,h3,h4,h5,h6) {font-size:14px;line-height:21px;font-weight:700}
+.rich-note-body blockquote {padding-inline-start:8px;border-inline-start:2px solid var(--line);color:var(--muted)}
+.rich-note-body pre {max-width:100%;overflow:auto}

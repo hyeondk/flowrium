@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { _electron } = require('playwright');
 const { Store } = require('../electron/store.cjs');
-const { composer, dockHome, openConversation, newProjectConversation,waitForCodexConnection} = require('./shell-test-helpers.cjs');
+const {editorValue, composer, dockHome, openConversation, newProjectConversation,waitForCodexConnection} = require('./shell-test-helpers.cjs');
 
 async function main() {
   const root = path.resolve(__dirname, '..');
@@ -89,7 +89,7 @@ async function main() {
     await sendButton().click();
     await answer(1,projectFolder,'취소');
     await page.waitForFunction(() => !document.querySelector('button[aria-label="작업 보내기"]').disabled);
-    assert.equal(await composer(page).inputValue(),draft);
+    assert.equal(await editorValue(composer(page)),draft);
     await attachment.waitFor();
     const afterCancel = await snapshot();
     assert.equal(afterCancel.sessions.length,1);

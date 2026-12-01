@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path');
 const {_electron}=require('playwright'),{Store}=require('../electron/store.cjs');
-const {openConversation,leaveConversation,composer,selectExistingProjectFolder}=require('./shell-test-helpers.cjs');
+const {editorValue,openConversation,leaveConversation,composer,selectExistingProjectFolder}=require('./shell-test-helpers.cjs');
 async function main(){
  const base=path.resolve(__dirname,'../.flowrium-tmp/qa-261115_03');await fs.mkdir(base,{recursive:true});const temporary=await fs.mkdtemp(path.join(base,'trash-screen-')),profile=path.join(temporary,'profile');let app,page,passed=false;
   async function closeApp(){let child;try{child=app.process();}catch{return;}if(child.exitCode!==null||child.signalCode)return;let timer;try{await app.evaluate(()=>{globalThis.stopProbe=true;});await Promise.race([app.close(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('정상 앱 종료가 15초 안에 완료되지 않았습니다.')),15000);})]);}catch(error){console.error('종료 진단',await fs.readFile(path.join(temporary,'shutdown.log'),'utf8').catch(()=>''));child.kill('SIGKILL');throw error;}finally{clearTimeout(timer);}}
@@ -48,30 +48,30 @@ async function main(){
   const projectLabel=page.locator('.workspace-side .side-project').getByText(a.name,{exact:true});
   await catalogEvent({type:'sessionList',projectsChanged:true,removedSessionIds:[conversation.id]});
   await projectLabel.waitFor({state:'detached'});
-  assert.equal(await composer(page).inputValue(),'옆에서 보존할 미전송 초안');
+  assert.equal(await editorValue(composer(page)),'옆에서 보존할 미전송 초안');
   await page.evaluate(id=>window.flowrium.trashAction({action:'restore',id}),removedProject.entry.id);
   await catalogEvent({type:'sessionList',projectsChanged:true,restoredProjectIds:[a.id]});
   await projectLabel.waitFor({state:'attached'});
   await page.locator('.conversation-dock').getByRole('heading',{name:kept.title,exact:true}).waitFor();
-  assert.equal(await composer(page).inputValue(),'옆에서 보존할 미전송 초안');
+  assert.equal(await editorValue(composer(page)),'옆에서 보존할 미전송 초안');
   console.log('외부 삭제·복원 이벤트의 프로젝트 목록 즉시 반영 / 우측 선택과 초안 보존');
   await projectMenu(a.name);await page.keyboard.press('ArrowDown');assert.equal(await page.getByRole('menuitem',{name:'카테고리 관리',exact:true}).evaluate(node=>node===document.activeElement),true);await page.keyboard.press('ArrowDown');assert.equal(await page.getByRole('menuitem',{name:'프로젝트 삭제…',exact:true}).evaluate(node=>node===document.activeElement),true);await page.keyboard.press('Escape');await page.getByRole('menu',{name:'항목 메뉴'}).waitFor({state:'hidden'});assert.equal((await snapshot()).projects.length,2);
   await projectMenu(a.name);await page.getByRole('menuitem',{name:'프로젝트 삭제…',exact:true}).click();let deletion=page.getByRole('dialog',{name:'삭제 범위 확인',exact:true});await deletion.getByRole('radio',{name:/Flowrium 항목만 휴지통/}).waitFor();assert.equal(await deletion.getByRole('radio',{name:/Flowrium 항목만 휴지통/}).isChecked(),true);await deletion.getByRole('button',{name:'휴지통으로 이동',exact:true}).click();await deletion.waitFor({state:'hidden'});await until(async()=>!(await snapshot()).projects.some(p=>p.id===a.id));
-  assert.equal(await composer(page).inputValue(),'옆에서 보존할 미전송 초안');await page.locator('.conversation-dock').getByRole('heading',{name:kept.title,exact:true}).waitFor();assert.equal(await fs.readFile(path.join(first,'원본.txt'),'utf8'),'원래 작업 파일');
-  await openTrash();let row=page.locator('.trash-entry-list article').filter({hasText:a.name});await row.getByRole('button',{name:'복원',exact:true}).click();await until(async()=>(await snapshot()).projects.some(p=>p.id===a.id));await closeTrash();assert.equal(await composer(page).inputValue(),'옆에서 보존할 미전송 초안');
+  assert.equal(await editorValue(composer(page)),'옆에서 보존할 미전송 초안');await page.locator('.conversation-dock').getByRole('heading',{name:kept.title,exact:true}).waitFor();assert.equal(await fs.readFile(path.join(first,'원본.txt'),'utf8'),'원래 작업 파일');
+  await openTrash();let row=page.locator('.trash-entry-list article').filter({hasText:a.name});await row.getByRole('button',{name:'복원',exact:true}).click();await until(async()=>(await snapshot()).projects.some(p=>p.id===a.id));await closeTrash();assert.equal(await editorValue(composer(page)),'옆에서 보존할 미전송 초안');
   const chatDeletion=()=>page.getByRole('dialog',{name:'정말로 삭제하시겠어요?',exact:true});
   async function openChatDeletionFromList(){await page.getByRole('combobox',{name:'대화함 프로젝트 선택',exact:true}).click();await page.getByRole('listbox',{name:'대화함 프로젝트 선택',exact:true}).getByRole('option').filter({hasText:a.name}).click();await page.locator('.dock-session').filter({has:page.getByText(conversation.title,{exact:true})}).click({button:'right'});await page.getByRole('menuitem',{name:'대화 삭제…',exact:true}).click();}
   console.log('프로젝트 삭제·복원과 우측 초안 보존 확인');await openConversation(page,conversation.title);await composer(page).fill('복원 후 돌아올 초안');await leaveConversation(page);await openChatDeletionFromList();
   await chatDeletion().getByRole('heading',{name:'정말로 삭제하시겠어요?',exact:true}).waitFor();
   assert.equal(await chatDeletion().getByRole('textbox').count(),0);
   await chatDeletion().getByRole('button',{name:'삭제',exact:true}).click();await chatDeletion().waitFor({state:'hidden'});await until(async()=>!(await snapshot()).sessions.some(s=>s.id===conversation.id));
-  await openTrash();row=page.locator('.trash-entry-list article').filter({hasText:conversation.title});await row.getByRole('button',{name:'복원',exact:true}).click();await until(async()=>(await snapshot()).sessions.some(s=>s.id===conversation.id));await closeTrash();await openConversation(page,conversation.title);assert.equal(await composer(page).inputValue(),'복원 후 돌아올 초안');
+  await openTrash();row=page.locator('.trash-entry-list article').filter({hasText:conversation.title});await row.getByRole('button',{name:'복원',exact:true}).click();await until(async()=>(await snapshot()).sessions.some(s=>s.id===conversation.id));await closeTrash();await openConversation(page,conversation.title);assert.equal(await editorValue(composer(page)),'복원 후 돌아올 초안');
   await button('대화 관리').click();await page.getByRole('dialog',{name:'대화 관리',exact:true}).getByRole('button',{name:'대화 삭제',exact:true}).click();await chatDeletion().waitFor();
   const cancel=chatDeletion().getByRole('button',{name:'취소',exact:true});
   await until(()=>cancel.evaluate(node=>node===document.activeElement));
   await page.keyboard.press('Enter');await chatDeletion().waitFor({state:'hidden'});
-  assert((await snapshot()).sessions.some(s=>s.id===conversation.id));assert.equal(await composer(page).inputValue(),'복원 후 돌아올 초안');
-  console.log('대화 복원과 관리 창 확인 / 첫 앱 정상 종료 시작');await closeApp();app=null;console.log('첫 앱 정상 종료 완료');await launch();await openConversation(page,conversation.title);assert.equal(await composer(page).inputValue(),'복원 후 돌아올 초안');assert.equal((await page.evaluate(()=>window.flowrium.trashAction({action:'list'}))).length,0);
+  assert((await snapshot()).sessions.some(s=>s.id===conversation.id));assert.equal(await editorValue(composer(page)),'복원 후 돌아올 초안');
+  console.log('대화 복원과 관리 창 확인 / 첫 앱 정상 종료 시작');await closeApp();app=null;console.log('첫 앱 정상 종료 완료');await launch();await openConversation(page,conversation.title);assert.equal(await editorValue(composer(page)),'복원 후 돌아올 초안');assert.equal((await page.evaluate(()=>window.flowrium.trashAction({action:'list'}))).length,0);
   // 아래 원본 처리 UI는 합성 IPC로만 검사한다. 실제 Codex 대화를 삭제하거나 보관하지 않는다.
   await app.evaluate(({ipcMain},target)=>{globalThis.trashUiCalls=[];ipcMain.removeHandler('flowrium:trashAction');ipcMain.handle('flowrium:trashAction',(_,input)=>{globalThis.trashUiCalls.push(input);if(input.action==='preview')return{token:'합성 확인',kind:'session',id:target.id,title:target.title,projectName:'합성 프로젝트',conversations:1,notice:'합성 삭제 확인',native:{available:true,roots:[{id:'synthetic-root',title:'합성 원래 대화',archived:false,active:false}],descendants:[{id:'synthetic-child',title:'합성 하위 작업 대화',parentId:'synthetic-root',archived:false,active:false}],notice:'합성 원본과 하위 작업의 영구 삭제는 되돌릴 수 없습니다.'}};if(input.action==='delete')return{entry:{id:'synthetic-trash',kind:'session',title:target.title,projectName:'합성 프로젝트',deletedAt:new Date().toISOString(),native:input.native,nativeStatus:'completed'},notice:'합성 원본 삭제 확인'};return[];});},conversation);
   await leaveConversation(page);await openChatDeletionFromList();await chatDeletion().getByRole('radio',{name:/원래 Codex 대화도 보관/}).waitFor();

@@ -1,3 +1,4 @@
+const {editorValue}=require('./shell-test-helpers.cjs');
 const {addTrustedFixtureProject, backendFixtureAccount} = require('./project-trust-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
@@ -22,7 +23,7 @@ async function checkQueuedOriginal(app,page,input,sessionId) {
   await button('작업 중지').waitFor();
   const expected=await input.evaluate(async el=>{
     const source='  다음 작업\n'+('한글 후속 지시 🚦 '.repeat(900000))+'\n끝  ';
-    el.focus();el.select();
+    el.focus();document.getSelection().selectAllChildren(el);
     const transfer=new DataTransfer();
     transfer.setData('text/plain',source);
     el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:transfer}));
@@ -66,16 +67,16 @@ async function checkQueuedOriginal(app,page,input,sessionId) {
   const paging=page.getByRole('navigation',{name:'긴 입력 편집 범위'});
   await paging.waitFor();
   await paging.getByRole('button',{name:'마지막',exact:true}).click();
-  assert((await input.inputValue()).endsWith('\n끝  '));
+  assert((await editorValue(input)).endsWith('\n끝  '));
   await paging.getByRole('button',{name:'처음',exact:true}).click();
-  assert((await input.inputValue()).startsWith('  다음 작업'));
-  assert((await input.inputValue()).length<=12001);
+  assert((await editorValue(input)).startsWith('  다음 작업'));
+  assert((await editorValue(input)).length<=12001);
   const {editorDigest}=require('./inline-draft-checks.cjs');
   assert.equal((await editorDigest(input)).hash,expected.hash);
   await input.press(process.platform==='darwin'?'Meta+a':'Control+a');
   await input.press('Backspace');
   await paging.waitFor({state:'detached'});
-  assert.equal(await input.inputValue(),'');
+  assert.equal(await editorValue(input),'');
   await input.press(process.platform==='darwin'?'Meta+z':'Control+z');
   await paging.waitFor();
   assert.equal((await editorDigest(input)).hash,expected.hash);
@@ -317,7 +318,7 @@ async function run() {
       await expect(clearButton).toHaveCount(0);
       await input.press(process.platform==='darwin'?'Meta+a':'Control+a');
       await input.press('Backspace');
-      await expect(input).toHaveValue('');
+      assert.equal(await editorValue(input),'');
       console.log('채팅 작성과 작업 중 추가 요청의 지우기 버튼 제거 / 직접 삭제 / 밝고 어두운 모드에 강조색 3가지 클릭 테두리 확인');
       return;
     }
@@ -327,6 +328,7 @@ async function run() {
     }
     const draft='# 제목\n\n**강조** 그리고 `코드`\n\n- [x] 목록';
     await require('./inline-draft-checks.cjs').checkInlineDraft(page,input,draft);
+    if(process.argv.includes('--editor-only'))return;
     await require('./inline-draft-checks.cjs').checkLargeDraft(page,input,async()=>{
       // Only this test project's temporary directory is moved, briefly causing a real IPC failure.
       const moved=folder+'-moved';

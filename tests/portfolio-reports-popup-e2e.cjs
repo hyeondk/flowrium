@@ -95,7 +95,11 @@ async function run() {
     dialog = await open('주간업무보고'); await dialog.getByRole('button', { name: '작성된 보고', exact: true }).click(); await dialog.getByRole('button').filter({ hasText: '팝업 검증 주간보고' }).click(); await dialog.waitFor({ state: 'detached' });
     const memo='회의 후 검증 결과 이어서 확인', closeTitle='팝업 검증 업무마감', resumeTitle='업무를 다시 이어갈 시간이에요.';
     dialog = await open('업무 마감'); await dialog.getByRole('button', { name: '전체 선택', exact: true }).click(); await dialog.getByRole('button', { name: '회의', exact: true }).click();
-    await dialog.getByLabel('복귀할 때 참고할 메모 선택 사항', { exact: true }).fill(memo); await dialog.getByLabel('보고서 AI 모델', { exact: true }).selectOption('fast-model'); await dialog.getByLabel('보고서 AI 추론 강도', { exact: true }).selectOption('minimal');
+    const memoEditor=dialog.getByRole('textbox',{name:'복귀할 때 참고할 메모 선택 사항',exact:true});
+    const shortcut=process.platform==='darwin'?'Meta':'Control';
+    await memoEditor.fill(memo); await memoEditor.press(shortcut+'+a'); await memoEditor.press(shortcut+'+b');
+    assert.equal(await memoEditor.locator('strong').innerText(),memo);
+    await dialog.getByLabel('보고서 AI 모델', { exact: true }).selectOption('fast-model'); await dialog.getByLabel('보고서 AI 추론 강도', { exact: true }).selectOption('minimal');
     await dialog.getByText('제목과 인계 대상 설정', { exact: true }).click(); await dialog.getByLabel('마감 기록 제목', { exact: true }).fill(closeTitle); await dialog.getByRole('button', { name: 'ChatGPT로 업무 마감 작성', exact: true }).click();
     await dialog.getByRole('heading', { name: 'AI 작업을 시작했습니다', exact: true }).waitFor();
     await page.waitForFunction(async () => (await window.flowrium.bootstrap()).sessions.filter(session => session.title === '팝업 검증 업무마감' && session.messages.some(message => message.role === 'assistant')).length === 2);
@@ -186,7 +190,7 @@ async function run() {
     const revealMemo=()=>resume().getByRole('button',{name:'복귀 메모 보기',exact:true});
     assert.equal(await resume().getByText(memo,{exact:true}).count(),0,'복귀 메모는 처음에 숨겨져 있습니다.');
     await revealMemo().click();
-    await resume().getByText(memo,{exact:true}).waitFor();
+    assert.equal(await resume().locator('.dashboard-work-resume-memo strong').innerText(),memo);
     if(process.env.FLOWRIUM_RESUME_SCREENSHOT){
       await fs.mkdir(path.dirname(process.env.FLOWRIUM_RESUME_SCREENSHOT),{recursive:true});
       await page.screenshot({path:process.env.FLOWRIUM_RESUME_SCREENSHOT});

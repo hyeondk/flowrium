@@ -1,5 +1,7 @@
 const assert=require('node:assert/strict');
 const composer=page=>page.getByLabel('Codex에 보낼 작업 요청');
+const editorValue=input=>input.evaluate(element=>element instanceof HTMLTextAreaElement
+  ?element.value:element.parentElement.querySelector('textarea').value);
 const dockDismissButton=dock=>dock.getByRole('button',{name:/^대화함 (접기|닫기)$/});
 async function dockHome(page){
  await page.locator('.app-shell').waitFor();
@@ -37,7 +39,7 @@ async function selectExistingProjectFolder(page,{keyboard=false}={}){
  await page.waitForFunction(()=>document.querySelector('.pf-form button[type=submit]')?.disabled===false);
  return create;
 }
-module.exports={composer,dockDismissButton,dockHome,openConversation,newProjectConversation,closeSettings,leaveConversation,openProjectTab,settledRail,settledLayout,waitForCodexConnection,selectExistingProjectFolder};
+module.exports={composer,editorValue,dockDismissButton,dockHome,openConversation,newProjectConversation,closeSettings,leaveConversation,openProjectTab,settledRail,settledLayout,waitForCodexConnection,selectExistingProjectFolder};
 
 async function openProjectTab(page,name) {
  if(name==='홈'){
