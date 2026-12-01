@@ -120,7 +120,7 @@ async function checkWorkProgress(page,input,popup,gate,title) {
   assert(Math.abs((await toolbar.boundingBox()).height-toolbarHeight)<=1,'추가 지시를 써도 도구막대 높이가 유지됨');
   await expect(page.getByRole('button',{name:'입력 지우기',exact:true})).toHaveCount(0);
   await input.fill('');
-  await expect(input).toHaveValue('');
+  await expect.poll(()=>editorValue(input)).toBe('');
   const liveToggle=page.getByRole('button',{name:'작업 내역',exact:true});
   const live=page.getByRole('list',{name:'실시간 작업 과정',exact:true});
   await expect(live).toBeHidden();
