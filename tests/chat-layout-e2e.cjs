@@ -101,12 +101,18 @@ async function run(){
   const typing=await store.createSession(project.id,{title:'입력과 전송 확인'});
   await store.saveSettings({codexPath:path.join(__dirname,'continuation-fake-codex.cjs')});const env={...process.env,FLOWRIUM_USER_DATA:profile,CODEX_HOME:path.join(temp,'codex')};delete env.ELECTRON_RUN_AS_NODE;delete env.ELECTRON_RENDERER_URL;
   app=await _electron.launch({args:[root],env,timeout:45000});page=await app.firstWindow();page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));await page.setViewportSize({width:1440,height:900});await page.getByRole('heading',{name:'프로젝트 대시보드',exact:true}).waitFor();await page.evaluate(()=>document.fonts.ready);
+  await app.evaluate(({ipcMain})=>{
+    ipcMain.removeHandler('flowrium:readDesktopChatInstallation');
+    ipcMain.handle('flowrium:readDesktopChatInstallation',()=>false);
+  });
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   const followup=page.locator('.followup-accept');
   await openConversation(page,noRecommendation.title,{expanded:false});
   await page.locator('.messages').getByText('검토를 마쳤습니다.',{exact:true}).waitFor();
   await page.getByRole('progressbar',{name:'작업 추천 중'}).waitFor({state:'hidden'});
   assert.equal(await followup.count(),0,'실행 근거 없는 완료 보고에는 추천이 없음');
   await openConversation(page,session.title,{expanded:false});
+  await page.locator('.composer-web-options').waitFor();
   await followup.filter({hasText:groundedPrompt}).waitFor();
   await settledLayout(page.locator('.conversation-dock'));
   async function measure(){return page.evaluate(()=>{const rect=selector=>{const e=document.querySelector(selector),r=e?.getBoundingClientRect();return r?{x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom,right:r.right,client:e.clientWidth,scroll:e.scrollWidth,scrollTop:e.scrollTop,scrollHeight:e.scrollHeight}:null;};return{viewport:{width:innerWidth,height:innerHeight},dock:rect('.conversation-dock'),heading:rect('.dock-heading'),session:rect('.session-heading'),link:rect('.codex-link-bar'),messages:rect('.messages'),composer:rect('.composer-area'),composerBox:rect('.composer'),toolbar:rect('.composer-toolbar'),continuation:rect('.chat-continuation'),continuationActions:rect('.chat-continuation-actions'),footnote:rect('.composer-footnote'),history:rect('.message-history-controls'),documentOverflow:document.documentElement.scrollWidth-innerWidth,focus:document.querySelector('.app-shell').dataset.chatFocus,textarea:rect('.composer .markdown-editor')};});}
