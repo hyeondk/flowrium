@@ -14,7 +14,7 @@
   background:color-mix(in srgb,var(--selected) 52%,var(--panel));
   box-shadow:0 12px 24px color-mix(in srgb,var(--text) 17%,transparent);
 }
-.app-shell .project-order-list[data-project-sorting=true] > button[data-project-sort-id][data-project-drag=moving]:not(:disabled) {
+.app-shell .project-order-list[data-project-sorting=true] > [data-project-sort-id][data-project-drag=moving]:not(:disabled) {
   scale:var(--project-order-lift,1.025);
   transition-property:scale,box-shadow,background-color;
 }

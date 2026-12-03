@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld(
     projectShortcutAction:(id,input)=>invoke('projectShortcutAction',id,input),
     repositoryAccessAction:(project,input)=>invoke('repositoryAccessAction',project,input),
     readDotsState:()=>invoke('readDotsState'),
+    setDotsNotifications:(key,enabled)=>invoke('setDotsNotifications',key,enabled),
     showDotsView:bounds=>invoke('showDotsView',bounds),
     hideDotsView:()=>invoke('hideDotsView'),
     reloadDotsView:()=>invoke('reloadDotsView'),

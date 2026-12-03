@@ -16,7 +16,7 @@ import ConversationTabs from './ConversationTabs';
 import {conversationTabProvider,providerNames} from './ProviderSelect';
 type Scope='home'|'integrated'|'general'|'project'|'all'|'assistant';
 type ProviderDockProps = {provider?:AIProvider;claudeEnabled?:boolean;onProviderChange?(provider:AIProvider):void};
-type Props=ProviderDockProps & {revealQuestion?:boolean;projectNavigation?:{id:string;nonce:number};open:boolean;chatActive:boolean;expanded:boolean;onExpand():void;onClose():void;onLeaveChat():void;projects:Project[];categories?:Record<string,string>;onProjectMove:MoveProject;sessions:Session[];projectId?:string;sessionId?:string;tabIds:string[];onCloseTab(id:string):void;tabBusy?:boolean;activities:Record<string,ExecutionActivity>;requests:FlowriumEvent[];proposals:WorkflowProposal[];counts:ExecutionCounts;filter:ExecutionState|'all';onFilter(state:ExecutionState|'all'):void;onOpen(s:Session):void;onProject(p:Project):void;onCreate(scope:'project'|'integrated'|'general',projectId?:string):void;onCreateProject():void;onDecisions():void;attentionCount?:number;dotsEligible:boolean;onAssistant():void;assistantContent?:ReactNode;assistantNavigation?:number;onSessionMenu?(event:MouseEvent,session:Session):void;onProjectMenu?(event:MouseEvent,project:Project):void;busy?:boolean;children:ReactNode};
+type Props=ProviderDockProps & {revealQuestion?:boolean;projectNavigation?:{id:string;nonce:number};open:boolean;chatActive:boolean;expanded:boolean;onExpand():void;onClose():void;onLeaveChat():void;projects:Project[];categories?:Record<string,string>;onProjectMove:MoveProject;sessions:Session[];projectId?:string;sessionId?:string;tabIds:string[];onCloseTab(id:string):void;tabBusy?:boolean;activities:Record<string,ExecutionActivity>;requests:FlowriumEvent[];proposals:WorkflowProposal[];counts:ExecutionCounts;filter:ExecutionState|'all';onFilter(state:ExecutionState|'all'):void;onOpen(s:Session):void;onProject(p:Project):void;onCreate(scope:'project'|'integrated'|'general',projectId?:string):void;onCreateProject():void;onDecisions():void;attentionCount?:number;canOpenDots:boolean;onAssistant():void;assistantContent?:ReactNode;assistantNavigation?:number;onSessionMenu?(event:MouseEvent,session:Session):void;onProjectMenu?(event:MouseEvent,project:Project):void;busy?:boolean;children:ReactNode};
 type PanelLayout='docked'|'overlay';
 const layoutKey='flowrium.dock.presentation.v1';
 function storedLayout(){try{const value=JSON.parse(localStorage.getItem(layoutKey)||'null');if(value&&['docked','overlay'].includes(value.layout)&&typeof value.minimized==='boolean')return {layout:value.layout as PanelLayout,minimized:value.minimized};}catch{}return {layout:'docked' as PanelLayout,minimized:false};}
@@ -50,10 +50,10 @@ export default function ConversationDock(props:Props){
  });
  const resize=useDockResize(panel,layout==='overlay',props.open);
  useEffect(()=>{if(props.assistantNavigation){setScope('assistant');setQuery('')}},[props.assistantNavigation]);
- const dotsOpen=scope==='assistant'&&!chatActive&&props.dotsEligible;
+ const dotsOpen=scope==='assistant'&&!chatActive&&props.canOpenDots;
  const isMinimized=minimized&&chatActive&&!props.revealQuestion;
  useEffect(()=>{if(props.revealQuestion)setMinimized(false)},[props.revealQuestion]);
- useEffect(()=>{if(scope==='assistant'&&!chatActive&&!props.dotsEligible)setScope('home')},[scope,chatActive,props.dotsEligible]);
+ useEffect(()=>{if(scope==='assistant'&&!chatActive&&!props.canOpenDots)setScope('home')},[scope,chatActive,props.canOpenDots]);
  useEffect(()=>{if(props.projectNavigation){setSelectedProject(props.projectNavigation.id);setScope('project');setQuery('')}},[props.projectNavigation]);
  useEffect(()=>{if(props.projectId)setSelectedProject(current=>current||props.projectId||'')},[props.projectId]);
  const selectedChatId=selected?.id;
@@ -81,7 +81,7 @@ export default function ConversationDock(props:Props){
  function goBack(){
    if(chatActive&&selected){
      if(selectedChatProject)setSelectedProject(selectedChatProject);
-     group(selectedScope==='assistant'&&!props.dotsEligible?'general':selectedScope);
+     group(selectedScope==='assistant'&&!props.canOpenDots?'general':selectedScope);
    }else if(chatActive){
      props.onLeaveChat();
    }else group('home');

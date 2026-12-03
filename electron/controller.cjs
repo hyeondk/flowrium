@@ -184,7 +184,7 @@ class Controller extends EventEmitter {
     // Complete sign-in without waiting for the model catalog to load.
     const models=linkAccount ? [] : (await this.client.request("model/list",{limit:100,includeHidden:false})).data || [];
     if(this.options.queueOwner?.()!==owner)throw Error('연결 계정이 바뀌었습니다. 다시 확인해 주세요.');
-    const previous=this.status.authenticated, previousDots=this.status.dotsEligible;
+    const previous=this.status.authenticated, previousPlan=this.status.accountPlan;
     const authenticated = record?.type === "chatgpt";
     const plan = typeof record?.planType === "string" ? record.planType.trim().toLowerCase() : "";
     const accountLabel = authenticated
@@ -194,12 +194,11 @@ class Controller extends EventEmitter {
       available: true,
       authenticated,
       ...(authenticated && plan ? { accountPlan:plan } : {}),
-      dotsEligible: authenticated && record.planType?.toLowerCase() === "pro",
       cliPath: this.client.descriptor?.label,
       ...(accountLabel ? { accountLabel } : {}),
       ...(!authenticated ? { error: "ChatGPT 계정으로 로그인해 주세요." } : {}),
     };
-    if(!quiet || changed || previous!==authenticated || previousDots!==this.status.dotsEligible)this.emitEvent({
+    if(!quiet || changed || previous!==authenticated || previousPlan!==this.status.accountPlan)this.emitEvent({
       type: "status",
       status: authenticated ? "connected" : "login-required",
       text: authenticated

@@ -147,7 +147,7 @@ class PushRuntime {
         this.check(c);await this.load();this.check(c);const kind=eventKind(event.kind),id=digest(c.scopeId+'|'+c.owner+'|'+event.id);
         if(this.data.sent.includes(id))return {sent:0,failed:0};
         this.data.sent=[...this.data.sent,id].slice(-500);await this.save();this.check(c);
-        const notice=event.kind==='decision'&&event.group==='질문'?'question':event.kind==='approval'?'approval':kind;
+        const notice=event.kind==='dots'?'dots':event.kind==='decision'&&event.group==='질문'?'question':event.kind==='approval'?'approval':kind;
         const conversationTitle=event.sessionId&&['question','approval','done','error'].includes(notice)?notificationConversationTitle(event.title):'';
         let sent=0,failed=0;
         for(const d of this.devices(c).filter(d=>d.kinds.includes(kind))){

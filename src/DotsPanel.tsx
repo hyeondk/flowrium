@@ -1,11 +1,12 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {CircleHelp,ExternalLink,LoaderCircle,RefreshCw} from 'lucide-react';
+import {Bell,BellOff,CircleHelp,ExternalLink,LoaderCircle,MessageSquare,RefreshCw} from 'lucide-react';
 import type {DotsState} from '../shared/dots';
 import './dots-panel.css';
-export default function DotsPanel({active=true,blocked=false}:{active?:boolean;blocked?:boolean}){
+export default function DotsPanel({active=true,blocked=false,onOpenLocalAssistant}:{active?:boolean;blocked?:boolean;onOpenLocalAssistant():void}){
  const host=useRef<HTMLDivElement>(null),generation=useRef(0),[state,setState]=useState<DotsState>(),[error,setError]=useState('');
  const [seenKey,setSeenKey]=useState(''),[showHelp,setShowHelp]=useState(false);
  const noticeKey=state?.noticeKey;
+ const [changingNotifications,setChangingNotifications]=useState(false);
  useEffect(()=>{setShowHelp(false);if(!noticeKey){setSeenKey('');return;}try{setSeenKey(localStorage.getItem('flowrium.dots.intro.v1:'+noticeKey)==='seen'?noticeKey:'')}catch{setSeenKey('')}},[noticeKey]);
  function acknowledge(){if(noticeKey){try{localStorage.setItem('flowrium.dots.intro.v1:'+noticeKey,'seen')}catch{/* 화면 안내 확인은 저장 실패 시에도 현재 방문에서 유지한다. */}setSeenKey(noticeKey)}setShowHelp(false)}
  useEffect(()=>{if(noticeKey&&state?.loginReady)acknowledge()},[noticeKey,state?.loginReady]);
@@ -43,9 +44,18 @@ export default function DotsPanel({active=true,blocked=false}:{active?:boolean;b
   const refresh=()=>{void api.readDotsState().then(value=>{if(alive)setState(value)}).catch(()=>{});};refresh();const timer=setInterval(refresh,1200);return()=>{alive=false;clearInterval(timer)};
  },[api,active,blocked]);
  async function perform(action:()=>Promise<unknown>,resync=false){try{await action();setError('');if(api)setState(await api.readDotsState());if(resync)window.dispatchEvent(new Event('flowrium-dock-resize-end'));}catch(e){setError(e instanceof Error?e.message:String(e))}}
+ async function toggleNotifications(){
+  if(!api||!noticeKey||changingNotifications)return;
+  setChangingNotifications(true);
+  try{await perform(()=>api.setDotsNotifications(noticeKey,!state?.notificationsEnabled));}
+  finally{setChangingNotifications(false);}
+ }
  return <section className="dots-panel" aria-label="Dots 공식 화면">
-  <header className="dots-toolbar"><div><strong>개인 비서</strong><small>Dots 공식 화면</small></div><button type="button" className="dock-icon" aria-label="Dots 로그인 도움말" aria-expanded={guideVisible} onClick={()=>setShowHelp(value=>!value)}><CircleHelp size={15}/></button><button className="dock-icon" aria-label="Dots 새로고침" disabled={!api||blocked||!active} onClick={()=>void perform(()=>api!.reloadDotsView(),true)}><RefreshCw size={15}/></button><button className="dock-icon" aria-label="Dots 외부 브라우저에서 열기" disabled={!api||blocked||!active} onClick={()=>void perform(()=>api!.openDotsExternal())}><ExternalLink size={15}/></button></header>
-  {guideVisible&&<div className="dots-caption"><p>처음 사용할 때 Flowrium에 연결한 것과 같은 ChatGPT 계정으로 로그인하세요. 로그인 상태는 이 기기에 유지됩니다.</p><p>통화와 Flowrium 대화 자동 동기화는 지원하지 않습니다.</p><button type="button" onClick={acknowledge}>확인했어요</button></div>}
+  <header className="dots-toolbar"><div><strong>개인 비서</strong><small>Dots 공식 화면</small></div>
+   <button type="button" className="button subtle dots-alternative" aria-label="Flowrium 기본 비서 열기" title="Flowrium 기본 비서 열기" disabled={blocked||!active} onClick={onOpenLocalAssistant}><MessageSquare size={14} aria-hidden="true"/>기본 비서</button>
+   <button type="button" className="dock-icon dots-bell" aria-label="Dots 알림 받기" title={state?.notificationsEnabled?'Dots 알림 끄기':'Dots 알림 받기'} aria-pressed={Boolean(state?.notificationsEnabled)} disabled={!noticeKey||changingNotifications||blocked||!active} onClick={()=>void toggleNotifications()}>{state?.notificationsEnabled?<Bell size={15}/>:<BellOff size={15}/>}</button>
+   <button type="button" className="dock-icon" aria-label="Dots 로그인 도움말" aria-expanded={guideVisible} onClick={()=>setShowHelp(value=>!value)}><CircleHelp size={15}/></button><button className="dock-icon" aria-label="Dots 새로고침" disabled={!api||blocked||!active} onClick={()=>void perform(()=>api!.reloadDotsView(),true)}><RefreshCw size={15}/></button><button className="dock-icon" aria-label="Dots 외부 브라우저에서 열기" disabled={!api||blocked||!active} onClick={()=>void perform(()=>api!.openDotsExternal())}><ExternalLink size={15}/></button></header>
+  {guideVisible&&<div className="dots-caption"><p>Flowrium에 연결한 ChatGPT 계정으로 로그인하세요. Dots 이용 여부는 해당 계정과 워크스페이스에 따라 결정됩니다.</p><p>Dots를 사용할 수 없으면 위의 기본 비서에서 기존 Flowrium 대화를 이어가세요.</p><p>종 버튼을 켜면 이 화면에서 보낸 웹 알림을 Flowrium 알림함에서도 받습니다.</p><button type="button" onClick={acknowledge}>확인했어요</button></div>}
   {state?.externalHost&&<div className="dots-external-request"><span>{state.externalHost}에서 외부 페이지를 열려고 합니다.</span><button type="button" className="button subtle" disabled={blocked||!active} onClick={()=>void perform(()=>api!.openDotsExternal())}>외부 브라우저에서 열기</button></div>}
   {(error||state?.error)&&<p className="dots-error" role="status">{error||state?.error}</p>}
   <div className="dots-native-host" ref={host}>{blocked||!active?<p>다른 창을 닫은 뒤 Dots를 이어서 확인하세요.</p>:state?.suspended?<p>Flowrium 창으로 돌아오면 Dots가 다시 표시됩니다.</p>:state?.loading?<p><LoaderCircle className="spin" size={16}/>공식 화면을 불러오고 있습니다.</p>:null}</div>

@@ -16,6 +16,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Settings,
 } from "lucide-react";
 import type { Project, Session } from "../shared/types";
 import type {
@@ -314,7 +315,8 @@ interface Props {
   onRefresh(): Promise<void>;
   onSessionChange?(session: Session): void;
   onArchived?(id: string, value: boolean): void;
-  onProjectMenu(event: React.MouseEvent, project: Project): void;
+  openProjectMenuId?: string;
+  onProjectMenu(trigger: HTMLButtonElement, project: Project): void;
   categoryRevision: number;
   dashboard: DashboardWorkContext;
   tools?: React.ReactNode;
@@ -495,6 +497,7 @@ export function ProjectPortfolio({
   onRefresh,
   onSessionChange,
   onArchived,
+  openProjectMenuId,
   onProjectMenu,
   categoryRevision,
   dashboard,
@@ -749,25 +752,33 @@ export function ProjectPortfolio({
             <div className="pf-project-entries project-order-list">
               {dashboardCards.map((c) => {
                 const own = records.filter((s) => s.projectId === c.project.id);
+                const { 'data-project-sort-id': sortId, ...dragHandle } = grip.props(c.project.id);
                 return (
-                  <button
-                    {...grip.props(c.project.id)}
-                    className="pf-project-entry"
-                    onContextMenu={(event) => onProjectMenu(event, c.project)}
-                    key={c.project.id}
-                    onClick={() => onProject(c.project, "home")}
-                  >
-                    <span className="pf-project-card-top">
-                      <span className="pf-project-card-heading">
-                        <span className="pf-project-symbol"><FolderOpen size={17}/></span>
-                        <span className="pf-category">{projectCategory(c.details) || "미분류"}</span>
+                  <div className="pf-project-card" key={sortId} data-project-sort-id={sortId}>
+                    <button
+                      {...dragHandle}
+                      type="button"
+                      className="pf-project-entry"
+                      onClick={() => onProject(c.project, "home")}
+                    >
+                      <span className="pf-project-card-top">
+                        <span className="pf-project-card-heading">
+                          <span className="pf-project-symbol"><FolderOpen size={17}/></span>
+                          <span className="pf-category">{projectCategory(c.details) || "미분류"}</span>
+                        </span>
+                        <small className="pf-project-phase" data-phase={c.details?.kickoff?.phase||"진행"}>{c.details?.kickoff?.phase||"진행"}</small>
                       </span>
-                      <small className="pf-project-phase" data-phase={c.details?.kickoff?.phase||"진행"}>{c.details?.kickoff?.phase||"진행"}</small>
-                    </span>
-                    <span className="pf-project-name"><strong>{cardName(c)}</strong></span>
-                    <span className="pf-project-description">{c.error || c.details?.goal || c.details?.owner || "등록한 목표 없음"}</span>
-                    <span className="pf-project-card-foot"><small>업무 {own.length}개</small><ArrowRight size={14}/></span>
-                  </button>
+                      <span className="pf-project-name"><strong>{cardName(c)}</strong></span>
+                      <span className="pf-project-description">{c.error || c.details?.goal || c.details?.owner || "등록한 목표 없음"}</span>
+                      <span className="pf-project-card-foot"><small>업무 {own.length}개</small><ArrowRight size={14}/></span>
+                    </button>
+                    <button type="button" className="pf-project-settings"
+                      aria-label={cardName(c) + ' 프로젝트 설정'} title="프로젝트 설정"
+                      aria-haspopup="menu" aria-expanded={openProjectMenuId === c.project.id}
+                      onClick={event => onProjectMenu(event.currentTarget, c.project)}>
+                      <Settings size={15} aria-hidden="true"/>
+                    </button>
+                  </div>
                 );
               })}
             </div>

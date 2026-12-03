@@ -129,15 +129,15 @@ async function main() {
     await composer(authenticated).fill(draft);
     await options.getByRole('button',{name:'초안 복사하고 웹 열기',exact:true}).click();
     assert.deepEqual(await recorded(),{opened:[loginUrl,'https://learn.chatgpt.com/docs/app',address],copied:[draft]});
-    assert.equal(await composer(authenticated).inputValue(),draft);
+    assert.equal(await editorValue(composer(authenticated)),draft);
     await app.evaluate(() => { globalThis.flowriumDesktopAppInstalled = true; });
     await options.waitFor({state:'hidden',timeout:18000});
-    assert.equal(await composer(authenticated).inputValue(),draft);
+    assert.equal(await editorValue(composer(authenticated)),draft);
     console.log('앱을 다시 열거나 초안을 버리지 않고 뒤늦게 설치된 데스크톱 앱을 자동 감지');
     const syncedTitle='다른 창에서 바꾼 시험 제목';
     await app.evaluate(({BrowserWindow},{id,title})=>BrowserWindow.getAllWindows()[0].webContents.send('flowrium:event',{type:'sessionTitle',sessionId:id,title}),{id:authenticatedSession.id,title:syncedTitle});
     await authenticated.locator('.session-heading').getByRole('heading',{name:syncedTitle,exact:true}).waitFor();
-    assert.equal(await composer(authenticated).inputValue(),draft);
+    assert.equal(await editorValue(composer(authenticated)),draft);
     await authenticated.getByRole('button',{name:'작업 보내기',exact:true}).click();
     await authenticated.waitForFunction(async({id,text})=>{
       const chat=(await window.flowrium.bootstrap()).sessions.find(row=>row.id===id);

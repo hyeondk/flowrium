@@ -99,6 +99,7 @@ class WorkflowRuntime {
     integer(account,0,Number.MAX_SAFE_INTEGER);
     if(this.workCloseSubmission && this.workCloseSubmission.owner!==account)
       this.finishWorkCloseSubmission(this.workCloseSubmission,false);
+    this.record=null;
     this.owner=account;
     try{
       const record=await readJSON(this.file());
@@ -153,6 +154,29 @@ class WorkflowRuntime {
       try{Promise.resolve(this.options.notify?.(record)).catch(error=>this.noticeError(error));}catch(error){this.noticeError(error);}
     }
     return record;
+  }
+  dotsNotificationsEnabled(){
+    return !this.closed&&this.account()===this.owner&&this.record?.dotsNotifications===true;
+  }
+  setDotsNotifications(enabled,current){
+    return this.serial(async()=>{
+      this.ready();
+      if(!current()||typeof enabled!=='boolean')throw stale();
+      const previous=this.record.dotsNotifications;
+      this.record.dotsNotifications=enabled;
+      try{await this.save();}catch(error){this.record.dotsNotifications=previous;throw error;}
+    });
+  }
+  receiveDotsNotification(key,current){
+    return this.serial(async()=>{
+      if(!current()||!this.dotsNotificationsEnabled()||typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key))return;
+      const previous=this.record.notifications.slice(), eventKey='dots:'+key;
+      if(previous.some(n=>n.eventKey===eventKey))return;
+      const notice=this.notification('dots','Dots에서 새 알림이 도착했습니다.','개인 비서에서 내용을 확인하세요.',null,'Dots',eventKey,null,false);
+      if(!notice)return;
+      try{await this.save();}catch(error){this.record.notifications=previous;throw error;}
+      if(current())await this.options.notify?.(notice);
+    });
   }
   async saveWorkClose(next){
     const previous=this.record.workClose;

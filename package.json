@@ -1,6 +1,6 @@
 {
   "name": "flowrium",
-  "version": "26.12.101",
+  "version": "26.12.401",
   "private": true,
   "description": "프로젝트마다 독립된 AI 업무 대화를 운영하는 데스크톱 앱",
   "author": "hyeondk",
@@ -57,7 +57,7 @@
     "appId": "io.github.hyeondk.flowrium",
     "productName": "Flowrium",
     "beforePack": "./scripts/build-native.cjs",
-    "artifactName": "Flowrium-261201_01-${os}-${arch}.${ext}",
+    "artifactName": "Flowrium-261204_01-${os}-${arch}.${ext}",
     "directories": {
       "output": "release",
       "buildResources": "assets"
@@ -144,11 +144,11 @@
       }
     ],
     "extraMetadata": {
-      "flowriumVersion": "261201_01"
+      "flowriumVersion": "261204_01"
     }
   },
   "overrides": {
     "image-size": "2.0.4"
   },
-  "flowriumVersion": "261201_01"
+  "flowriumVersion": "261204_01"
 }

@@ -1,4 +1,5 @@
 const {createHash}=require('node:crypto');
+const path = require('node:path');
 const HOME='https://chatgpt.com/dots';
 const DOTS_ZOOM=.9;
 // Read only whether familiar, visible sign-in/composer controls exist. Never read
@@ -34,8 +35,8 @@ function checkedBounds(value,window){
 class DotsView {
  constructor(options){
   this.options=options;this.electron=options.electron||require('electron');this.view=null;this.host=null;this.attached=false;this.visible=false;this.loading=false;this.error='';this.external=null;this.owner='';this.closed=false;this.sessions=new Map();this.listeners=[];this.loginReady=false;this.readinessFlight=null;this.lastReadiness=0;
-  this.requested=null;this.sheet=false;this.resizeTimer=null;
-  this.watchdog=setInterval(()=>{try{if(this.view&&this.owner!==this.identity())this.destroy();else if(this.requested&&!this.allowed())this.hide();else if(this.visible&&!this.presentable())this.suspend();else if(this.requested&&!this.visible&&this.presentable())this.restore();else if(this.visible&&Date.now()-this.lastReadiness>=1200)void this.inspectReadiness().catch(()=>{});}catch{this.hide();}},150);this.watchdog.unref?.();
+  this.requested=null;this.sheet=false;this.resizeTimer=null;this.backgroundOwner=null;
+  this.watchdog=setInterval(()=>{try{if(this.view&&this.owner!==this.identity())this.destroy();else if(!this.view)this.prepareNotifications();else if(this.requested&&!this.allowed())this.hide();else if(this.visible&&!this.presentable())this.suspend();else if(this.requested&&!this.visible&&this.presentable())this.restore();else if(this.visible&&Date.now()-this.lastReadiness>=1200)void this.inspectReadiness().catch(()=>{});}catch{this.hide();}},150);this.watchdog.unref?.();
  }
  identity(){const revision=this.options.accountRevision?.()??0,owner=this.options.ownerHash?.()||'signed-out';
   if(!Number.isSafeInteger(revision)||revision<0||typeof owner!=='string'||owner.length>200)throw Error('Dots 계정 구분을 확인해 주세요.');
@@ -43,7 +44,7 @@ class DotsView {
  }
  allowed(){const win=this.options.getWindow();return !this.closed&&this.options.canShow?.()!==false&&!!win&&!win.isDestroyed();}
  presentable(){const win=this.options.getWindow();return this.allowed()&&win.isVisible()&&!win.isMinimized?.()&&(!win.isFocused||win.isFocused())&&!this.sheet;}
- state(){return {available:!this.closed,visible:this.visible&&this.presentable(),suspended:!!this.requested&&this.allowed()&&!this.presentable(),loading:this.loading,error:this.error||undefined,externalHost:this.external?safeURL(this.external.url)?.hostname:undefined,noticeKey:this.identity(),loginReady:this.loginReady};}
+ state(){return {available:!this.closed,visible:this.visible&&this.presentable(),suspended:!!this.requested&&this.allowed()&&!this.presentable(),loading:this.loading,error:this.error||undefined,externalHost:this.external?safeURL(this.external.url)?.hostname:undefined,noticeKey:this.identity(),loginReady:this.loginReady,notificationsEnabled:this.options.notificationsEnabled?.()===true};}
  async inspectReadiness(){
   const view=this.view;if(!view||this.readinessFlight||!this.visible||!this.presentable()||view.webContents.isDestroyed())return;
   this.lastReadiness=Date.now();const url=view.webContents.getURL?.();
@@ -58,10 +59,17 @@ class DotsView {
  guard(){if(!this.allowed())throw Error('잠금을 해제하고 연결 계정을 확인한 뒤 Dots를 열어 주세요.');}
  listen(target,event,callback){target.on(event,callback);this.listeners.push(()=>target.removeListener(event,callback));}
  destroy(){
-  const view=this.view;this.hide();this.view=null;this.host=null;this.owner='';this.sheet=false;this.loading=false;this.external=null;this.error='';this.loginReady=false;this.readinessFlight=null;for(const remove of this.listeners.splice(0))remove();
+  const view=this.view;this.hide();this.view=null;this.host=null;this.owner='';this.backgroundOwner=null;this.sheet=false;this.loading=false;this.external=null;this.error='';this.loginReady=false;this.readinessFlight=null;for(const remove of this.listeners.splice(0))remove();
   if(view&&!view.webContents.isDestroyed())view.webContents.close({waitForBeforeUnload:false});
  }
- invalidate(){this.destroy();}
+ invalidate(){this.destroy();this.backgroundOwner=null;}
+ prepareNotifications(){
+  if(this.view||this.options.notificationsEnabled?.()!==true||!this.allowed())return;
+  const owner=this.identity();
+  if(this.backgroundOwner===owner)return;
+  this.backgroundOwner=owner;
+  this.ensure(); // The account's existing view stays hidden until the user opens the panel.
+ }
  suspend(){
   if(this.view){this.view.setVisible(false);if(!this.view.webContents.isDestroyed())this.view.webContents.setAudioMuted(true);if(this.attached&&this.host&&!this.host.isDestroyed())this.host.contentView.removeChildView(this.view);}
   this.attached=false;this.visible=false;return this.state();
@@ -73,11 +81,24 @@ class DotsView {
   if(this.view&&(owner!==this.owner||host!==this.host||this.view.webContents.isDestroyed()))this.destroy();
   if(this.view)return this.view;
   const partition='persist:flowrium-dots-'+owner,session=this.electron.session.fromPartition(partition,{cache:true});this.sessions.set(partition,session);
-  session.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));session.setPermissionCheckHandler(()=>false);session.setDevicePermissionHandler?.(()=>false);
-  const view=new this.electron.WebContentsView({webPreferences:{partition,zoomFactor:DOTS_ZOOM,sandbox:true,contextIsolation:true,nodeIntegration:false,nodeIntegrationInSubFrames:false,webSecurity:true,webviewTag:false,allowRunningInsecureContent:false,backgroundThrottling:true}});
+  session.setDevicePermissionHandler?.(()=>false);
+  const view=new this.electron.WebContentsView({webPreferences:{partition,preload:path.join(__dirname,'dots-notification-preload.cjs'),zoomFactor:DOTS_ZOOM,sandbox:true,contextIsolation:true,nodeIntegration:false,nodeIntegrationInSubFrames:false,webSecurity:true,webviewTag:false,allowRunningInsecureContent:false,backgroundThrottling:true}});
   this.view=view;this.host=host;this.owner=owner;this.loading=true;this.error='';
   view.setVisible(false);view.webContents.setAudioMuted(true);view.setBackgroundColor?.('#f5f7fa');
   const own=()=>this.view===view&&!this.closed;
+  const currentNotificationSource=()=>own()&&this.allowed()&&this.owner===this.identity()&&
+    this.options.notificationsEnabled?.()===true&&!view.webContents.isDestroyed()&&readinessURL(view.webContents.getURL());
+  const canNotify=(contents,permission,details)=>permission==='notifications'&&contents===view.webContents&&
+    details?.isMainFrame===true&&readinessURL(details.requestingUrl)&&currentNotificationSource();
+  session.setPermissionRequestHandler((contents,permission,callback,details)=>callback(canNotify(contents,permission,details)));
+  session.setPermissionCheckHandler((contents,permission,origin,details)=>canNotify(contents,permission,details)&&safeURL(origin)?.origin===new URL(view.webContents.getURL()).origin);
+  if(view.webContents.ipc)this.listen(view.webContents.ipc,'flowrium:dots-web-notification',(event,key)=>{
+    if(typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key)||!currentNotificationSource())return;
+    const frame=event.senderFrame;
+    const current=()=>currentNotificationSource()&&frame&&frame===view.webContents.mainFrame&&readinessURL(frame.url);
+    if(event.sender!==view.webContents||!current())return;
+    void this.options.receiveNotification?.(key,current)?.catch(error=>this.options.onError?.(error));
+  });
   this.listen(view.webContents,'did-finish-load',()=>{if(own()&&!view.webContents.isDestroyed()){view.webContents.setZoomFactor(DOTS_ZOOM);void this.inspectReadiness().catch(()=>{});}});
   const navigate=(event,value)=>{const url=typeof value==='string'?value:value?.url;if(!internalURL(url)){event.preventDefault();if(own())this.externalRequest(url);}};
   this.listen(view.webContents,'will-navigate',navigate);this.listen(view.webContents,'will-redirect',navigate);
@@ -116,10 +137,23 @@ class DotsView {
   if(!this.presentable())return this.suspend();
   return this.restore();
  }
+ async setNotifications(key,enabled){
+  this.guard();
+  if(key!==this.identity()||typeof enabled!=='boolean')throw Error('현재 Dots 계정의 알림 설정을 확인해 주세요.');
+  await this.options.setNotifications(enabled,()=>this.allowed()&&this.identity()===key);
+  return this.state();
+ }
  resetZoom(){if(this.view&&!this.view.webContents.isDestroyed())this.view.webContents.setZoomFactor(DOTS_ZOOM);}
- reload(){this.guard();if(!this.view||this.owner!==this.identity())throw Error('Dots 탭을 먼저 열어 주세요.');this.error='';this.external=null;this.view.webContents.reload();return this.state();}
+ reload(){
+  this.guard();if(!this.view||this.owner!==this.identity())throw Error('Dots 탭을 먼저 열어 주세요.');
+  this.error='';this.external=null;
+  const contents=this.view.webContents,url=safeURL(contents.getURL());
+  if(url&&['chatgpt.com','www.chatgpt.com'].includes(url.hostname)&&url.pathname==='/'&&!url.search)
+   return contents.loadURL(HOME).then(()=>this.state());
+  contents.reload();return this.state();
+ }
  async openExternal(){this.guard();const owner=this.identity(),url=this.external?.owner===owner?this.external.url:HOME;if(!safeURL(url))throw Error('외부 주소를 확인해 주세요.');await this.options.openExternal(url);if(owner!==this.identity())throw Error('계정이 바뀌었습니다.');this.external=null;return {opened:true};}
  async shutdown(){if(this.closed)return;clearInterval(this.watchdog);this.closed=true;this.destroy();await Promise.allSettled([...this.sessions.values()].map(s=>s.cookies?.flushStore?.()));this.sessions.clear();}
 }
-function registerDotsView(register,options){const runtime=new DotsView(options);register('readDotsState',()=>runtime.state());register('showDotsView',bounds=>runtime.show(bounds));register('hideDotsView',()=>runtime.hide());register('reloadDotsView',()=>runtime.reload());register('openDotsExternal',()=>runtime.openExternal());return runtime;}
+function registerDotsView(register,options){const runtime=new DotsView(options);register('readDotsState',()=>runtime.state());register('setDotsNotifications',(key,enabled)=>runtime.setNotifications(key,enabled));register('showDotsView',bounds=>runtime.show(bounds));register('hideDotsView',()=>runtime.hide());register('reloadDotsView',()=>runtime.reload());register('openDotsExternal',()=>runtime.openExternal());return runtime;}
 module.exports={DotsView,registerDotsView,checkedBounds,internalURL,safeURL,HOME,DOTS_ZOOM,readinessURL};

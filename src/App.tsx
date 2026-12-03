@@ -411,7 +411,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
   const [activities, setActivities] = useState<Record<string, ConversationActivity>>({});
   const [approvals, setApprovals] = useState<FlowriumEvent[]>([]);
   const [deletionTarget,setDeletionTarget]=useState<DeleteTarget|null>(null),[trashOpen,setTrashOpen]=useState(false);
-  const [itemMenu,setItemMenu]=useState<{x:number;y:number;target:DeleteTarget}|null>(null);
+  const [itemMenu,setItemMenu]=useState<{x:number;y:number;target:DeleteTarget;trigger?:HTMLButtonElement}|null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyProject, setHistoryProject] = useState<Project>();
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -597,7 +597,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
     const previous = noticeIds.current;
     noticeIds.current = new Set(attentionState.notifications.map(item=>item.id));
     if (!previous) return;
-    const newest = attentionState.notifications.find(item=>["done","error","update","github-pr"].includes(item.kind) && !item.readAt && !previous.has(item.id));
+    const newest = attentionState.notifications.find(item=>["done","error","update","github-pr","dots"].includes(item.kind) && !item.readAt && !previous.has(item.id));
     if (newest) setCompletionNotice(newest);
   }, [attentionState]);
   async function openPullNotice(notification:WorkflowNotification){
@@ -1146,11 +1146,18 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
       setConnecting(false);
     }
   }
-  async function openPersonalAssistant(){
+  const canOpenDots=(dockProvider??defaultProvider)==='codex'&&connection.authenticated;
+  function openDotsNotice(){
+    if(!connection.authenticated)return;
+    if(providerMode==='sync')setDockProviderOverride('codex');
+    setChatActive(false);setDockFilter('all');setDockOpen(true);
+    setAssistantNavigation(value=>(value||0)+1);
+  }
+  async function openPersonalAssistant(useDots=true){
     if(!api)return;
     const provider=dockProvider??defaultProvider;
     if(provider==='claude'&&!claudeEnabled) return openClaudeSettings();
-    if(provider==='codex'&&connection.authenticated&&connection.dotsEligible){
+    if(useDots&&canOpenDots){
       setChatActive(false);setDockFilter('all');setDockOpen(true);setAssistantNavigation(value=>(value||0)+1);
       return;
     }
@@ -2093,7 +2100,13 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
               <button className="button primary" disabled={deciding[event.requestId || ""]} onClick={()=>decide(event,"accept")}><Check size={14} aria-hidden="true"/>이번 작업 승인</button></div></section>;
           })}</div></div>
         ) : (view==="dashboard"||view==="kickoff"||view==="archive"||view==="outputs"||view==="timeline") ? (
-          <ProjectPortfolio categoryRevision={categoryRevision} onProjectMenu={(event,p)=>itemContext(event,{kind:"project",id:p.id,name:p.name})} view={view} projects={navigation.projects} sessions={projectOnlySessions}
+          <ProjectPortfolio categoryRevision={categoryRevision}
+            openProjectMenuId={itemMenu?.trigger ? itemMenu.target.id : undefined}
+            onProjectMenu={(trigger,p)=>{
+              const anchor=trigger.getBoundingClientRect();
+              setItemMenu(previous=>previous?.trigger===trigger ? null : {x:anchor.left,y:anchor.bottom+3,target:{kind:"project",id:p.id,name:p.name},trigger});
+            }}
+            view={view} projects={navigation.projects} sessions={projectOnlySessions}
             dashboard={{accountRevision:security.state.accountRevision,drafts,decisionSessionIds:dashboardDecisions,workClose:attentionState?.workClose,revealResume,onResumeRevealed:resumeRevealed,onDraft:openDashboardDraft,onSend:sendDashboardDraft}}
             onProjectMove={navigation.move} onRefresh={refreshDashboard}
             onNavigate={setView} onProject={selectProject} onOpenSession={openWork}
@@ -2272,18 +2285,18 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
         <footer className="statusbar"><span><span className={`status-dot ${accountLinked?'online':''}`}/>{accountLinked?'ChatGPT 연결됨':'ChatGPT 연결 전'}</span><ExecutionSummary counts={activeCounts} onSelect={showExecution}/></footer>
       </main>
       <IconTooltips/>
-      <ContextMenu anchor={itemMenu?{x:itemMenu.x,y:itemMenu.y}:null} label="항목 메뉴" onClose={()=>setItemMenu(null)} items={itemMenu?[{id:'open',label:itemMenu.target.kind==='project'?'프로젝트 열기':'대화 열기',onSelect:()=>{const target=itemMenu.target;if(target.kind==='project'){const p=data.projects.find(p=>p.id===target.id);if(p)selectProject(p)}else{const s=data.sessions.find(s=>s.id===target.id);if(s)selectSession(s)}}},...(itemMenu.target.kind==='project'?[{id:'category',label:'카테고리 관리',onSelect:()=>openCategorySettings(itemMenu.target.id)}]:[]),{id:'delete',label:itemMenu.target.kind==='project'?'프로젝트 삭제…':'대화 삭제…',danger:true,disabled:itemMenu.target.kind==='session'?Boolean(activities[itemMenu.target.id]):data.sessions.some(s=>s.projectId===itemMenu.target.id&&Boolean(activities[s.id])),onSelect:()=>setDeletionTarget(itemMenu.target)},{id:'trash',label:'휴지통 열기',onSelect:()=>setTrashOpen(true)}]:[]}/>
+      <ContextMenu anchor={itemMenu} trigger={itemMenu?.trigger} label="항목 메뉴" onClose={()=>setItemMenu(null)} items={itemMenu?[{id:'open',label:itemMenu.target.kind==='project'?'프로젝트 열기':'대화 열기',onSelect:()=>{const target=itemMenu.target;if(target.kind==='project'){const p=data.projects.find(p=>p.id===target.id);if(p)selectProject(p)}else{const s=data.sessions.find(s=>s.id===target.id);if(s)selectSession(s)}}},...(itemMenu.target.kind==='project'?[{id:'category',label:'카테고리 관리',onSelect:()=>openCategorySettings(itemMenu.target.id)}]:[]),{id:'delete',label:itemMenu.target.kind==='project'?'프로젝트 삭제…':'대화 삭제…',danger:true,disabled:itemMenu.target.kind==='session'?Boolean(activities[itemMenu.target.id]):data.sessions.some(s=>s.projectId===itemMenu.target.id&&Boolean(activities[s.id])),onSelect:()=>setDeletionTarget(itemMenu.target)},{id:'trash',label:'휴지통 열기',onSelect:()=>setTrashOpen(true)}]:[]}/>
       <ItemDeleteDialog target={deletionTarget} onClose={()=>setDeletionTarget(null)} onDeleted={reloadItems}/>
       <TrashPanel open={trashOpen} onClose={()=>setTrashOpen(false)} onRestored={reloadItems}/>
 
       <MotionOverlay open={musicOpen} persist onClose={()=>setMusicOpen(false)} label="뮤직" className="music-popup"><header className="utility-popup-heading"><div><Music2 size={20}/><h2>뮤직</h2></div><CloseButton aria-label="뮤직 닫기" onClick={()=>setMusicOpen(false)}/></header><MusicPanel visible={musicPresence.present} locked={security.state.locked}/></MotionOverlay>
-      <AttentionCenter open={attentionOpen} onClose={()=>setAttentionOpen(false)} data={attentionState} sessions={data.sessions} requests={approvals} onOpen={selectSession} onQuestion={openQuestion} onDecisions={()=>{setAttentionOpen(false);setView(visibleProposals(proposals).length?'workflow':'inbox')}} onUpdate={openUpdateSettings} onResume={showWorkResume} onPullRequest={notification=>void openPullNotice(notification)} onRefresh={refreshAttention}/>
+      <AttentionCenter open={attentionOpen} onClose={()=>setAttentionOpen(false)} data={attentionState} sessions={data.sessions} requests={approvals} onOpen={selectSession} onQuestion={openQuestion} onDecisions={()=>{setAttentionOpen(false);setView(visibleProposals(proposals).length?'workflow':'inbox')}} onUpdate={openUpdateSettings} onResume={showWorkResume} onDots={connection.authenticated?openDotsNotice:undefined} onPullRequest={notification=>void openPullNotice(notification)} onRefresh={refreshAttention}/>
       {!dockPresence.present && <button type="button" className="dock-reopen-tab"
         aria-label="대화 패널 펼치기" aria-expanded={false} title="대화 패널 펼치기"
         onClick={() => setDockOpen(true)}>
         <PanelRight size={16} aria-hidden="true"/><span>대화</span>
       </button>}
-      <ConversationDock provider={dockProvider} claudeEnabled={claudeEnabled} onProviderChange={setDockProviderOverride} revealQuestion={Boolean(focusQuestion)} dotsEligible={Boolean(dockProvider!=='claude'&&connection.authenticated&&connection.dotsEligible)} onAssistant={()=>void openPersonalAssistant()} assistantNavigation={assistantNavigation} assistantContent={<DotsPanel active={dockOpen} blocked={settingsOpen||historyOpen||musicOpen||attentionOpen||Boolean(workPopup)||Boolean(deletionTarget)||trashOpen||Boolean(reportDialog)||sidebarOpen||logoutOpen}/>} projectNavigation={projectNavigation} open={dockOpen} chatActive={chatActive} expanded={chatExpanded} onExpand={()=>setChatExpanded(v=>!v)} onClose={()=>setDockOpen(false)} onLeaveChat={()=>setChatActive(false)} projects={panelProjects} categories={categories} onProjectMove={navigation.move} sessions={data.sessions} projectId={projectId} sessionId={sessionId} tabIds={tabIds} onCloseTab={closeConversationTab} tabBusy={creatingConversation||submitting} activities={activities} requests={approvals} proposals={proposals} counts={activeCounts} filter={dockFilter} onFilter={setDockFilter} onOpen={selectSession} onProject={()=>{}} onCreate={(scope,id)=>void startDockConversation(scope,id)} onCreateProject={()=>setView('kickoff')} onSessionMenu={(event,s)=>itemContext(event,{kind:"session",id:s.id,name:s.title})} onProjectMenu={(event,p)=>itemContext(event,{kind:"project",id:p.id,name:p.name})} attentionCount={attentionState?.notifications.filter(n=>!n.readAt).length||0} onDecisions={openDecisions} busy={creatingConversation}>{renderChat()}</ConversationDock>
+      <ConversationDock provider={dockProvider} claudeEnabled={claudeEnabled} onProviderChange={setDockProviderOverride} revealQuestion={Boolean(focusQuestion)} canOpenDots={providerMode==='sync'?canOpenDots:connection.authenticated===true} onAssistant={()=>void openPersonalAssistant()} assistantNavigation={assistantNavigation} assistantContent={<DotsPanel onOpenLocalAssistant={()=>void openPersonalAssistant(false)} active={dockOpen} blocked={settingsOpen||historyOpen||musicOpen||attentionOpen||Boolean(workPopup)||Boolean(deletionTarget)||trashOpen||Boolean(reportDialog)||sidebarOpen||logoutOpen}/>} projectNavigation={projectNavigation} open={dockOpen} chatActive={chatActive} expanded={chatExpanded} onExpand={()=>setChatExpanded(v=>!v)} onClose={()=>setDockOpen(false)} onLeaveChat={()=>setChatActive(false)} projects={panelProjects} categories={categories} onProjectMove={navigation.move} sessions={data.sessions} projectId={projectId} sessionId={sessionId} tabIds={tabIds} onCloseTab={closeConversationTab} tabBusy={creatingConversation||submitting} activities={activities} requests={approvals} proposals={proposals} counts={activeCounts} filter={dockFilter} onFilter={setDockFilter} onOpen={selectSession} onProject={()=>{}} onCreate={(scope,id)=>void startDockConversation(scope,id)} onCreateProject={()=>setView('kickoff')} onSessionMenu={(event,s)=>itemContext(event,{kind:"session",id:s.id,name:s.title})} onProjectMenu={(event,p)=>itemContext(event,{kind:"project",id:p.id,name:p.name})} attentionCount={attentionState?.notifications.filter(n=>!n.readAt).length||0} onDecisions={openDecisions} busy={creatingConversation}>{renderChat()}</ConversationDock>
       <WorkActionPopup kind={workPopup} projects={data.projects.filter(p=>!archived[p.id])} initialProject={view==="overview"?projectId:undefined} onClose={()=>setWorkPopup(null)} onStart={async(record,text,options)=>{await sendWorkRequest(record,text,record.workflow?.kind?workKinds[record.workflow.kind].mode:"plan",options)}} onOpen={selectSession}/>
       <MotionOverlay open={Boolean(reportDialog)} onClose={()=>setReportDialog(undefined)} label={reportDialog==='pause'?'업무 마감':'주간업무보고'} className="report-overlay">
         {reportDialog&&<PortfolioReports key={reportDialog} kind={reportDialog} projects={data.projects.filter(p=>!archived[p.id])} sessions={projectOnlySessions} authenticated={connection.authenticated}
@@ -2300,12 +2313,13 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
         summary:data.sessions.find(item=>item.id===questionNotice.sessionId)?.title || "답변을 기다리는 질문이 있습니다.",
         action:questionNotice.type==="input"?"대화에서 답하기":"대화에서 확인하기",onOpen:()=>openQuestion(questionNotice),onExpire:()=>dismissQuestion(questionNotice)}
         : completionNotice ? {noticeId:completionNotice.id,tone:completionNotice.kind==="error"?"error" as const:"success" as const,
-          title:['update','github-pr'].includes(completionNotice.kind)?completionNotice.title:answerNoticeTitle(completionNotice,data.sessions.find(item=>item.id===completionNotice.sessionId)?.title),
-          summary:noticePreview(completionNotice),action:completionNotice.kind==='github-pr'?'깃허브에서 열기':completionNotice.kind==='update'?'업데이트 열기':'대화 열기',onExpire:()=>setCompletionNotice(undefined),
+          title:['update','github-pr','dots'].includes(completionNotice.kind)?completionNotice.title:answerNoticeTitle(completionNotice,data.sessions.find(item=>item.id===completionNotice.sessionId)?.title),
+          summary:noticePreview(completionNotice),action:completionNotice.kind==='dots'?'개인 비서 열기':completionNotice.kind==='github-pr'?'깃허브에서 열기':completionNotice.kind==='update'?'업데이트 열기':'대화 열기',onExpire:()=>setCompletionNotice(undefined),
           onOpen:()=>{
             const owner=data.sessions.find(item=>item.id===completionNotice.sessionId);
             if(completionNotice.kind==='github-pr'){void openPullNotice(completionNotice);setCompletionNotice(undefined);return;}
-            if(completionNotice.kind==="update")openUpdateSettings();
+            if(completionNotice.kind==="dots")openDotsNotice();
+            else if(completionNotice.kind==="update")openUpdateSettings();
             else if(owner)selectSession(owner);
             else setAttentionOpen(true);
             void api?.workflowAction({action:"read",ids:[completionNotice.id]}).then(refreshAttention).catch(fail);

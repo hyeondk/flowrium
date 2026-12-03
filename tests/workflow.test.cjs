@@ -255,3 +255,20 @@ test('신규 앱 버전 알림은 계정 기록에 한 번만 추가되고 설�
   update={status:'current',currentVersion:'261120_02'};
   assert.equal((await s.reload()).notifications.length,0);
 });
+
+test('Dots 웹 알림은 계정별로 선택하고 중복과 삭제한 알림을 다시 발송하지 않는다',async t=>{
+  const sent=[],f=await setup(t,{notify:n=>sent.push(n)});
+  const key='a'.repeat(64), next='b'.repeat(64), current=()=>true;
+  const send=key=>f.workflow.receiveDotsNotification(key,current);
+  await send(key);assert.equal(sent.length,0);
+  await f.workflow.setDotsNotifications(true,current);await send(key);await send(key);
+  assert.equal(sent.length,1);assert.equal(sent[0].kind,'dots');
+  await f.workflow.action({action:'deleteNotifications',ids:[sent[0].id]});
+  await f.reload();await send(key);assert.equal(sent.length,1);
+  await f.workflow.receiveDotsNotification(next,()=>false);assert.equal(sent.length,1);
+  f.changeAccount(1);assert.equal(f.workflow.dotsNotificationsEnabled(),false);
+  await send(next);assert.equal(sent.length,1);
+  f.changeAccount(0);await f.workflow.state();assert.equal(f.workflow.dotsNotificationsEnabled(),true);
+  await send(next);assert.equal(sent.length,2);
+  await f.workflow.setDotsNotifications(false,current);await send('c'.repeat(64));assert.equal(sent.length,2);
+});

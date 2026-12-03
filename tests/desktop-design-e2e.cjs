@@ -455,7 +455,21 @@ async function run(){
     await expect(rail.locator('.assistant-entry,.header-music,.header-decisions')).toHaveCount(0);
     const assistantEntry=page.locator('.workspace-utilities .assistant-entry');
     await expect(assistantEntry).toBeVisible();
+    // Supply a signed-in Plus workspace without Dots access without visiting a live account.
+    await app.evaluate(({session})=>{
+      const fromPartition=session.fromPartition.bind(session),configured=new Set();
+      session.fromPartition=(name,...args)=>{
+        const target=fromPartition(name,...args);
+        if(name.startsWith('persist:flowrium-dots-')&&!configured.has(name)){
+          configured.add(name);
+          target.protocol.handle('https',()=>new Response('<p>이 계정에서 Dots를 이용할 수 없습니다.</p>',{headers:{'content-type':'text/html; charset=utf-8'}}));
+        }
+        return target;
+      };
+    });
     await assistantEntry.click();
+    await page.getByRole('region',{name:'Dots 공식 화면'}).waitFor();
+    await page.getByRole('button',{name:'Flowrium 기본 비서 열기'}).click();
     await page.waitForFunction(async()=> (await window.flowrium.bootstrap()).sessions.some(s=>s.generalAssistant));
     await expect(page.locator('.conversation-dock .session-heading h2')).toHaveText('개인 비서');
     const generalHeadingGap=await page.locator('.conversation-dock .session-heading').evaluate(heading=>
@@ -463,7 +477,6 @@ async function run(){
     assert(generalHeadingGap>=4.5,'일반 대화 종류와 제목 사이 간격');
     const ids=await page.evaluate(async()=>{const api=window.flowrium;return Promise.all([api.openGeneralAssistant(),api.openGeneralAssistant()].map(p=>p.then(s=>s.id)))});
     assert.equal(ids[0],ids[1]);assert.equal(await page.getByRole('region',{name:'Dots 공식 화면'}).count(),0);
-    assert(await page.evaluate(async()=>{try{await window.flowrium.showDotsView({x:20,y:60,width:300,height:400});return false}catch{return true}}));
     await page.locator('.workspace-side').getByRole('button',{name:'설정',exact:true}).click();const dialog=page.getByRole('dialog',{name:'설정',exact:true});
     await dialog.waitFor();
     await expect(dialog.locator('[data-settings-target]')).toHaveText(['일반','카테고리 관리','보안','휴대폰','음성','계정과 모델','화면']);

@@ -8,7 +8,7 @@ const {settledLayout}=require('./shell-test-helpers.cjs');
 
 async function verifyCardReorder(page, cards) {
   const selector = '.pf-project-entries [data-project-sort-id]';
-  const ids = await cards.locator('button').evaluateAll(rows=>rows.map(row=>row.dataset.projectSortId));
+  const ids = await cards.locator('[data-project-sort-id]').evaluateAll(rows=>rows.map(row=>row.dataset.projectSortId));
   const [first,second,third,last]=ids;
   const card=id=>cards.locator('[data-project-sort-id="'+id+'"]');
   const currentOrder=expected=>page.waitForFunction(({selector,expected})=>
@@ -65,9 +65,10 @@ async function verifyCardReorder(page, cards) {
     await client.send('Emulation.setTouchEmulationEnabled',{enabled:false});
     await client.detach();
   }
-  await card(first).focus();await page.keyboard.press('Alt+ArrowRight');
+  const openButton=card(first).locator('.pf-project-entry');
+  await openButton.focus();await page.keyboard.press('Alt+ArrowRight');
   await currentOrder([second,first,third,last]);await settle();
-  assert(await card(first).evaluate(node=>node===document.activeElement),'키보드로 이동해도 카드 초점을 유지');
+  assert(await openButton.evaluate(node=>node===document.activeElement),'키보드로 이동해도 카드 초점을 유지');
   await page.keyboard.press('Alt+ArrowLeft');await currentOrder(ids);await settle();
   console.log('대시보드 카드 / 2차원 포인터 추종 / 이웃 카드 자리 확보 / Escape 복귀 / 마우스·터치 드롭과 키보드 재정렬 통과');
 }
@@ -98,7 +99,8 @@ async function main() {
     const cards = page.locator('.pf-project-entries');
     const recent = page.locator('.pf-recent-cards');
     const summary = page.locator('.pf-dashboard-summary');
-    await cards.locator('button').nth(3).waitFor();
+    const entries=cards.locator('.pf-project-entry');
+    await entries.nth(3).waitFor();
     assert.equal(await page.locator('.dashboard-back').count(),0);
     const cols = list => list.evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length);
     assert.equal(await cols(cards),3);
@@ -117,7 +119,7 @@ async function main() {
     }));
     assert(recentGeometry.every(row=>row.height>=46&&row.height<=52&&row.border>=.5&&
       row.border<=Math.max(1,row.devicePixel)+.05&&row.radius==='8px'),JSON.stringify(recentGeometry));
-    const geometry = await cards.locator('button').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().top));
+    const geometry = await entries.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().top));
     assert.deepEqual(geometry.slice(0,3),[geometry[0],geometry[0],geometry[0]]);
     assert(geometry[3]>geometry[2]);
     await verifyCardReorder(page,cards);
@@ -135,11 +137,32 @@ async function main() {
     assert(innerBorder===0&&outerBorder>=.5&&outerBorder<=Math.max(1,searchBorders.devicePixel)+.05,JSON.stringify(searchBorders));
     await search.focus();
     assert.equal(await search.evaluate(n=>getComputedStyle(n).boxShadow),'none');
-    assert.notEqual(await search.evaluate(n=>getComputedStyle(n.parentElement).boxShadow),'none');
-    await search.fill('산책');assert.equal(await cards.locator('button').count(),1);
+    assert.equal(await search.evaluate(n=>getComputedStyle(n.parentElement).boxShadow),'none');
+    await search.fill('산책');assert.equal(await entries.count(),1);
     await search.fill('');
-    const card = cards.getByRole('button',{name:/산책 안내서/});
+    const card = entries.filter({hasText:'산책 안내서'});
+    const settings = cards.getByRole('button',{name:'산책 안내서 프로젝트 설정',exact:true});
+    const menu = page.getByRole('menu',{name:'항목 메뉴',exact:true});
+    assert.equal(await cards.locator('.pf-project-settings').count(),await entries.count());
     await card.click({button:'right'});
+    assert.equal(await menu.count(),0,'보조 클릭은 프로젝트 메뉴를 열지 않음');
+    await settings.click();
+    await menu.waitFor();
+    assert.equal(await settings.getAttribute('aria-expanded'),'true');
+    assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),
+      ['프로젝트 열기','카테고리 관리','프로젝트 삭제…','휴지통 열기']);
+    await settings.click();
+    await menu.waitFor({state:'hidden'});
+    await settings.focus();await page.keyboard.press('Space');
+    await menu.getByRole('menuitem',{name:'프로젝트 열기',exact:true}).waitFor();
+    await page.keyboard.press('Escape');
+    await menu.waitFor({state:'hidden'});
+    assert(await settings.evaluate(button=>button===document.activeElement));
+    await page.keyboard.press('Enter');
+    await menu.waitFor();
+    const anchorBounds=await settings.boundingBox(),menuBounds=await menu.boundingBox();
+    assert(menuBounds.x>0 && (menuBounds.y>=anchorBounds.y || menuBounds.y+menuBounds.height<=anchorBounds.y+1),
+      '키보드로 열어도 버튼에 맞춰 메뉴를 배치');
     await page.getByRole('menuitem',{name:'카테고리 관리'}).click();
     const editor = page.getByRole('region',{name:'프로젝트 카테고리 관리'});
     const input = editor.getByRole('combobox',{name:'카테고리 이름',exact:true});
@@ -191,7 +214,7 @@ async function main() {
     await input.press('Tab');assert.equal(await categoryOptions.count(),0);
     await page.getByRole('button',{name:'설정 닫기',exact:true}).click();
     await page.getByRole('button',{name:/미분류 \/ 카테고리 관리/}).waitFor();
-    console.log('대시보드 실제 앱 확인 / 한 줄 요약 '+summaryGeometry.height+'px / 프로젝트 3열 / 최근 업무 2열 테두리 '+recentGeometry[0].height+'px / 검색 외곽선과 초점 및 필터 / 앞쪽 카테고리 배지 / 좁은 화면 넘침 없음 / 우클릭 분류 저장 / 재실행 보존 / 프로젝트 설정에서 미분류 복귀 통과');
+    console.log('대시보드 실제 앱 확인 / 한 줄 요약 '+summaryGeometry.height+'px / 프로젝트 3열 / 최근 업무 2열 테두리 '+recentGeometry[0].height+'px / 검색 외곽선과 초점 및 필터 / 앞쪽 카테고리 배지 / 좁은 화면 넘침 없음 / 우클릭 메뉴 제거 / 프로젝트 설정 버튼과 키보드 조작 / 카테고리 저장 및 재실행 보존 통과');
   } finally {
     await app?.close();
     await fs.rm(temp,{recursive:true,force:true,maxRetries:3});

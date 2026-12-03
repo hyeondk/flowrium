@@ -162,7 +162,6 @@ export interface ConnectionStatus {
   authenticated: boolean;
   accountLabel?: string;
   accountPlan?: string;
-  dotsEligible?: boolean;
   cliPath?: string;
   error?: string;
 }

@@ -19,7 +19,7 @@ const publicWhileLocked = new Set(["securityState", "unlockSecurity"]);
 const accountCommands = new Set([
   "repositoryAccessAction",
   "projectShortcutAction",
-  "showDotsView", "reloadDotsView", "openDotsExternal",
+  "showDotsView", "setDotsNotifications", "reloadDotsView", "openDotsExternal",
   "trashAction", "deleteSession",
   "codexTransferAction", "listClaudeCodeSessions", "importClaudeCodeSessions", "openClaudeCodeSession",
   "reactMessage", "migrationAction", "readProjectPorts", "projectPortsAction",
@@ -398,7 +398,7 @@ function registerSecurity(
 ) {
   const approvals = new Map();
   let accountRevision = security.accountRevision;
-  let screenLocked = false;
+  let screenLocked = powerMonitor.getSystemIdleState?.(1) === "locked";
   function onSecurityState(state) {
     if (state.accountRevision !== accountRevision) controller.cancelStructuredAnalyses?.();
     else if (state.locked) controller.cancelStructuredAnalyses?.({backgroundOnly:true});
@@ -607,6 +607,7 @@ function registerSecurity(
   controller.on("event", observe);
   return {
     checkIdle,
+    isScreenLocked: () => screenLocked,
     stop() {
       clearInterval(idleTimer);
       powerMonitor.off("suspend", onSuspend);

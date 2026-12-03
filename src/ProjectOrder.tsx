@@ -64,19 +64,19 @@ export function useProjectOrder(projects:Project[], connected:boolean, onCatalog
 
 type Grip = {
   id:string; x:number; y:number; startX:number; startY:number; pointerId:number;
-  row:HTMLButtonElement; list:HTMLElement;
+  row:HTMLElement; handle:HTMLButtonElement; list:HTMLElement;
   timer?:ReturnType<typeof setTimeout>; frame?:number;
   scroll?:HTMLElement; stopTouch:()=>void;
   origin?:Slot; phase:'pressing'|'moving'|'settling';
   target:string;
   painted?:{x:number;y:number;scroll:number};
-  rows:HTMLButtonElement[];
+  rows:HTMLElement[];
 };
 
-type Slot = {row:HTMLButtonElement;id:string;x:number;y:number;width:number;height:number};
+type Slot = {row:HTMLElement;id:string;x:number;y:number;width:number;height:number};
 const motionDuration=220;
 
-function slots(list:HTMLElement,rows:HTMLButtonElement[]):Slot[] {
+function slots(list:HTMLElement,rows:HTMLElement[]):Slot[] {
   const bounds=list.getBoundingClientRect();
   const left=bounds.left+list.clientLeft-list.scrollLeft;
   const top=bounds.top+list.clientTop-list.scrollTop;
@@ -153,7 +153,7 @@ export function useProjectGrip(projects:Project[], move:MoveProject, axis:'list'
     clearTimeout(g.timer);
     if(g.frame!==undefined)cancelAnimationFrame(g.frame);
     g.stopTouch();
-    if(g.row.hasPointerCapture(g.pointerId))g.row.releasePointerCapture(g.pointerId);
+    if(g.handle.hasPointerCapture(g.pointerId))g.handle.releasePointerCapture(g.pointerId);
   }
   function stop() {
     const g=grip.current;
@@ -207,18 +207,20 @@ export function useProjectGrip(projects:Project[], move:MoveProject, axis:'list'
     if(event.button!==0 || !event.isPrimary || projects.length<2 || grip.current?.phase==='settling')return;
     stop();
     suppress.current='';
-    const row=event.currentTarget, x=event.clientX,y=event.clientY, pointerId=event.pointerId;
+    const handle=event.currentTarget, x=event.clientX,y=event.clientY, pointerId=event.pointerId;
+    const row=handle.closest<HTMLElement>('[data-project-sort-id]');
+    if(!row)return;
     const list=row.parentElement;
     if(!list?.classList.contains('project-order-list'))return;
-    const rows=[...list.querySelectorAll<HTMLButtonElement>(':scope > [data-project-sort-id]')];
+    const rows=[...list.querySelectorAll<HTMLElement>(':scope > [data-project-sort-id]')];
     const touch=(e:TouchEvent)=>{if(grip.current?.phase==='moving' && e.cancelable)e.preventDefault();};
     row.addEventListener('touchmove',touch,{passive:false});
-    const g:Grip={row,list,rows,id,x,y,startX:x,startY:y,pointerId,target:id,phase:'pressing',stopTouch:()=>row.removeEventListener('touchmove',touch),timer:setTimeout(()=>{
+    const g:Grip={row,handle,list,rows,id,x,y,startX:x,startY:y,pointerId,target:id,phase:'pressing',stopTouch:()=>row.removeEventListener('touchmove',touch),timer:setTimeout(()=>{
       if(grip.current!==g)return;
       if(!row.isConnected || row.closest('[inert]')){stop();return;}
       g.origin=slots(list,rows).find(slot=>slot.row===row);
       if(!g.origin)return;
-      try{row.setPointerCapture(pointerId);}catch{stop();return;}
+      try{handle.setPointerCapture(pointerId);}catch{stop();return;}
       let scroll:HTMLElement|null=list;
       while(scroll && (scroll.scrollHeight<=scroll.clientHeight || !/(auto|scroll)/.test(getComputedStyle(scroll).overflowY))) scroll=scroll.parentElement;
       g.scroll=scroll||undefined;
@@ -229,11 +231,12 @@ export function useProjectGrip(projects:Project[], move:MoveProject, axis:'list'
     },320)};
     grip.current=g;
   }
-  function keyboardTarget(row:HTMLButtonElement,index:number,key:string) {
+  function keyboardTarget(handle:HTMLButtonElement,index:number,key:string) {
     if(axis!=='grid'||key==='ArrowLeft'||key==='ArrowRight')return projects[index+(['ArrowLeft','ArrowUp'].includes(key)?-1:1)]?.id;
-    const list=row.parentElement;
+    const row=handle.closest<HTMLElement>('[data-project-sort-id]');
+    const list=row?.parentElement;
     if(!list)return;
-    const column=slots(list,[...list.querySelectorAll<HTMLButtonElement>(':scope > [data-project-sort-id]')]);
+    const column=slots(list,[...list.querySelectorAll<HTMLElement>(':scope > [data-project-sort-id]')]);
     const at=column.find(slot=>slot.row===row);
     if(!at)return;
     const rows=column.filter(slot=>key==='ArrowUp'?slot.y<at.y:slot.y>at.y);

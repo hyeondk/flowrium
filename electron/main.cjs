@@ -291,7 +291,10 @@ async function launch() {
   dotsRuntime=require('./dots-view.cjs').registerDotsView(register,{
     getWindow:()=>window,accountRevision:()=>security.accountRevision,
     ownerHash:()=>security.data.accountOwner||'unverified:'+security.accountRevision,
-    canShow:()=>controller?.client.ready===true&&controller.status.dotsEligible===true&&!quitting&&!migrationTransition&&!importRestartRequired&&!security.locked&&!security.loggingOut&&!updater?.isInstalling()&&!migration?.busy&&!codexTransfer?.isBusy()&&!controller?.trashRuntime?.isBusy(),
+    canShow:()=>securityRuntime?.isScreenLocked()===false&&controller?.client.ready===true&&controller.status.authenticated===true&&!quitting&&!migrationTransition&&!importRestartRequired&&!security.locked&&!security.loggingOut&&!updater?.isInstalling()&&!migration?.busy&&!codexTransfer?.isBusy()&&!controller?.trashRuntime?.isBusy(),
+    notificationsEnabled:()=>Boolean(codexTrustOwner())&&workflowRuntime?.dotsNotificationsEnabled()===true,
+    setNotifications:(enabled,current)=>workflowRuntime.setDotsNotifications(enabled,()=>Boolean(codexTrustOwner())&&current()),
+    receiveNotification:(key,current)=>workflowRuntime.receiveDotsNotification(key,current),
     openExternal:url=>shell.openExternal(url),
   });
   const canFinishVoiceSettings=()=>!migrationTransition&&!importRestartRequired&&!security.locked&&!security.loggingOut&&!updater?.isInstalling();
