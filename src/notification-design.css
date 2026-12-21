@@ -71,7 +71,11 @@
 .attention-row-actions .attention-remove:hover:not(:disabled) {background:var(--notice-alert-fill);}
 .attention-error {color:var(--danger);margin:0 0 8px;font-size:12px;}
 @media(max-width:480px) {
+ .attention-drawer {inset-inline:var(--space-8);inline-size:auto;}
  .attention-popup .attention-item {grid-template-columns:auto minmax(0,1fr);grid-template-areas:"check body" ". actions" ". meta";padding-inline:var(--space-8);}
+ .attention-item-meta {flex-wrap:nowrap;}
+ .attention-popup .attention-item-meta time {min-inline-size:0;white-space:normal;}
+ .attention-popup .attention-open-label {flex:none;white-space:nowrap;}
  .attention-row-actions {justify-self:end;}
  .flow-question-notice {padding:var(--space-8);}
 }
