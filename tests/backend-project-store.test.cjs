@@ -106,6 +106,34 @@ test("과거 개정 본문은 메모리에 누적하지 않고 파일이 바뀌�
   await assert.rejects(repository.inspect(false),/기록 형식/);
 });
 
+test("앱을 다시 열면 검증한 개정만 재사용하고 이전 기록의 변경을 감지한다", async t => {
+  const {store, directory, project, session} = await fixture(t);
+  for (const value of ["이전 기록", "중간 기록", "최신 기록"]) {
+    store.session(session.id).messages.push(message(value));
+    await store.save();
+  }
+  const repository = store.repositories.get(project.id);
+  const read = t.mock.method(ProjectStore.prototype, "readRevision");
+  const reopened = await ProjectStore.open(directory, project.id, store.revisionIndexDirectory);
+  assert.equal(read.mock.callCount(), 1);
+  assert.equal(reopened.saved.get(session.id).messages.at(-1).text, "최신 기록");
+  assert.equal(read.mock.calls[0].arguments[2], repository.heads.get(session.id));
+
+  // An unusable local index is rebuilt from original records.
+  await fs.writeFile(repository.revisionIndex, "[]");
+  const rebuilt = await ProjectStore.open(directory, project.id, store.revisionIndexDirectory);
+  assert.equal(rebuilt.heads.get(session.id), reopened.heads.get(session.id));
+  assert.equal(read.mock.callCount(), 6);
+
+  const first = [...rebuilt.revisionHeaders.values()].find(row => !row.parentRevision);
+  const original = path.join(rebuilt.history, first.name);
+  const originalStat = await fs.stat(original);
+  const originalBody = await fs.readFile(original, "utf8");
+  await fs.writeFile(original, originalBody.replace('"messages":[]', '"messages":{}'));
+  await fs.utimes(original, originalStat.atime, originalStat.mtime);
+  await assert.rejects(ProjectStore.open(directory, project.id, store.revisionIndexDirectory), /대화 형식/);
+});
+
 test("대화 본문은 선택한 프로젝트에만 저장하고 다른 경로의 컴퓨터에서 복원한다", async (t) => {
   const { root, directory, store, project, session } = await fixture(t);
   const saved = store.session(session.id);

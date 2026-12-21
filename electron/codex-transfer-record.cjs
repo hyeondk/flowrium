@@ -30,6 +30,7 @@ function importedSession({ project, data, existing, targetId, mode, ownerHash, d
   return session;
 }
 function checkImportSize(session) {
-  if(Buffer.byteLength(JSON.stringify(session,null,2))>120*1024*1024) throw Error('대화의 표시 기록이 120MB를 넘었습니다. 원문은 보관했으며 대화 본문을 잘라서 저장하지 않았습니다.');
+  const limit=120*1024*1024;
+  if(D.prettyJSONSize(session,limit)>limit) throw Error('대화의 표시 기록이 120MB를 넘었습니다. 원문은 보관했으며 대화 본문을 잘라서 저장하지 않았습니다.');
 }
 module.exports = { importedSession, checkImportSize };

@@ -128,10 +128,12 @@ async function verifyCommandDrafts(page,store,finished,model,modelCommand,trace,
  const candidate=page.locator('.mobile-followup');
  const expected='작업 내역 위쪽을 읽는 중에 테스트용 작업 이벤트를 연속으로 넣고, 현재 작업 줄과 읽던 위치가 밀리지 않는지 확인하는 회귀 테스트를 추가해줘';
  const writes=[];
+ let recommendations=0;
  const record=req=>{
   if(req.url().endsWith('/api/mobile/call')) {
    const method=req.postDataJSON()?.method;
    if(method==='send'||method==='workflowAction')writes.push(method);
+   if(method==='readChatRecommendation')recommendations++;
   }
  };
  const setModelEnabled=async enabled=>{
@@ -168,6 +170,33 @@ async function verifyCommandDrafts(page,store,finished,model,modelCommand,trace,
   await candidate.filter({hasText:modelCommand.prompt}).waitFor({timeout:8000});
   const elapsed=Date.now()-started;
   assert(elapsed<10000);
+  async function changePreference(label,value) {
+   const release=Promise.withResolvers();
+   const waitForSave=async route=>{
+    if(route.request().postDataJSON()?.method==='setMobileChatModel')await release.promise;
+    await route.continue();
+   };
+   const callRoute='**/api/mobile/call';
+   await page.route(callRoute,waitForSave);
+   const isSave=req=>req.url().endsWith('/api/mobile/call')&&req.postDataJSON()?.method==='setMobileChatModel';
+   const started=page.waitForRequest(isSave);
+   const finished=page.waitForResponse(response=>isSave(response.request()));
+   try {
+    await page.getByLabel(label,{exact:true}).selectOption(value);
+    await started;
+    assert.equal(await candidate.count(),1,'모델과 수준을 저장하는 동안 기존 추천을 계속 표시한다');
+    assert.match(await candidate.textContent(),new RegExp(modelCommand.prompt));
+   } finally {
+    release.resolve();
+    assert((await finished).ok());
+    await page.unroute(callRoute,waitForSave);
+   }
+   await page.getByLabel(label,{exact:true}).waitFor();
+   await page.waitForFunction(name=>!document.querySelector(`select[data-chat-control="${name}"]`)?.disabled,label);
+   assert.equal(recommendations,1,'모델과 수준 변경은 같은 추천의 재요청을 만들지 않는다');
+  }
+  await changePreference('이 채팅의 모델','test-model');
+  await changePreference('이 채팅의 추론 수준','high');
   await input.focus();await input.press('Tab');
   assert.equal(await source.inputValue(),modelCommand.prompt);
   await input.fill('정산표에서 결제 수수료 누락분만 별도 표로 저장해줘');

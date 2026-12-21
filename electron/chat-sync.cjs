@@ -1,4 +1,5 @@
 const D = require('./codex-transfer-data.cjs');
+const { isDeepStrictEqual } = require('node:util');
 const { samePath } = require('./path-boundary.cjs');
 const { UUID } = require('./project-store.cjs');
 const {withLiveTurn}=require('./mobile/live-turn.js');
@@ -125,7 +126,7 @@ function mergeNative(local, incoming) {
 async function refreshNative(runtime, session, cwd, context, thread) {
   const id = session.threadId;
   if (deferred(runtime, session)) return { sync: 'deferred' };
-  const snapshot = await runtime.snapshot(id, cwd, false, context, thread);
+  const snapshot = await runtime.snapshot(id, cwd, false, context, thread,{archive:false});
   guardSession(runtime, session, id, context);
   if (snapshot.active) return { sync: 'active' };
   if (deferred(runtime,session)) return { sync: 'deferred' };
@@ -147,7 +148,7 @@ async function refreshNative(runtime, session, cwd, context, thread) {
     guardSession(runtime, session, id, context);
     if(nativeSyncBlocked(runtime,session))return {sync:'deferred'};
     const merged=mergeNative(session.messages,incoming);
-    if(JSON.stringify(merged)===JSON.stringify(session.messages))return {sync:'current'};
+    if(isDeepStrictEqual(merged,session.messages))return {sync:'current'};
     const oldMessages = session.messages, oldDate = session.updatedAt;
     session.messages = merged;
     const appliedDate = [oldDate, D.at(snapshot.thread.updatedAt)].sort().at(-1);
@@ -193,7 +194,7 @@ async function mirrorActiveTurn(runtime,session,latest,cwd,context){
     const before=existing.get(merged[i].id);
     if(before&&before.text.length>merged[i].text.length&&before.text.startsWith(merged[i].text))merged[i]=before;
   }
-  const changed=JSON.stringify(merged)!==JSON.stringify(saved);
+  const changed=!isDeepStrictEqual(merged,saved);
   const now=Date.now();
   // The detached reader reports interruption before the original writer has
   // published its completion. Keep working while the source has recent activity.
@@ -245,7 +246,7 @@ async function importedTailUnchanged(runtime,session,latest,cwd,context){
   });
   guardSession(runtime,session,latest.thread.id,context);
   // Attachment bytes and records are reconciled by the complete refresh.
-  return !part.attachments.length && JSON.stringify(mergeNative(saved,part.messages))===JSON.stringify(saved);
+  return !part.attachments.length && isDeepStrictEqual(mergeNative(saved,part.messages),saved);
 }
 
 async function syncSession(runtime, sessionId, force, background) {
@@ -253,7 +254,7 @@ async function syncSession(runtime, sessionId, force, background) {
   if (runtime.isBusy()) return { sync: 'deferred' };
   if (!session.threadId && session.codexLink?.mode==='linked') {
     if (deferred(runtime,session)) return {sync:'deferred'};
-    try { await runtime.refresh(session.id,{background:true}); }
+    try { await runtime.refresh(session.id,{background:true,skipResult:true}); }
     catch(error) { if(error.code==='NATIVE_SYNC_DEFERRED')return {sync:'deferred'};throw error; }
   }
   if (!session.threadId && deferred(runtime,session)) return {sync:'deferred'};
@@ -281,7 +282,7 @@ async function syncSession(runtime, sessionId, force, background) {
     return {sync:'current'};
   }
   if (session.codexLink) {
-    try { await runtime.refresh(session.id, { externalFinished: true }); }
+    try { await runtime.refresh(session.id, { externalFinished: true, skipResult:true }); }
     catch (error) {
       if (error.code === 'THREAD_ACTIVE') return { sync: 'active' };
       if (error.code === 'NATIVE_SYNC_DEFERRED') return { sync: 'deferred' };

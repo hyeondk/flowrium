@@ -1,8 +1,8 @@
-const {addTrustedFixtureProject, backendFixtureAccount} = require('./project-trust-fixture.cjs');
+const {addTrustedFixtureProject, backendFixtureAccount, setFixtureAccountLinked} = require('./project-trust-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const {randomUUID} = require('node:crypto');
+const {createHash,randomUUID} = require('node:crypto');
 const {_electron} = require('playwright');
 const {Store} = require('../electron/store.cjs');
 const {editorValue,openConversation, composer, settledLayout,waitForCodexConnection} = require('./shell-test-helpers.cjs');
@@ -48,7 +48,7 @@ async function verifyFollowupTiming() {
     const store = new Store(path.join(dir,'profile'));
     await store.load();
     const project = await addTrustedFixtureProject(store, projectDir, {account: backendFixtureAccount});
-    const add = (title, user, text) => store.createSession(project.id, {title, messages:[
+    const add = (title, user, text, projectId=project.id) => store.createSession(projectId, {title, messages:[
       {id:randomUUID(),role:'user',text:user,createdAt:new Date().toISOString()},
       {id:randomUUID(),role:'assistant',text,createdAt:new Date().toISOString()},
     ]});
@@ -61,6 +61,12 @@ async function verifyFollowupTiming() {
       '이어서 여러 줄로 작성한 메시지를 보내 주시면, 제가 받았을 때도 줄바꿈이 유지되는지 확인해 볼까요?');
     const model = await add('주문 정산에서 찾은 다음 작업','정산표 항목에 맞게 검토해줘',
       '반품과 쿠폰은 서로 다른 열로 들어 있습니다. 결제 수수료가 빠진 주문도 있었습니다.');
+    store.conversations.getOwner=()=>createHash('sha256').update('flowrium-account:'+backendFixtureAccount.toLowerCase()).digest('hex');
+    const scoped=[];
+    for(const [scope,title] of [['general','일반 대화의 정산 추천'],['integrated','통합 채팅의 정산 추천']]){
+      const scopeProject=await store.conversations.ensure(scope);
+      scoped.push(await add(title,model.messages[0].text,model.messages[1].text,scopeProject.id));
+    }
     const retained = await add('이전 중계가 남은 설치','기존 QR을 다시 안 찍어도 되도록 유지하고 이전 빌드 파일을 지워줘.',
       '새 설치 파일은 공개했습니다. 직전 버전 복구본과 현재 아이폰 중계가 사용 중인 이전 빌드의 실행 파일은 유지했습니다. 추가 조치가 필요한 사항은 없습니다.');
     const waiting = await add('후속 작업 대기','기기 분류표의 누락을 살펴봐 주세요.',
@@ -72,8 +78,9 @@ async function verifyFollowupTiming() {
     ]});
     const fresh = await store.createSession(project.id,{title:'새 작업'});
     await store.saveSettings({codexPath:path.join(__dirname,'continuation-fake-codex.cjs'),model:'test-model'});
+    await setFixtureAccountLinked(path.join(dir,'profile'));
     await fs.writeFile(trace,'');
-    const env = {...process.env, FLOWRIUM_TEST_FOLLOWUP_TRACE:trace, FLOWRIUM_TEST_FOLLOWUP_ANSWER:answer,
+    const env = {...process.env, FLOWRIUM_TEST_CHAT_MODELS:'1', FLOWRIUM_TEST_FOLLOWUP_TRACE:trace, FLOWRIUM_TEST_FOLLOWUP_ANSWER:answer,
       FLOWRIUM_TEST_FOLLOWUP_MODEL:JSON.stringify(modelCommand),
       FLOWRIUM_USER_DATA:path.join(dir,'profile'), CODEX_HOME:path.join(dir,'codex')};
     delete env.ELECTRON_RUN_AS_NODE;
@@ -194,12 +201,73 @@ async function verifyFollowupTiming() {
     const modelStarted=Date.now();
     await accept.filter({hasText:modelCommand.prompt}).waitFor({timeout:10000});
     assert(Date.now()-modelStarted<10000);
+    await app.evaluate(({BrowserWindow,ipcMain})=>{
+      const channel='flowrium:editConversation';
+      const original=ipcMain._invokeHandlers.get(channel);
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel,async(event,session,input)=>{
+        const saved=await original(event,session,input);
+        if(input.action==='model') {
+          const paused=new Promise(resolve=>{globalThis.releaseFollowupModelSave=resolve;});
+          // 모델 변경을 다른 화면에서도 받으면 같은 메시지가 새 객체로 전달된다.
+          BrowserWindow.getAllWindows()[0].webContents.send('flowrium:event',{type:'session',sessionId:session,session:saved});
+          await paused;
+        }
+        return saved;
+      });
+    });
+    async function checkPreferenceUpdate(saves) {
+      try {
+        await page.waitForFunction(expected=>window.followupSaves===expected,saves);
+        await page.waitForFunction(()=>document.querySelector('.followup-accept')?.disabled===true);
+        assert.equal(await input.getAttribute('data-placeholder'),modelCommand.prompt);
+        assert.equal(await accept.locator('span').textContent(),modelCommand.prompt);
+      } finally {
+        await app.evaluate(()=>globalThis.releaseFollowupModelSave?.());
+      }
+      await page.waitForFunction(()=>document.querySelector('.followup-accept')?.disabled===false);
+      assert.equal(await page.evaluate(()=>window.followupReloaded),false,'모델과 수준을 저장할 때 추천 진행률을 다시 표시하지 않는다');
+    }
+    async function verifyPreferenceChanges() {
+      await page.evaluate(()=>{
+        window.followupReloaded=false;
+        window.followupSaves=0;
+        const stopEvents=window.flowrium.onEvent(event=>{
+          if(event.type==='session'&&event.session?.preferences?.model==='gpt-6.1-sol')window.followupSaves++;
+        });
+        const monitor=new MutationObserver(()=>{
+          if(document.querySelector('.followup-progress'))window.followupReloaded=true;
+        });
+        monitor.observe(document.querySelector('.composer'),{subtree:true,childList:true,attributes:true});
+        window.stopFollowupMonitor=()=>{monitor.disconnect();stopEvents();};
+      });
+      try {
+        await page.getByRole('combobox',{name:'이 채팅의 모델',exact:true}).click();
+        await page.getByRole('listbox',{name:'이 채팅의 모델',exact:true}).getByRole('option',{name:'GPT-6.1 Sol',exact:true}).click();
+        await checkPreferenceUpdate(1);
+        await page.getByRole('button',{name:'Reasoning and speed',exact:true}).click();
+        const effort=page.getByRole('slider',{name:'Reasoning effort',exact:true});
+        await effort.press('End');
+        await checkPreferenceUpdate(2);
+        await effort.press('Escape');
+      } finally {
+        await page.evaluate(()=>window.stopFollowupMonitor());
+      }
+    }
+    await verifyPreferenceChanges();
     await accept.click();
     assert.equal(await editorValue(input),modelCommand.prompt);
     await input.fill('정산표에서 결제 수수료 누락분만 별도 표로 저장해줘');
     const modelState=await page.evaluate(sessionId=>window.flowrium.bootstrap().then(s=>s.sessions.find(v=>v.id===sessionId)),model.id);
     assert.equal(modelState.messages.length,2);
     assert.equal(await fs.readFile(trace,'utf8'),'전송\n분석\n','활성화한 뒤 격리된 추천 요청 한 건만 실행하고 초안은 전송하지 않는다');
+    for(const conversation of scoped){
+      await openConversation(page,conversation.title);
+      await accept.filter({hasText:modelCommand.prompt}).waitFor({timeout:10000});
+      await verifyPreferenceChanges();
+    }
+    assert.equal(await fs.readFile(trace,'utf8'),'전송\n분석\n분석\n분석\n');
+    console.log('프로젝트 / 일반 / 통합 대화에서 모델과 추론 수준 저장 중 기존 추천 유지 / 대화별 모델 호출 각 1건');
     console.log('데스크톱 화면 / 안내 문구 대신 작업 줄의 회귀 검사 초안 / 근거 없는 완료 보고는 숨김 / 모델 추천 활성화 뒤 실제 로컬 IPC와 격리 분석 RPC를 경유해 편집 가능한 초안 생성');
     console.log('무초점 답변 후 추천 '+Math.round(metrics.delay)+'ms / 추가 모델 호출 0 / 클릭과 Tab은 편집 가능한 초안만 생성 / 명시 후속 없는 답변·거부·빈 대화·긴 답변 통과');
     console.log('데스크톱: 같은 답변의 앞선 대화 수정 뒤 추천 갱신 '+contextMs+'ms');

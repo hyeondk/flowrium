@@ -23,6 +23,49 @@ test('미리보기 이후 원본 객체 변경과 계정 전환을 적용 전에
  const x=await exportImport(t);const e=x.snapshot.entries[0];await fs.writeFile(path.join(x.bundle,'objects',e.sha256),'변조');await assert.rejects(x.m.action({action:'applyImport',id:x.plan.id,includeSettings:false}),/원본이 바뀌었습니다/);assert.equal(x.stopped(),0);assert.deepEqual(await fs.readdir(x.target),[]);
  let owner=0;const fresh=new Migration(x.other,{accountRevision:()=>owner});const plan=fresh.plan(x.snapshot,'import');owner=1;await assert.rejects(fresh.action({action:'target',id:plan.id}),/계정이 바뀌었습니다/);
 });
+test('이관해 복원한 Codex 대화는 보관 원문을 유지하고 같은 원문을 다시 사용한다', async t => {
+  const x = await fixture(t);
+  const { CodexTransfer } = require('../electron/codex-transfer.cjs');
+  const { hash } = require('../electron/codex-transfer-data.cjs');
+  const thread = { id:randomUUID(), cwd:x.source, name:'원본 대화' };
+  const text = '과거 답변과 작업 기록을 보존합니다. '.repeat(16_000);
+  const snapshot = observedAt => {
+    const raw = {format:'flowrium-codex-source',version:1,observedAt,thread,turns:[{items:[{type:'agentMessage',text}]}]};
+    const data = Buffer.from(JSON.stringify(raw, null, 2));
+    return { thread, data, sha256:hash(data), contentHash:hash(text) };
+  };
+  const first = snapshot('2026-11-01T00:00:00.000Z');
+  const later = snapshot('2026-11-01T00:05:00.000Z');
+  const originalTransfer = new CodexTransfer(x.store,{client:{}});
+  const archivePath = await originalTransfer.archive(x.p,first);
+  const session = x.store.session(x.s.id);
+  session.threadId = thread.id;
+  session.codexLink = {version:1,mode:'linked',sourceThreadId:thread.id,ownerHash:hash('원래 계정'),deviceHash:hash('원래 기기'),
+    archivePath,snapshotHash:first.contentHash,sourceMessageIds:[],importedAt:'2026-11-01T00:00:00.000Z',sourceUpdatedAt:'2026-11-01T00:00:00.000Z',activeAtImport:false};
+  session.messages.push({id:randomUUID(),role:'assistant',text:'복원할 답변',createdAt:'2026-11-01T00:00:00.000Z'});
+  await x.store.save();
+
+  const bundle = await F.writeBundle(await nativeSnapshot(x.store),x.exports);
+  const targetStore = new Store(path.join(x.root,'복원한 기기'));
+  await targetStore.load();
+  const migration = new Migration(targetStore,{chooseDirectory:async kind=>kind==='source'?bundle:x.target});
+  const plan = await migration.action({action:'previewImport'});
+  await migration.action({action:'target',id:plan.id});
+  const result = await migration.action({action:'applyImport',id:plan.id});
+  assert.equal(result.status,'completed');
+
+  const restored = new Store(path.dirname(targetStore.file));
+  await restored.load();
+  const copiedSession = restored.state.sessions[0];
+  assert.equal(copiedSession.threadId,undefined);
+  assert.equal(copiedSession.codexLink.mode,'copy');
+  assert.equal(copiedSession.codexLink.archivePath,archivePath);
+  assert.equal(copiedSession.messages.at(-1).text,'복원할 답변');
+  const copiedProject = restored.project(copiedSession.projectId);
+  const newTransfer = new CodexTransfer(restored,{client:{}});
+  assert.deepEqual(await newTransfer.readArchive(path.resolve(copiedProject.path,archivePath)),first.data);
+  assert.equal(await newTransfer.archive(copiedProject,later),archivePath);
+});
 test('중간 쓰기 실패는 등록 정보와 생성한 폴더를 되돌리고 원문과 실패 결과를 남긴다',async t=>{
  const x=await exportImport(t,{afterMutation:async()=>{throw Error('합성 쓰기 실패');}});await assert.rejects(x.m.action({action:'applyImport',id:x.plan.id,includeSettings:false}),/합성 쓰기 실패.*되돌렸습니다.*다시 시작/);assert.deepEqual(await fs.readdir(x.target),[]);assert.equal(await fs.readFile(x.other.file).catch(e=>e.code),'ENOENT');const receipts=await x.m.receipts();assert.equal(receipts[0].status,'rolled-back');assert.equal((await x.m.inspect(receipts[0].id)).files.length,x.snapshot.entries.length);
 });

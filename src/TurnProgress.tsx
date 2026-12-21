@@ -220,15 +220,17 @@ function currentWork(records:Record[]) {
 
 export function LiveWorkTimeline({progress}:{progress?:Progress}) {
   const records=useMemo(()=>orderedRecords(progress?.records||[]),[progress]);
-  const [open,setOpen]=useState(false);
+  const [history,setHistory]=useState<'closed'|'open'|'closing'>('closed');
+  const open=history==='open';
   const historyId=useId();
+  const expansion=useRef<HTMLDivElement>(null);
   const list=useRef<HTMLOListElement>(null);
   const followLatest=useRef(true);
   const anchor=useRef<{id:string;offset:number}|null>(null);
   const current=useMemo(()=>currentWork(records),[records]);
   useLayoutEffect(()=>{
     const el=list.current;
-    if(!el)return;
+    if(!open||!el)return;
     if(followLatest.current)el.scrollTop=el.scrollHeight;
     else if(anchor.current){
       const {id,offset}=anchor.current;
@@ -236,26 +238,38 @@ export function LiveWorkTimeline({progress}:{progress?:Progress}) {
       if(entry)el.scrollTop+=entry.getBoundingClientRect().top-el.getBoundingClientRect().top-offset;
     }
   },[open,records]);
+  useEffect(()=>{
+    if(history!=='closing')return;
+    const transition=expansion.current?.getAnimations().find(animation=>
+      animation instanceof CSSTransition && animation.transitionProperty==='grid-template-rows');
+    const finish=()=>setHistory(state=>state==='closing'?'closed':state);
+    if(transition)void transition.finished.then(finish,()=>{});
+    else finish();
+  },[history]);
   return <section className="composer-live-work" aria-label="실시간 작업 상태" onKeyDown={event=>{
-    if(event.key==='Escape'&&open){event.stopPropagation();setOpen(false);event.currentTarget.querySelector('button')?.focus();}
+    if(event.key==='Escape'&&open){event.stopPropagation();setHistory('closing');event.currentTarget.querySelector('button')?.focus();}
   }}>
     <div className="composer-live-work-heading">
       <span className="status-dot online" aria-hidden="true"/>
       <span className="composer-current-work" data-work-current aria-live="polite">{current}</span>
-      <button type="button" aria-expanded={open} aria-controls={historyId} onClick={()=>setOpen(value=>!value)}>
+      <button type="button" aria-expanded={open} aria-controls={historyId} onClick={()=>setHistory(state=>state==='open'?'closing':'open')}>
         작업 내역 <ChevronDown size={13} aria-hidden="true"/>
       </button>
     </div>
-    {open&&<div className="composer-live-work-history" id={historyId}>
-      <WorkTimeline records={records} live listRef={list} onScroll={()=>{
-        const el=list.current;
-        if(!el)return;
-        followLatest.current=el.scrollHeight-el.clientHeight-el.scrollTop<=8;
-        const top=el.getBoundingClientRect().top;
-        const entry=[...el.querySelectorAll<HTMLElement>('[data-work-entry]')].find(row=>row.getBoundingClientRect().bottom>top);
-        anchor.current=entry?.dataset.workEntry?{id:entry.dataset.workEntry,offset:entry.getBoundingClientRect().top-top}:null;
-      }}/>
-    </div>}
+    <div className="composer-live-work-expansion" id={historyId} ref={expansion} data-open={open} inert={!open} aria-hidden={!open}>
+      <div className="composer-live-work-clip">
+        {history!=='closed'&&<div className="composer-live-work-history">
+          <WorkTimeline records={records} live listRef={list} onScroll={()=>{
+            const el=list.current;
+            if(!open||!el)return;
+            followLatest.current=el.scrollHeight-el.clientHeight-el.scrollTop<=8;
+            const top=el.getBoundingClientRect().top;
+            const entry=[...el.querySelectorAll<HTMLElement>('[data-work-entry]')].find(row=>row.getBoundingClientRect().bottom>top);
+            anchor.current=entry?.dataset.workEntry?{id:entry.dataset.workEntry,offset:entry.getBoundingClientRect().top-top}:null;
+          }}/>
+        </div>}
+      </div>
+    </div>
   </section>;
 }
 

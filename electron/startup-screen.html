@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'">
+  <meta name="color-scheme" content="light dark">
+  <title>Flowrium</title>
+  <style>
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      background: #f3f8fc;
+      color: #243447;
+      font: 16px/1.5 system-ui, sans-serif;
+      word-break: keep-all;
+    }
+    main { display: grid; justify-items: center; gap: 8px; padding: 24px; }
+    h1, p { margin: 0; }
+    h1 { font-size: 24px; }
+    progress { width: 144px; height: 8px; margin-top: 8px; accent-color: #1764b7; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #16171a; color: #e2eaf3; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      progress { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main role="status">
+    <img src="../assets/flowrium.png" width="64" height="64" alt="">
+    <h1>Flowrium</h1>
+    <p>작업 공간을 불러오는 중입니다.</p>
+    <progress aria-label="작업 공간 불러오기"></progress>
+  </main>
+</body>
+</html>

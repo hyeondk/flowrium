@@ -27,6 +27,27 @@ test('공식 대화 만들기로 전달한 요청은 출처를 표시하고 일�
  const {messages}=await require('../electron/codex-transfer-data.cjs').snapshot(client,thread.id,folder,false,{thread,turns:[turn],textOnly:true});
  assert.deepEqual(messages.map(m=>[m.role,m.text,m.delegated]),[['user','연결 시험 요청',true]]);
 });
+test('표시용 동기화는 대화와 첨부 순서를 보존하고 원문 보관은 기존 JSON 바이트와 검증값을 유지한다',async t=>{
+ const {client,folder}=await fixture(t);
+ const D=require('../electron/codex-transfer-data.cjs'),thread=client.threads.get('원본대화');
+ thread.annotation={labels:['한글','🧭','\"인용\"',{line:'한 줄\n두 줄'}],seen:true};
+ const first=client.turns.get(thread.id)[0];
+ first.items.push({type:'agentMessage',id:'새응답',text:'새 응답\0\n🧭'});
+ first.items.push({type:'userMessage',content:[{type:'text',text:'두 번째 첨부'},{type:'localImage',path:'/fixture/second.png'}]});
+ const original=await D.snapshot(client,thread.id,folder);
+ const visible=await D.snapshot(client,thread.id,folder,false,{archive:false});
+ assert.deepEqual(visible.messages,original.messages);
+ assert.deepEqual(visible.attachments,original.attachments);
+ assert.equal(visible.active,original.active);
+ assert(!Object.hasOwn(visible,'data'));
+ assert(!Object.hasOwn(visible,'contentHash'));
+ const stored=Buffer.from(JSON.stringify(original.raw,null,2));
+ assert.deepEqual(original.data,stored);
+ assert.equal(original.sha256,D.hash(stored));
+ const {id,cwd,name,createdAt,updatedAt}=thread;
+ assert.equal(original.contentHash,D.hash(JSON.stringify({thread:{id,cwd,name,createdAt,updatedAt},turns:original.raw.turns})));
+ assert.equal(D.prettyJSONSize(original.raw,Infinity),stored.length);
+});
 test('등록 폴더의 새 Codex 요청과 응답이 자동 연결되고 휴지통·다른 계정의 과거·하위 작업은 제외한다',async t=>{
  const f=await fixture(t),runtime=f.runtime,ctx=runtime.context(),excluded=new Set(),newId=()=>require('node:crypto').randomUUID();
  f.controller.trashRuntime={isBusy:()=>false,excludedThreadIds:async()=>excluded};
@@ -189,6 +210,108 @@ test('큰 보관 원문은 압축해도 같은 대화 링크와 원문 바이트
   assert.equal(restored.session(session.id).codexLink.archivePath,session.codexLink.archivePath);
   assert.equal(restored.session(session.id).messages[2].text,large);
 });
+
+function snapshotAt(snapshot, observedAt, thread = snapshot.raw.thread) {
+  const raw = {...snapshot.raw,observedAt,thread};
+  const data = Buffer.from(JSON.stringify(raw,null,2));
+  return {...snapshot,raw,data,sha256:require('../electron/codex-transfer-data.cjs').hash(data)};
+}
+
+test('과거 gzip 원문을 보관 시각이 다를 때 재사용하고 원본 메타데이터가 바뀌면 별도로 보관한다', async t => {
+  const f = await fixture(t);
+  const {hash} = require('../electron/codex-transfer-data.cjs');
+  const {writeArchive} = require('../electron/codex-transfer-archive.cjs');
+  f.client.threads.get('원본대화').preview = 'A';
+  f.client.turns.get('원본대화')[0].items[2].text = '압축 원문 확인 '.repeat(30000);
+  const data = await f.runtime.snapshot('원본대화',f.folder,false,f.runtime.context());
+  const previous = snapshotAt(data,'2026-01-01T00:00:00.000Z');
+  const current = snapshotAt(data,'2026-02-01T00:00:00.000Z');
+  const directory = path.join(f.folder,'.flowrium','codex-source',hash(data.thread.id));
+  await fs.mkdir(directory,{recursive:true});
+  const previousFile = path.join(directory,previous.sha256+'.json');
+  await writeArchive(previousFile,previous.data);
+  await assert.rejects(fs.access(previousFile),{code:'ENOENT'});
+  const invalidName = '0'.repeat(64)+'.json.gz', invalid = Buffer.alloc(18,255);
+  invalid.writeUInt32LE(previous.data.length,invalid.length-4);
+  await fs.writeFile(path.join(directory,invalidName),invalid);
+
+  const reused = await f.runtime.archive(f.project,current);
+  assert.equal(path.join(f.folder,reused),previousFile);
+  assert.deepEqual(await f.runtime.readArchive(previousFile),previous.data);
+  assert.deepEqual((await fs.readdir(directory)).filter(name=>name.endsWith('.gz')).sort(),
+    [invalidName,previous.sha256+'.json.gz'].sort());
+  assert.deepEqual(await fs.readFile(path.join(directory,invalidName)),invalid);
+
+  const changed = snapshotAt(data,'2026-02-01T00:00:00.000Z',{...data.raw.thread,preview:'B'});
+  const other = await f.runtime.archive(f.project,changed);
+  assert.notEqual(other,reused);
+  assert.deepEqual(await f.runtime.readArchive(path.join(f.folder,other)),changed.data);
+});
+
+test('저장 실패 후 같은 원문을 여러 번 새로고침해도 첫 원문 하나만 남기고 다시 연결한다', async t => {
+  const f = await fixture(t), plan = await f.preview();
+  const receipt = await f.runtime.apply({planId:plan.id});
+  const session = f.store.state.sessions[0], previous = session.codexLink.archivePath;
+  f.client.turns.get('원본대화')[0].items[2].text = '다른 앱에서 추가된 원문';
+  f.client.threads.get('원본대화').updatedAt = 1700000060;
+  const snapshot = f.runtime.snapshot.bind(f.runtime);
+  const times = ['2026-01-01T00:00:01.000Z','2026-01-01T00:00:02.000Z','2026-01-01T00:00:03.000Z'];
+  f.runtime.snapshot = async (...args) => snapshotAt(await snapshot(...args),times.shift());
+  const save = f.store.save.bind(f.store);
+  f.store.save = async () => { throw Error('시험용 대화 저장 실패'); };
+  try {
+    for (let i=0;i<2;i++) {
+      await assert.rejects(f.runtime.refresh(session.id),/시험용 대화 저장 실패/);
+      assert.equal(session.codexLink.archivePath,previous);
+    }
+  } finally { f.store.save = save; }
+  await f.runtime.refresh(session.id);
+  const updated = session.codexLink.archivePath;
+  assert.notEqual(updated,previous);
+  const files = await fs.readdir(path.dirname(path.join(f.folder,updated)));
+  assert.equal(files.filter(name=>/^[a-f0-9]{64}\.json(?:\.gz)?$/.test(name)).length,2);
+  const raw = await f.runtime.readOriginal(receipt.id,'원본대화');
+  assert.equal(JSON.parse(raw.text).observedAt,'2026-01-01T00:00:01.000Z');
+  assert.equal(raw.sha256,path.basename(updated,'.json'));
+  const reloaded = new Store(path.dirname(f.store.file));
+  await reloaded.load();
+  assert.equal(reloaded.session(session.id).threadId,'원본대화');
+  assert.equal(reloaded.session(session.id).codexLink.archivePath,updated);
+});
+
+test('같은 위치의 동시 보관과 압축본 없는 연결 정보 복구는 동일한 원문 경로를 사용한다', async t => {
+  const f = await fixture(t);
+  f.client.turns.get('원본대화')[0].items[2].text = '동시 저장 압축 원문 '.repeat(30000);
+  const data = await f.runtime.snapshot('원본대화',f.folder,false,f.runtime.context());
+  const one = snapshotAt(data,'2026-01-01T00:00:00.000Z');
+  const two = snapshotAt(data,'2026-01-02T00:00:00.000Z');
+  const [a,b] = await Promise.all([f.runtime.archive(f.project,one),f.runtime.archive(f.project,two)]);
+  assert.equal(a,b);
+  const file = path.join(f.folder,a);
+  const original = await f.runtime.readArchive(file);
+  const files = await fs.readdir(path.dirname(file));
+  assert.equal(files.filter(name=>name.endsWith('.gz')).length,1);
+  await fs.unlink(file+'.gz');
+  assert.equal(await f.runtime.archive(f.project,two),a);
+  assert.deepEqual(await f.runtime.readArchive(file),original);
+});
+
+test('잘못된 보관 시각의 연결 정보는 원문을 새로 만들거나 기존 파일을 바꾸지 않는다', async t => {
+  const f = await fixture(t);
+  const data = await f.runtime.snapshot('원본대화',f.folder,false,f.runtime.context());
+  const archived = path.join(f.folder,await f.runtime.archive(f.project,data));
+  const original = await f.runtime.readArchive(archived);
+  const directory = path.dirname(archived), index = path.join(directory,'.archive-reuse-v1');
+  const [name] = await fs.readdir(index);
+  const corrupted = snapshotAt(data,'2026-02-30T00:00:00.000Z');
+  const file = corrupted.sha256+'.json';
+  await fs.writeFile(path.join(index,name),JSON.stringify({version:1,file,observedAt:corrupted.raw.observedAt}));
+  await assert.rejects(f.runtime.archive(f.project,data),/연결 정보/);
+  await assert.rejects(fs.access(path.join(directory,file)),{code:'ENOENT'});
+  await assert.rejects(fs.access(path.join(directory,file+'.gz')),{code:'ENOENT'});
+  assert.deepEqual(await f.runtime.readArchive(archived),original);
+});
+
 test('실행 중에 연결한 대화는 실제 작업 종료를 확인한 뒤 별도 버튼 없이 이어 쓴다',async t=>{
  const f=await fixture(t),p=await f.runtime.preview({projects:[{name:'프로젝트',path:f.folder,threadIds:['원본대화']}],activeThreadIds:['원본대화']});
  await f.runtime.apply({planId:p.id});const session=f.store.state.sessions[0],source=f.client.threads.get('원본대화');

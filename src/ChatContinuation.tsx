@@ -36,6 +36,18 @@ function errorText(error: unknown) {
     : '응답을 가져오지 못했습니다. 다시 시도해 주세요.';
 }
 
+function recommendationRows(messages: Session['messages'] | undefined) {
+  return messages?.filter(row => row.role !== 'system');
+}
+
+function sameRecommendationRows(previous: Session['messages'], next: Session['messages']) {
+  return previous.length === next.length && previous.every((row, index) => {
+    const other = next[index];
+    return row === other || (row.id === other.id && row.role === other.role && row.text === other.text &&
+      row.sourceOnly === other.sourceOnly && row.progressCommentary === other.progressCommentary);
+  });
+}
+
 export default function ChatContinuation({
   session, provider, running, authenticated, aiFollowups, busy, active, draft, placeholder, textareaRef,
   onChange, onSend, onChoose, onContinue,references,referencesEnabled,onReferencesChange,onManagePlugins,
@@ -72,8 +84,13 @@ export default function ChatContinuation({
     continuingFlight.current = false;
     setAction(null); setError('');
   }, [key]);
-  const canShowRecommendation = useMemo(() => eligible && canOfferFollowup(session), [eligible, session]);
-  const messages = session?.messages;
+  const latestRows = useMemo(() => recommendationRows(session?.messages), [session?.messages]);
+  const previousRows = useRef<typeof latestRows>(undefined);
+  // Preference saves and sync events can deliver a new copy of the same transcript.
+  const messages = useMemo(() => previousRows.current && latestRows && sameRecommendationRows(previousRows.current, latestRows)
+    ? previousRows.current : latestRows, [latestRows]);
+  useEffect(() => { previousRows.current = messages; }, [messages]);
+  const canShowRecommendation = useMemo(() => eligible && canOfferFollowup(session), [eligible, messages, session?.completedContinuationId]);
   useEffect(() => {
     if (!canShowRecommendation || !active || !messages || !key) return;
     if (finished.current?.key === key && finished.current.messages === messages && finished.current.model === requestModel) {
@@ -100,7 +117,7 @@ export default function ChatContinuation({
   const current = active && canShowRecommendation && generation?.key === key && generation.messages === messages && generation.model === requestModel ? generation : undefined;
   const suggestion = current?.result;
   const candidate = suggestion && (!draft || key !== accepted) ? suggestion : undefined;
-  const preview = candidate && !draft && !busy ? candidate.prompt : undefined;
+  const preview = candidate && !draft ? candidate.prompt : undefined;
   const preparing = canShowRecommendation && active && key !== accepted && !current?.done;
   const percent = current?.percent ?? 0;
   function accept() {
@@ -134,7 +151,7 @@ export default function ChatContinuation({
       onKeyDown={e => {
         if (composing.current || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
         if(referenceMenu.onKey(e))return;
-        if (e.key === 'Tab' && preview && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (e.key === 'Tab' && preview && !busy && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
           e.preventDefault(); accept();
         } else if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault(); onSend();

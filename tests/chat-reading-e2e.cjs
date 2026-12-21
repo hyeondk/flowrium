@@ -83,6 +83,49 @@ async function checkQueuedOriginal(app,page,input,sessionId) {
   console.log('후속 입력 '+expected.bytes+'바이트 / 기존 작업 대기열에서 한 번 전송 / 단일 턴 답변 / 원문 복사·되감기 입력 복원 전체 SHA-256 일치');
 }
 
+async function animateWorkHistory(button) {
+  return button.evaluate(async element=>{
+    const expansion=document.getElementById(element.getAttribute('aria-controls'));
+    const size=()=>expansion.getBoundingClientRect().height;
+    const initial=size();
+    element.click();
+    const heights=[];
+    const start=await new Promise(requestAnimationFrame);
+    let now=start;
+    while(now-start<230){
+      heights.push(size());
+      now=await new Promise(requestAnimationFrame);
+    }
+    return {initial,heights,final:size()};
+  });
+}
+
+async function checkEmptyWorkProgress(page,input) {
+  await page.setViewportSize({width:1000,height:500});
+  const toggle=page.getByRole('button',{name:'작업 내역',exact:true});
+  await input.fill('대기검증');
+  await input.press('Enter');
+  await toggle.waitFor();
+  const opened=await animateWorkHistory(toggle);
+  assert(opened.initial<=1&&opened.final<=42&&opened.final>16,JSON.stringify(opened));
+  assert(opened.heights.some(height=>height>1&&height<opened.final-1),JSON.stringify(opened));
+  await expect(page.getByText('진행 내용이 확인되면 표시됩니다.',{exact:true})).toBeVisible();
+  const closed=await animateWorkHistory(toggle);
+  assert(Math.abs(opened.final-closed.initial)<=1&&closed.final<=1,JSON.stringify(closed));
+  assert(closed.heights.some(height=>height>1&&height<closed.initial-1),JSON.stringify(closed));
+  await expect(page.getByRole('list',{name:'실시간 작업 과정',exact:true,includeHidden:true})).toHaveCount(0);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await toggle.click();
+  const motion=await toggle.evaluate(element=>document.getElementById(element.getAttribute('aria-controls')).getAnimations().length);
+  assert.equal(motion,0);
+  await toggle.press('Escape');
+  await expect(toggle).toHaveAttribute('aria-expanded','false');
+  await expect(toggle).toBeFocused();
+  await expect(page.getByRole('list',{name:'실시간 작업 과정',exact:true,includeHidden:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'작업 중지',exact:true}).click();
+  console.log('작은 창 1000×500에서 빈 작업 내역 '+opened.final+'px / 200ms 위로 펼치고 아래로 접기 / 동작 줄이기 / Escape');
+}
+
 async function checkWorkProgress(page,input,popup,gate,title) {
   const send=page.getByRole('button',{name:'작업 보내기',exact:true});
   await send.waitFor();
@@ -125,8 +168,21 @@ async function checkWorkProgress(page,input,popup,gate,title) {
   const live=page.getByRole('list',{name:'실시간 작업 과정',exact:true});
   await expect(live).toBeHidden();
   const beforeOpen=await current.boundingBox();
+  const transcript=page.locator('.messages');
+  const readLayout=()=>transcript.evaluate(element=>{
+    const {bottom}=element.getBoundingClientRect();
+    const panel=document.querySelector('.composer-live-work-history')?.getBoundingClientRect();
+    return {bottom,panelTop:panel?.top,panelHeight:panel?.height,
+      fromLatest:element.scrollHeight-element.clientHeight-element.scrollTop};
+  });
+  const closed=await readLayout();
   await liveToggle.click();
   await live.getByText('명령을 실행하고 있습니다',{exact:true}).waitFor();
+  await expect.poll(async()=>{
+    const {bottom,panelTop,panelHeight,fromLatest}=await readLayout();
+    return bottom<=panelTop+1&&closed.bottom-bottom>=panelHeight-1&&fromLatest<=1;
+  },{timeout:2500,message:'작업 내역이 메시지 영역을 가리지 않고 스크롤이 최신 메시지를 따라갑니다.'}).toBe(true);
+  console.log('작업 내역 펼침 전후 메시지 경계',JSON.stringify({closed,open:await readLayout()}));
   await expect.poll(async()=>Math.abs((await current.boundingBox()).y-beforeOpen.y)).toBeLessThanOrEqual(1);
   await live.getByText('준비 작업: 작업을 시작했습니다',{exact:true}).waitFor();
   assert.equal(await live.getByText('실시간 설명 맨 앞입니다.',{exact:true}).count(),1);
@@ -202,6 +258,11 @@ async function checkWorkProgress(page,input,popup,gate,title) {
   assert(initialText&&!initialText.endsWith('답변 타이핑 끝 문장.'));
   assert.deepEqual(await typed.evaluate(renderedSize),stableSize);
   await expect(typed).toContainText('답변 타이핑 끝 문장.');
+  await expect.poll(async()=>{
+    const {bottom}=await readLayout();
+    const lastAnswer=await typed.boundingBox();
+    return lastAnswer.y+lastAnswer.height<=bottom+1;
+  }).toBe(true);
   const answerId=await typed.evaluate(el=>el.closest('[data-message-id]').dataset.messageId);
   await page.evaluate(id=>{
     const history=document.querySelector('.messages');
@@ -330,6 +391,7 @@ async function run() {
     }
     if(process.argv.includes('--work-progress')) {
       await checkWorkProgress(page,input,popup,gate,title);
+      await checkEmptyWorkProgress(page,input);
       return;
     }
     const draft='# 제목\n\n**강조** 그리고 `코드`\n\n- [x] 목록';

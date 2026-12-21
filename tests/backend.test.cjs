@@ -191,6 +191,21 @@ test("계획 작업에서 직접 승인을 선택하면 사용자의 결정을 �
   );
 });
 
+test("스트리밍의 새 응답 조각은 바로 붙이고 앞선 조각의 지연 응답은 원래 위치에 반영한다", async (t) => {
+  const { controller, session, store } = await fixture(t);
+  const events=[];
+  controller.on('event',event=>events.push(event));
+  const run={sessionId:session.id,items:new Map(),itemOrder:[]};
+  controller.updateText(run,'first','첫 응답',true);
+  controller.updateText(run,'second','두 번째',true);
+  controller.updateText(run,'first',' 수정',true);
+  controller.updateText(run,'second',' 응답',true);
+  assert.deepEqual(events.map(event=>event.type==='delta'?event.text:event.session.messages.at(-1).text),[
+    '첫 응답','\n\n두 번째','첫 응답 수정\n\n두 번째',' 응답',
+  ]);
+  assert.equal(store.session(session.id).messages.at(-1).text,'첫 응답 수정\n\n두 번째 응답');
+});
+
 test("기본 자동 심사는 직접 승인으로 넘어온 요청을 대신 승인하거나 표시하지 않는다", async (t) => {
   const { controller, session, store } = await fixture(t);
   const approvalRequests = [];

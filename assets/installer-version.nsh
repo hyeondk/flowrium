@@ -1,7 +1,7 @@
 !macro customHeader
-  BrandingText "Flowrium 261221_03"
+  BrandingText "Flowrium 261222_01"
 !macroend
 
 !macro customInstall
-  WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion" "261221_03"
+  WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion" "261222_01"
 !macroend

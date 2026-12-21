@@ -2,11 +2,13 @@ const { samePath } = require('./path-boundary.cjs');
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { randomUUID, createHash } = require("node:crypto");
+const { isDeepStrictEqual } = require("node:util");
 const { publicMessage } = require("./errors.cjs");
 const {registryFromDisk,registryForDisk}=require('./effort-storage.cjs');
 const {
   ProjectStore,
   portableSession,
+  copySession,
   validateSession,
   validateDate,
   UUID,
@@ -96,6 +98,7 @@ class Store {
   constructor(directory, {projectTrustOwner = () => 'local'} = {}) {
     this.file = path.join(directory, "workspace-v2.json");
     this.legacyFile = path.join(directory, "workspace.json");
+    this.revisionIndexDirectory = path.join(directory, "project-record-index");
     this.state = {
       projects: [],
       sessions: [],
@@ -181,7 +184,7 @@ class Store {
           }
           throw error;
         }
-        const repository = await ProjectStore.open(project.path, project.id);
+        const repository = await ProjectStore.open(project.path, project.id, this.revisionIndexDirectory);
         if (next.projects.some((item) => item.id === repository.id))
           throw new Error(
             "동일한 프로젝트 식별자가 여러 연결 폴더에 있습니다. 복사본을 동시에 연결할 수 없습니다.",
@@ -199,7 +202,7 @@ class Store {
             const existing = repository.saved.get(session.id);
             if (
               existing &&
-              JSON.stringify(portableSession(existing)) !== JSON.stringify(session)
+              !isDeepStrictEqual(portableSession(existing), session)
             )
               throw new Error(
                 "기존 로컬 기록과 프로젝트 기록이 다릅니다. 원본을 덮어쓰지 않았습니다. 필요한 대화를 내보낸 뒤 기록을 확인해 주세요.",
@@ -214,7 +217,7 @@ class Store {
         next.projects.push(portableProject);
         for (const saved of repository.saved.values()) {
           if(saved.scope)throw Error('프로젝트 기록에 개인 대화가 섞여 있습니다. 원본은 보존했습니다.');
-          const session = structuredClone(portableSession(saved));
+          const session = copySession(portableSession(saved));
           session.compacting=false;
           const binding = raw.localThreads?.[session.id];
           const legacySession = legacy
@@ -264,8 +267,13 @@ class Store {
       throw new Error("저장된 작업 공간이 허용 크기를 초과했습니다.");
     return registryFromDisk(JSON.parse(await fs.readFile(file, "utf8")));
   }
-  snapshot() {
-    return structuredClone({...this.state,conversationProjects:this.conversations.projects(),sessions:this.visibleSessions()});
+  snapshot({forRenderer = false} = {}) {
+    const {sessions: _, ...workspace} = this.state;
+    const snapshot = {...workspace,conversationProjects:this.conversations.projects()};
+    const sessions = this.visibleSessions();
+    // IPC serializes the nested bodies. Isolate the rows the bootstrap handler decorates.
+    if (forRenderer) return {...snapshot, projects:snapshot.projects.map(row=>({...row})), sessions:sessions.map(row=>({...row}))};
+    return {...structuredClone(snapshot), sessions:sessions.map(copySession)};
   }
   visibleSessions(){return [...this.state.sessions,...this.conversations.sessions()].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));}
   peekSession(id){return this.state.sessions.find(s=>s.id===id)||this.conversations.peekSession(id);}
@@ -290,7 +298,8 @@ class Store {
     return write;
   }
   save() {
-    const snapshot = structuredClone(this.state),conversationSnapshots=this.conversations.snapshots();
+    const snapshot = {projects:structuredClone(this.state.projects),sessions:this.state.sessions.map(copySession)};
+    const conversationSnapshots = this.conversations.snapshots();
     const write = async () => {
       const localThreads = {};
       for (const project of snapshot.projects) {
@@ -338,7 +347,7 @@ class Store {
     );
     if (existing && this.repositories.has(existing.id))
       return structuredClone(existing);
-    const repository = await ProjectStore.open(canonical);
+    const repository = await ProjectStore.open(canonical, undefined, this.revisionIndexDirectory);
     if([...repository.saved.values()].some(session=>session.scope))throw Error('개인 대화 저장소는 프로젝트로 가져올 수 없습니다.');
     const sameIdentity = this.state.projects.find(
       (project) => project.id === repository.id && !samePath(project.path, canonical),
@@ -353,7 +362,7 @@ class Store {
           this.repositories.set(repository.id, repository);
           this.state.sessions.push(
             ...[...repository.saved.values()].map((value) =>
-              structuredClone(portableSession(value)),
+              copySession(portableSession(value)),
             ),
           );
           await this.save();
@@ -382,7 +391,7 @@ class Store {
       this.state.projects.splice(index, 0, project);
     }
     const imported = [...repository.saved.values()].map((value) =>
-      structuredClone(portableSession(value)),
+      copySession(portableSession(value)),
     );
     this.state.sessions.push(...imported);
     try {
@@ -448,7 +457,7 @@ class Store {
       target.splice(target.indexOf(session),1);
       throw error;
     }
-    return structuredClone(session);
+    return copySession(session);
   }
   async deleteSession(id) {
     const session = this.session(id);
@@ -475,7 +484,7 @@ class Store {
     for(const queued of session.queuedMessages||[])if(['queued','sending'].includes(queued.status))queued.status='cancelled';
     target.unshift(session);
     try{await this.save();}catch(error){target.splice(target.indexOf(session),1);throw error;}
-    return structuredClone(session);
+    return copySession(session);
   }
   async disconnectProject(id) {
     const project=this.state.projects.find(p=>p.id===id);if(!project)throw Error('연결한 프로젝트를 선택해 주세요.');

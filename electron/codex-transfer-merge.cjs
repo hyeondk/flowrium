@@ -1,6 +1,13 @@
-const copy=value=>structuredClone(value);
 const {interleaveLocalMessages}=require('./mobile/live-turn.js');
 const isLocalClaude=message=>message.provider==='claude';
+
+function copy(message){
+ // Message metadata remains independent of the previous revision. A string
+ // is immutable, so copying its storage would only double memory during a merge.
+ const result=structuredClone({...message,text:''});
+ result.text=message.text;
+ return result;
+}
 
 function assertNoClaudeSourceIdCollision(previous,incoming) {
  const localIds=new Set(previous.filter(isLocalClaude).map(message=>message.id));
@@ -94,7 +101,7 @@ function mergeMessages(previous,incoming){
    if(message.role==='assistant'&&sources.length>1){next={...message,text:sources.map(m=>m.text).join('\n\n')};for(const row of sources.slice(1))suppressed.add(row.id);}
   }
   if(!original){const matches=candidates.filter(old=>!used.has(old.id)&&old.role===message.role&&old.text===message.text);if(matches.length===1)original=matches[0];}
-  if(original){used.add(original.id);out.push({...copy(original), ...copy(next),...(require('./chat-long-request.cjs').retainsRequest(original,next) && {text:original.text}),id:original.id,createdAt:original.createdAt,...(original.reaction?{reaction:original.reaction}:{}),...(!next.attachments&&original.attachments?{attachments:copy(original.attachments)}:{})});}
+  if(original){used.add(original.id);out.push({...copy(original), ...copy(next),...(require('./chat-long-request.cjs').retainsRequest(original,next) && {text:original.text}),id:original.id,createdAt:original.createdAt,...(original.reaction?{reaction:original.reaction}:{}),...(!next.attachments&&original.attachments?{attachments:structuredClone(original.attachments)}:{})});}
   else out.push(copy(next));
  }
  // 참조 중인 과거 메시지나 로컬 안내를 삭제하지 않습니다. 이전 원문 사본도 별도로 남깁니다.

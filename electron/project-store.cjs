@@ -1,13 +1,15 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const { randomUUID } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
+const { isDeepStrictEqual } = require("node:util");
 const { validDetail } = require('./work-step.cjs');
 const { createOperationCache } = require('./operation-cache.cjs');
 const {sessionFromDisk,sessionForDisk}=require('./effort-storage.cjs');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const copy = (value) => structuredClone(value);
 const DEFAULT_JSON_BYTES=32*1024*1024,SESSION_REVISION_BYTES=128*1024*1024;
+const REVISION_NAME = /^([0-9a-f-]{36})--([0-9a-f-]{36})\.json$/i;
+const REVISION_INDEX_BYTES = 8 * 1024 * 1024;
 function jsonLimit(options){const limit=options?.maxBytes??DEFAULT_JSON_BYTES;if(!Number.isSafeInteger(limit)||limit<1||limit>SESSION_REVISION_BYTES)throw Error('기록 파일의 읽기·쓰기 한도를 확인해 주세요.');return limit;}
 function validateDate(value) {
   return (
@@ -201,8 +203,20 @@ function portableSession(session) {
   const {threadId, desktopThread, requestReaderThreadId, ...portable} = session;
   return portable;
 }
+function copySession(session) {
+  const {messages, ...fields} = session;
+  return {
+    ...session,
+    ...structuredClone(fields),
+    // Large message strings are immutable. Copy their editable metadata only.
+    messages:messages.map(message => {
+      const {text, ...metadata} = message;
+      return {...message, ...structuredClone(metadata), text};
+    }),
+  };
+}
 class ProjectStore {
-  constructor(directory, metadata) {
+  constructor(directory, metadata, indexDirectory) {
     this.directory = directory;
     this.root = path.join(directory, ".flowrium");
     this.history = path.join(this.root, "sessions");
@@ -211,8 +225,13 @@ class ProjectStore {
     this.heads = new Map();
     this.saved = new Map();
     this.revisionHeaders = new Map();
+    if (indexDirectory) {
+      const identity = createHash("sha256").update(directory).digest("hex");
+      this.revisionIndex = path.join(indexDirectory, `${this.id}-${identity}.json`);
+    }
   }
-  static async open(directory, preferredId) {
+  static async open(directory, preferredId, indexDirectory) {
+    directory = await fs.realpath(directory);
     const root = path.join(directory, ".flowrium");
     const metadataFile = path.join(root, "project.json");
     if (!(await fs.stat(directory)).isDirectory())
@@ -251,9 +270,9 @@ class ProjectStore {
       throw new Error(
         "프로젝트 식별 파일의 형식을 확인해 주세요. 원본은 보존됩니다.",
       );
-    const store = new ProjectStore(directory, metadata);
+    const store = new ProjectStore(directory, metadata, indexDirectory);
     await projectDirectory(store.history);
-    await store.refresh();
+    await store.refresh({returnSessions:false});
     return store;
   }
   async readRevision(file, sessionId, revision) {
@@ -280,6 +299,40 @@ class ProjectStore {
       throw new Error("대화 식별자가 일치하지 않습니다. 원본은 보존됩니다.");
     return record;
   }
+  async readRevisionIndex() {
+    if (!this.revisionIndex) return new Map();
+    try {
+      const index = await readJSON(this.revisionIndex, {maxBytes:REVISION_INDEX_BYTES});
+      if (index?.version !== 1 || !Array.isArray(index.headers)) return new Map();
+      const headers = new Map();
+      for (const header of index.headers) {
+        const {name, parentRevision, deleted, fingerprint} = header;
+        const match = typeof name === "string" && REVISION_NAME.exec(name);
+        if (!match || !UUID.test(match[1]) || !UUID.test(match[2]) || headers.has(name) ||
+            (parentRevision !== null && (typeof parentRevision !== "string" || !UUID.test(parentRevision))) ||
+            typeof deleted !== "boolean" || typeof fingerprint !== "string" ||
+            !/^\d+:\d+:\d+:-?\d+:-?\d+$/.test(fingerprint)) return new Map();
+        headers.set(name, {name, revision:match[2], sessionId:match[1], parentRevision, deleted, fingerprint});
+      }
+      return headers;
+    } catch {
+      return new Map();
+    }
+  }
+  async writeRevisionIndex(headers) {
+    const staged = `${this.revisionIndex}.${randomUUID()}.tmp`;
+    try {
+      const data = JSON.stringify({version:1, headers:[...headers.values()]});
+      if (Buffer.byteLength(data) > REVISION_INDEX_BYTES) return;
+      await fs.mkdir(path.dirname(staged), {recursive:true, mode:0o700});
+      await fs.writeFile(staged, data, {flag:"wx", mode:0o600});
+      await fs.rename(staged, this.revisionIndex);
+    } catch {
+      // The validated project files are the source of truth.
+    } finally {
+      await fs.rm(staged, {force:true}).catch(() => {});
+    }
+  }
   async inspect(includeBodies = true) {
     await projectDirectory(this.root);
     await projectDirectory(this.history);
@@ -293,26 +346,31 @@ class ProjectStore {
       )
     )
       throw conflict();
+    const previousHeaders = this.revisionHeaders.size ? this.revisionHeaders : await this.readRevisionIndex();
     const records = new Map();
+    const headers = new Map();
+    let revised = false;
     for (const name of await fs.readdir(this.history)) {
       if (!name.endsWith(".json")) continue;
-      const match = /^([0-9a-f-]{36})--([0-9a-f-]{36})\.json$/i.exec(name);
+      const match = REVISION_NAME.exec(name);
       if (!match || !UUID.test(match[1]) || !UUID.test(match[2]))
         throw conflict();
       const file = path.join(this.history, name);
       const stat = await fs.lstat(file, {bigint:true});
       if (!stat.isFile() || stat.isSymbolicLink()) throw conflict();
       const fingerprint = [stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs].join(':');
-      let header = this.revisionHeaders.get(name);
+      let header = previousHeaders.get(name);
       if (header?.fingerprint !== fingerprint) {
         // Keep only ancestry in memory. A long chat can have gigabytes of
         // previous revisions while its current body is a small fraction of that.
         const {revision, sessionId, parentRevision, deleted} = await this.readRevision(file, match[1], match[2]);
         header = {revision, sessionId, parentRevision, deleted, name, fingerprint};
+        revised = true;
       }
+      if (records.has(header.revision)) throw conflict();
       records.set(header.revision, header);
+      headers.set(name, header);
     }
-    this.revisionHeaders = new Map([...records.values()].map(header => [header.name, header]));
     const parents = new Set();
     const allSessions = new Set();
     for (const record of records.values()) {
@@ -343,9 +401,13 @@ class ProjectStore {
         heads.set(id, record);
       }
     }
+    this.revisionHeaders = headers;
+    if (this.revisionIndex && Math.max(headers.size, previousHeaders.size) >= 4 &&
+        (revised || previousHeaders.size !== headers.size))
+      await this.writeRevisionIndex(headers);
     return heads;
   }
-  async refresh() {
+  async refresh({returnSessions = true} = {}) {
     const heads = await this.inspect();
     this.heads = new Map(
       [...heads].map(([id, record]) => [id, record.revision]),
@@ -353,28 +415,28 @@ class ProjectStore {
     this.saved = new Map(
       [...heads]
         .filter(([, record]) => !record.deleted)
-        .map(([id, record]) => [id, copy(record.session)]),
+        .map(([id, record]) => [id, record.session]),
     );
     // Older versions put local send failures after the entire source transcript.
     // Restore their position even when the source hasn't changed since saving.
     for (const session of this.saved.values()) {
       require('./codex-transfer-merge.cjs').restoreLinkedMessageOrder(session);
     }
-    return [...this.saved.values()].map(copy);
+    if (returnSessions) return [...this.saved.values()].map(copySession);
   }
   async commit(sessions, options = {}) {
     const target = new Map(
       sessions.map((session) => {
         validateSession(session, this.id);
-        return [session.id, copy(options.local ? session : portableSession(session))];
+        return [session.id, options.local ? session : portableSession(session)];
       }),
     );
     const changes = [];
     for (const [id, session] of target) {
       const saved=this.saved.get(id);
       const previous=saved && !options.local ? portableSession(saved) : saved;
-      if (JSON.stringify(previous) !== JSON.stringify(session))
-        changes.push({ id, session });
+      if (!isDeepStrictEqual(previous, session))
+        changes.push({ id, session:copySession(session) });
     }
     for (const id of this.saved.keys())
       if (!target.has(id)) changes.push({ id, session: null });
@@ -403,7 +465,7 @@ class ProjectStore {
         {maxBytes:SESSION_REVISION_BYTES,compact:true},
       );
       this.heads.set(change.id, revision);
-      if (change.session) this.saved.set(change.id, copy(change.session));
+      if (change.session) this.saved.set(change.id, change.session);
       else this.saved.delete(change.id);
     }
     // A second scan reports a concurrently synchronized fork. Both immutable
@@ -423,4 +485,4 @@ async function projectDirectory(directory) {
     await fs.mkdir(directory, { recursive: true });
   }
 }
-module.exports = { ProjectStore, portableSession, validateSession, validateDate, UUID, readJSON, createJSON, projectDirectory, publishNewFile, DEFAULT_JSON_BYTES, SESSION_REVISION_BYTES };
+module.exports = { ProjectStore, portableSession, copySession, validateSession, validateDate, UUID, readJSON, createJSON, projectDirectory, publishNewFile, DEFAULT_JSON_BYTES, SESSION_REVISION_BYTES };

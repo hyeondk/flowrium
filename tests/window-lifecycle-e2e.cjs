@@ -13,8 +13,10 @@ async function until(check,message,timeout=8000){const end=Date.now()+timeout;wh
   await app.evaluate(({app})=>{globalThis.__flowriumSecondInstances=0;app.on('second-instance',()=>globalThis.__flowriumSecondInstances++);});
   async function second(){const child=spawn(require('electron'),[root],{env,stdio:['ignore','pipe','pipe'],windowsHide:true});children.add(child);let errors='';child.stderr.on('data',part=>{errors+=part;});const exit=await Promise.race([new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',(code,signal)=>resolve({code,signal}));}),delay(10000).then(()=>{throw Error('격리한 두 번째 실행이 종료되지 않았습니다.');})]);assert.equal(exit.code,0,'두 번째 실행은 기존 앱에 요청을 전달하고 종료한다');children.delete(child);return errors;}
   await until(()=>app.evaluate(()=>!!globalThis.__flowriumDelayEntered),'합성 초기 자료 읽기 대기에 진입하지 못했습니다.');
-  const early=await app.evaluate(({BrowserWindow})=>({delayed:!!globalThis.__flowriumDelayEntered,windows:BrowserWindow.getAllWindows().length}));assert.equal(early.delayed,true);assert.equal(early.windows,0,'초기 자료 읽기가 끝나기 전 두 번째 실행을 보낸다');await second();
-  const first=await app.firstWindow({timeout:15000});first.setDefaultTimeout(15000);await first.waitForLoadState('domcontentloaded');assert.equal(await first.title(),'Flowrium');
+  const first=await app.firstWindow({timeout:15000});first.setDefaultTimeout(15000);
+  await first.getByText('작업 공간을 불러오는 중입니다.').waitFor({timeout:2500});
+  const early=await app.evaluate(({BrowserWindow})=>({delayed:!!globalThis.__flowriumDelayEntered,windows:BrowserWindow.getAllWindows().length}));assert.equal(early.delayed,true);assert.equal(early.windows,1,'초기 자료를 읽는 동안에도 안내 화면을 표시한다');await second();
+  await first.locator('.app-shell').waitFor();assert.equal(await first.title(),'Flowrium');
   assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().length),1);result.earlySecondInstanceWaited=true;
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].minimize());await Promise.all([second(),second()]);
   await until(()=>app.evaluate(({BrowserWindow})=>{const windows=BrowserWindow.getAllWindows();return windows.length===1&&!windows[0].isMinimized()&&windows[0].isVisible();}),'기존 창을 복원하지 못했습니다.');result.existingWindowRestoredWithoutDuplicate=true;

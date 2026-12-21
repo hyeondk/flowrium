@@ -1,7 +1,7 @@
 const { relativePath } = require('./path-boundary.cjs');
 const fs=require('node:fs/promises'),path=require('node:path');
 const {createHash}=require('node:crypto');
-const {ProjectStore,projectDirectory}=require('./project-store.cjs');
+const {ProjectStore,copySession,projectDirectory}=require('./project-store.cjs');
 const SCOPES=['general','integrated'];
 const labels={general:'일반 대화',integrated:'통합 채팅'};
 const stale=()=>Error('대화의 연결 계정이 바뀌었습니다. 현재 계정에서 다시 선택해 주세요.');
@@ -23,10 +23,11 @@ class ConversationStore{
   return directory;
  }
  async readProject(owner,scope,create=false){
-  const directory=await this.folder(owner,scope,create),id=identity(owner,scope),repository=await ProjectStore.open(directory,id);
+  const directory=await this.folder(owner,scope,create),id=identity(owner,scope);
+  const repository=await ProjectStore.open(directory,id,path.join(this.directory,'project-record-index'));
   if(repository.id!==id)throw Error('개인 대화 식별자가 달라 원본을 보존했습니다.');
   const project={id,name:labels[scope],path:directory,createdAt:repository.createdAt,conversationScope:scope};
-  const sessions=[...repository.saved.values()].map(saved=>{if(saved.scope!==scope||saved.workflow||saved.personalAssistant)throw Error('개인 대화 종류가 달라 원본을 보존했습니다.');return {...structuredClone(saved),compacting:false};});
+  const sessions=[...repository.saved.values()].map(saved=>{if(saved.scope!==scope||saved.workflow||saved.personalAssistant)throw Error('개인 대화 종류가 달라 원본을 보존했습니다.');return {...copySession(saved),compacting:false};});
   return{project,repository,sessions};
  }
  async load(owner){const pool={owner,projects:[],repositories:new Map(),sessions:[]};for(const scope of SCOPES){try{const value=await this.readProject(owner,scope);pool.projects.push(value.project);pool.repositories.set(value.project.id,value.repository);pool.sessions.push(...value.sessions);}catch(e){if(e.code!=='ENOENT')throw e;}}this.pools.set(owner,pool);return pool;}
@@ -39,7 +40,7 @@ class ConversationStore{
  peekSession(id){for(const pool of this.pools.values()){const found=pool.sessions.find(s=>s.id===id);if(found)return found;}}
  poolForProject(id){return this.current()?.projects.some(p=>p.id===id)?this.current():undefined;}
  isCurrent(id){const any=this.peekSession(id);return !any||!!this.findSession(id);}
- snapshots(){return [...this.pools.values()].map(pool=>({pool,sessions:structuredClone(pool.sessions)}));}
+ snapshots(){return [...this.pools.values()].map(pool=>({pool,sessions:pool.sessions.map(copySession)}));}
  async commit(snapshots){for(const {pool,sessions}of snapshots)for(const project of pool.projects){const repository=pool.repositories.get(project.id),values=sessions.filter(s=>s.projectId===project.id);await repository.commit(values,{local:true});}}
 }
 module.exports={ConversationStore,SCOPES,labels,identity};

@@ -100,6 +100,22 @@ test('한 번의 격리 모델 요청으로 설명 대신 재현 가능한 명�
   assert(f.closed()>0);
 });
 
+test('모델과 추론 수준을 저장하는 동안 진행 중인 추천과 완료한 추천을 재사용한다',async()=>{
+  const f=fixture();
+  const pending=f.generator.recommend(f.session.id,f.answer.id);
+  await f.ready;
+  f.controller.editingSessions.add(f.session.id);
+  f.session.preferences={model:'other-model',effort:'high'};
+  assert.equal(f.generator.recommend(f.session.id,f.answer.id),pending);
+  await f.finish();
+  const finished=await pending;
+  assert.equal(finished?.prompt,action);
+  assert.deepEqual(await f.generator.recommend(f.session.id,f.answer.id),finished);
+  f.controller.editingSessions.delete(f.session.id);
+  assert.deepEqual(await f.generator.recommend(f.session.id,f.answer.id),finished);
+  assert.equal(f.captured.filter(row=>row.method==='turn/start').length,1);
+});
+
 test('도구 기록, 첨부 경로, 비밀값과 저장된 별도 원문은 추천 모델에 전달하지 않는다',async()=>{
   const f = fixture();
   f.session.messages.splice(1,0,

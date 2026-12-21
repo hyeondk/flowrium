@@ -158,6 +158,11 @@ function ensureWindow() {
   if (!app.isReady() || !launchComplete || creatingWindow) {
     windowRequestPending = true;
     lifecycleDiagnostic('window-request-pending');
+    if (window && !window.isDestroyed()) {
+      if (window.isMinimized()) window.restore();
+      window.show();
+      window.focus();
+    }
     return null;
   }
   if (!window || window.isDestroyed()) {
@@ -202,7 +207,7 @@ ipcMain.on("flowrium:previewAppearance", (event, appearance) => {
   try { validateSender(event); } catch { return; }
   applyAppearance(appearance);
 });
-function createWindow() {
+function createWindow({loading = false} = {}) {
   window = new BrowserWindow({
     width: 1440,
     height: 940,
@@ -233,7 +238,6 @@ function createWindow() {
   });
   lifecycleDiagnostic('create-window');
   window.once('ready-to-show', () => lifecycleDiagnostic('ready-to-show'));
-  drafts.beginMigration(window.webContents);
   window.webContents.on('page-title-updated', event => { event.preventDefault(); if (window && !window.isDestroyed()) window.setTitle('Flowrium'); });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => event.preventDefault());
@@ -243,14 +247,14 @@ function createWindow() {
   window.webContents.session.setPermissionRequestHandler(
     (contents, permission, callback, details) => callback(
       permission === "media" && trustedMediaFrame(contents, details) &&
-      Date.now() < microphoneUntil && !security.locked &&
+      Date.now() < microphoneUntil && security?.locked === false &&
       details.mediaTypes?.length === 1 && details.mediaTypes[0] === "audio"
     ),
   );
   window.webContents.session.setPermissionCheckHandler((contents, permission, origin, details) =>
     permission === "media" && trustedMediaFrame(contents, details) &&
     details.mediaType === "audio" &&
-    Date.now() < microphoneUntil && !security.locked);
+    Date.now() < microphoneUntil && security?.locked === false);
   window.on("close", (event) => {
     if (updater?.isInstalling() && !updater.readyToQuit) event.preventDefault();
   });
@@ -259,6 +263,11 @@ function createWindow() {
     if (window === createdWindow) window = null;
     lifecycleDiagnostic('closed');
   });
+  if (loading) void createdWindow.loadFile(path.join(__dirname, "startup-screen.html")).catch(() => {});
+  else loadWorkspace(createdWindow);
+}
+function loadWorkspace(createdWindow) {
+  drafts.beginMigration(createdWindow.webContents);
   if (DEV_URL && !app.isPackaged) {
     const url = new URL(DEV_URL);
     if (
@@ -266,8 +275,8 @@ function createWindow() {
       !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
     )
       throw new Error("개발 서버는 이 컴퓨터의 주소만 사용할 수 있습니다.");
-    window.loadURL(url.href);
-  } else window.loadURL(productionUrl);
+    createdWindow.loadURL(url.href);
+  } else createdWindow.loadURL(productionUrl);
 }
 async function launch() {
   lifecycleDiagnostic('launch-start');
@@ -283,6 +292,9 @@ async function launch() {
   const codexTrustOwner = () => security.data.accountOwner && security.data.accountOwner !== 'signed-out' ? security.data.accountOwner : null;
   const store = new Store(app.getPath("userData"), {projectTrustOwner: () => codexTrustOwner() ||
     (store.state.settings.claudeEnabled && claudeConfigured ? 'flowrium-claude-local' : security.data.accountOwner)});
+  const loadingWindow = setTimeout(() => {
+    if (!quitting && !window) createWindow({loading:true});
+  }, 250);
   try {
     const recovered=await require('./migration.cjs').recoverMigrations(app.getPath('userData'));
     if(recovered.some(row=>row.status==='recovery-required'))throw Error('자료 이관 복구가 완료되지 않았습니다. 원본과 백업을 보존하고 복구 결과를 확인해 주세요. / '+path.join(app.getPath('userData'),'migration-records'));
@@ -295,6 +307,8 @@ async function launch() {
     dialog.showErrorBox("Flowrium 작업 공간 확인", error.message);
     app.quit();
     return;
+  } finally {
+    clearTimeout(loadingWindow);
   }
   dotsRuntime=require('./dots-view.cjs').registerDotsView(register,{
     getWindow:()=>window,accountRevision:()=>security.accountRevision,
@@ -651,12 +665,13 @@ async function launch() {
   });
   register("bootstrap", async () => {
     await store.syncConversationOwner?.();
-    const snapshot = { ...store.snapshot(), version: displayVersion(app.getVersion()), platform: process.platform, externalActivity:{},externalAnswerWriting:{} };
+    const trust = new Map(await Promise.all(store.state.projects.map(async project =>
+      [project.id, await store.isProjectTrusted(project.id)])));
+    await acknowledgeUpdateLaunch(app, "ready");
+    const snapshot = { ...store.snapshot({forRenderer:true}), version: displayVersion(app.getVersion()), platform: process.platform, externalActivity:{},externalAnswerWriting:{} };
     if(snapshot.settings.providerSetupPending && !snapshot.settings.providerMode)snapshot.providerSetupRequired=true;
     snapshot.settings=visibleChatSettings(snapshot.settings);
-    await Promise.all(snapshot.projects.map(async project => {
-      project.trustedForFileAccess = await store.isProjectTrusted(project.id);
-    }));
+    for (const project of snapshot.projects) project.trustedForFileAccess = trust.get(project.id) === true;
     for(const session of snapshot.sessions){
       const record=store.peekSession(session.id),preview=record&&codexTransfer?.liveTurn(record);
       const context=record&&codexTransfer?.contextUsage(record);
@@ -667,7 +682,6 @@ async function launch() {
         session.messages=require('./mobile/live-turn.js').withLiveTurn(session.messages,preview.turnId,preview.rows);
       }
     }
-    await acknowledgeUpdateLaunch(app, "ready");
     lifecycleDiagnostic('bootstrap-ready');
     return snapshot;
   });
@@ -906,6 +920,7 @@ async function launch() {
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
   launchComplete = true;
+  if (window && !window.isDestroyed()) loadWorkspace(window);
   ensureWindow();
   updater.start();
 }

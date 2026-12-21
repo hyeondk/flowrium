@@ -5,12 +5,28 @@ const { EventEmitter } = require("node:events");
 const { randomUUID } = require("node:crypto");
 const { CodexClient, resolveCodex } = require("./codex.cjs");
 const { text } = require("./store.cjs");
+const { copySession } = require("./project-store.cjs");
 const { publicMessage, chatFailure } = require("./errors.cjs");
 const { HistoryImporter } = require("./history.cjs");
 const currentRequest = require("./scoped-request.cjs");
 const { projectWorkStep } = require('./work-step.cjs');
 const { activityText } = require('./mobile/work-activity.js');
 const {reasoningEffortOptions, validReasoningEffort} = require('./mobile/model-display.js');
+
+const replyTextLimit=2_000_000;
+const approvalDiffLimit=100_000;
+function approvalDiff(changes){
+  let details='';
+  for(const change of changes||[]){
+    if(details)details+='\n\n';
+    if(details.length>=approvalDiffLimit)break;
+    details+=String(change?.path).slice(0,approvalDiffLimit-details.length)+'\n';
+    if(details.length>=approvalDiffLimit)break;
+    details+=String(change?.diff||'').slice(0,approvalDiffLimit-details.length);
+    if(details.length>=approvalDiffLimit)break;
+  }
+  return details.slice(0,approvalDiffLimit);
+}
 
 const MODE_INSTRUCTIONS = {
   plan: "계획을 세우고 설명해 주세요. 사용자가 수정을 요청하면 프로젝트 범위에서 반영하세요.",
@@ -502,7 +518,7 @@ class Controller extends EventEmitter {
     this.emitEvent({
       type: "session",
       sessionId: session.id,
-      session: structuredClone(session),
+      session: copySession(session),
     });
     this.emitEvent({
       type: "status",
@@ -748,7 +764,8 @@ class Controller extends EventEmitter {
   }
   assistant(run) {
     const messages=this.store.peekSession(run.sessionId).messages;
-    if(run.assistant)run.assistant=messages.find(message=>message.id===run.assistant.id)||run.assistant;
+    if(run.assistant && run.assistantMessages!==messages)
+      run.assistant=messages.find(message=>message.id===run.assistant.id)||run.assistant;
     if (!run.assistant) {
       run.assistant = {
         id: randomUUID(),
@@ -760,6 +777,7 @@ class Controller extends EventEmitter {
       };
       messages.push(run.assistant);
     }
+    run.assistantMessages=messages;
     return run.assistant;
   }
   updateText(run, itemId, value, append) {
@@ -769,23 +787,34 @@ class Controller extends EventEmitter {
     const isNew=!segment.items.has(key);
     if(isNew)segment.itemOrder.push(key);
     const old=segment.items.get(key) || "";
-    segment.items.set(key,(append ? old+value : value).slice(0,2_000_000));
+    const added=append?value.slice(0,Math.max(0,replyTextLimit-old.length)):value;
+    segment.items.set(key,append?old+added:value.slice(0,replyTextLimit));
     const assistant=segment===run?this.assistant(run):segment.assistant||this.assistant(run);
-    assistant.text=segment.itemOrder.map(id=>segment.items.get(id)).join("\n\n").slice(0,2_000_000);
-    if (append && segment===run)
+    if(append && segment===run && segment.itemOrder.at(-1)===key){
+      const separator=isNew&&run.itemOrder.length>1?'\n\n':'';
+      const delta=(separator+added).slice(0,Math.max(0,replyTextLimit-assistant.text.length));
+      if(!delta)return;
+      assistant.text+=delta;
       this.emitEvent({
         type: "delta",
         sessionId: run.sessionId,
         provider:run.provider||'codex',
         streamingMessage: {id:assistant.id,createdAt:assistant.createdAt,turnId:assistant.turnId,...(assistant.provider&&{provider:assistant.provider})},
-        text: `${isNew && run.itemOrder.length > 1 ? "\n\n" : ""}${value}`,
+        text: delta,
       });
-    else
+    }else{
+      let text='';
+      for(const [index,id] of segment.itemOrder.entries()){
+        text+=((index?'\n\n':'')+segment.items.get(id)).slice(0,replyTextLimit-text.length);
+        if(text.length>=replyTextLimit)break;
+      }
+      assistant.text=text;
       this.emitEvent({
         type: "session",
         sessionId: run.sessionId,
         session: structuredClone(this.store.peekSession(run.sessionId)),
       });
+    }
     // Stream in memory and persist at the end of a turn (including interruption
     // and process failure). Token deltas never create project revision files.
   }
@@ -875,7 +904,7 @@ class Controller extends EventEmitter {
       if (user) {
         user.turnId = run.turnId;
         user.workStartedAt ||= new Date().toISOString();
-        this.emitEvent({type:'session',sessionId:run.sessionId,session:structuredClone(session)});
+        this.emitEvent({type:'session',sessionId:run.sessionId,session:copySession(session)});
       }
       this.confirmWorkCloseTurn(run, session);
       this.emitEvent({
@@ -923,10 +952,14 @@ class Controller extends EventEmitter {
       ["agentMessage", "plan"].includes(params.item?.type)
     )
       this.updateText(run, params.item.id, params.item.text, false);
-    if (method === "item/started" && params.item?.id) run.toolItems.set(params.item.id, params.item);
     if (method === "item/started" || method === "item/completed") {
       const item = params.item;
       if (item?.id) {
+        if(method==='item/completed')run.toolItems.delete(item.id);
+        else if(item.command || Array.isArray(item.changes))run.toolItems.set(item.id,{
+          command:item.command,
+          changes:Array.isArray(item.changes)?approvalDiff(item.changes):'',
+        });
         const user = this.store.peekSession(run.sessionId).messages.find(message => message.id === run.userMessageId);
         if (user) {
           const previous = user.workSteps?.find(step => step.id === item.id);
@@ -988,16 +1021,10 @@ class Controller extends EventEmitter {
       return;
     }
     const item = run.toolItems.get(params.itemId);
-    const changes = Array.isArray(item?.changes)
-      ? item.changes
-          .map((change) => `${change.path}\n${change.diff || ""}`)
-          .join("\n\n")
-          .slice(0, 100_000)
-      : "";
     const detail = [
       params.reason,
       params.command || item?.command,
-      changes,
+      item?.changes,
       params.cwd ? `작업 폴더: ${params.cwd}` : "",
       params.grantRoot ? `허용 폴더: ${params.grantRoot}` : "",
       params.networkApprovalContext
@@ -1125,7 +1152,7 @@ class Controller extends EventEmitter {
     if(run.ownerRevision===(this.options.queueOwner?.()??'local'))this.emitEvent({
       type: "session",
       sessionId: session.id,
-      session: structuredClone(session),
+      session: copySession(session),
     });
     if (status === "failed")
       if(run.ownerRevision===(this.options.queueOwner?.()??'local'))this.emitEvent({
@@ -1157,7 +1184,7 @@ class Controller extends EventEmitter {
       if(this.store.isCurrentConversation?.(session.id)===false)return;
       const prefs=require("./chat-preferences.cjs").resolved(this.store.state.settings.chatDefaults,session.preferences);
       if(run.provider !== 'claude'&&session.codexLink?.mode!=='linked'&&status==="completed"&&prefs.autoCompact&&session.context?.percent>=prefs.compactAt&&!session.compacting&&!this.messageQueue.pending(session.id)&&this.options.canRun?.()!==false){
-        session.compacting=true;this.emitEvent({type:"session",sessionId:session.id,session:structuredClone(session)});
+        session.compacting=true;this.emitEvent({type:"session",sessionId:session.id,session:copySession(session)});
         try{await client.request("thread/compact/start",{threadId:session.threadId});}catch(e){session.compacting=false;this.emitEvent({type:"error",sessionId:session.id,text:publicMessage(e)});}
       }
       void this.messageQueue.flush(session.id);

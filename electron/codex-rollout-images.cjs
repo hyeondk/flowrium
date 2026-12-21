@@ -27,7 +27,7 @@ function decode(value){
 function targets(data){
  const desired=new Set((data.attachments||[]).map(attachmentKey)),out=[];
  for(const turn of data.raw?.turns||[])for(const [index,entry]of (turn.items||[]).entries()){
-  const item=entry.item||entry;if(item?.type!=='userMessage')continue;
+  const item=entry?.item||entry;if(item?.type!=='userMessage')continue;
   const parts=item.content||[],images=parts.filter(part=>['localImage','image'].includes(part.type));if(!images.length)continue;
   const rows=images.map((part,imageIndex)=>({entry:{key:String(turn.id)+':'+(item.id||index),part},imageIndex})).filter(row=>row.entry.part.type==='localImage'&&typeof row.entry.part.path==='string');
   if(!rows.length)continue;

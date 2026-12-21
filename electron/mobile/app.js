@@ -85,6 +85,7 @@ let teamBoard,
   signature = "",
   errorTimer;
 let busy = false,
+  savingChatModelFor,
   gate = "",
   accessEpoch = 0;
 let historyPage, mobileRecommendation,
@@ -542,9 +543,10 @@ async function poll() {
     polling = false;
   }
 }
-async function run(callback) {
+async function run(callback, modelSessionId) {
   if (busy) return;
   busy = true;
+  savingChatModelFor = modelSessionId;
   render();
   try {
     await callback();
@@ -554,6 +556,7 @@ async function run(callback) {
     else showNotice(error.message, "error");
   } finally {
     busy = false;
+    savingChatModelFor = undefined;
     render();
   }
 }
@@ -1480,7 +1483,7 @@ function chatModelPicker(s){
         if(updated?.preferences===optimistic)updated.preferences=previous;
         throw error;
       }
-    });
+    },s.id);
   }
   if(multi){
     const service=select(data.settings.claudeEnabled?providerOptions:[['codex','Codex'],['claude','Claude (꺼짐)']],provider);
@@ -1807,7 +1810,7 @@ function chat(root) {
   uploadStatus.hidden=!textUploads.has(s.id);
   uploadLabel.textContent=textUploads.get(s.id)?.label||'';layoutForm.append(uploadStatus);
   let nextCommand;
-  if(historyIsCurrent(s,historyPage) && s.executionState !== 'decision' && !running(s.id) && !pending.length && !busy) {
+  if(historyIsCurrent(s,historyPage) && s.executionState !== 'decision' && !running(s.id) && !pending.length && (!busy || savingChatModelFor===s.id)) {
     const history={...s,messages:historyPage.messages};
     const serverRecommendation=Object.hasOwn(historyPage,'recommendation');
     const suggestedByDesktop=historyPage.recommendation;
@@ -1841,6 +1844,7 @@ function chat(root) {
           text.setSelectionRange(text.value.length,text.value.length);focusEditor();
         };
         const button=action('',accept,'mobile-followup');
+        button.disabled=busy;
         suggestionButton=button;
         suggestionLabel=node('span',suggested.title);
         button.append(chatIcon('sparkles'),node('small','다음 작업 추천'),suggestionLabel,
@@ -1850,7 +1854,7 @@ function chat(root) {
         text.addEventListener('compositionstart',()=>{button.hidden=true;setPreview();},listener);
         text.addEventListener('compositionend',()=>queueMicrotask(syncPreview),listener);
         text.addEventListener('keydown',event=>{
-          if(event.key==='Tab' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing && event.keyCode!==229 && !composingField && !fullText() && !button.hidden){
+          if(event.key==='Tab' && !busy && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing && event.keyCode!==229 && !composingField && !fullText() && !button.hidden){
             event.preventDefault();accept();
           }
         },listener);
@@ -1861,17 +1865,27 @@ function chat(root) {
         const cached=mobileRecommendation?.id===s.id && mobileRecommendation.answerId===answerId &&
           mobileRecommendation.messages===historyPage.messages && mobileRecommendation.model===true;
         if(!cached){
-          const work=request('/api/mobile/call',{method:'readChatRecommendation',args:[s.id,answerId]},21000)
-            .then(response=>response.result).catch(()=>null);
-          mobileRecommendation={id:s.id,answerId,messages:historyPage.messages,model:true,work};
+          const record={id:s.id,answerId,messages:historyPage.messages,model:true};
+          record.work=request('/api/mobile/call',{method:'readChatRecommendation',args:[s.id,answerId]},21000)
+            .then(response=>response.result).catch(()=>null).then(suggested=>{
+              record.suggested=suggested;
+              record.done=true;
+              return suggested;
+            });
+          mobileRecommendation=record;
         }
-        if(hasRecommendation) show(suggestedByDesktop);
+        const record=mobileRecommendation;
+        if(record.suggested)show(record.suggested);
+        else if(hasRecommendation)show(suggestedByDesktop);
+        else if(record.done)recommendation.remove();
         else progress(50);
-        void mobileRecommendation.work.then(suggested=>{
-          if(listener.signal.aborted)return;
-          if(suggested)show(suggested);
-          else if(!hasRecommendation)recommendation.remove();
-        });
+        if(!record.done){
+          void record.work.then(suggested=>{
+            if(listener.signal.aborted)return;
+            if(suggested)show(suggested);
+            else if(!hasRecommendation)recommendation.remove();
+          });
+        }
       }
       else if(serverRecommendation)
         show(suggestedByDesktop);

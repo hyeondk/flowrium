@@ -6,7 +6,7 @@ const {projectDirectory,createJSON,readJSON,UUID}=require('./project-store.cjs')
 const D=require('./codex-transfer-data.cjs');
 const {mergeMessages,assertNoClaudeSourceIdCollision,isLocalClaude}=require('./codex-transfer-merge.cjs');
 const {materialize}=require('./codex-transfer-attachments.cjs');
-const {readArchive,writeArchive}=require('./codex-transfer-archive.cjs');
+const {readArchive,saveSharedArchive}=require('./codex-transfer-archive.cjs');
 const clone=v=>structuredClone(v),now=()=>new Date().toISOString();
 const roots=['cli','vscode','appServer','unknown'];
 const catalogTimeoutMs=45_000;
@@ -48,10 +48,10 @@ class CodexTransfer {
  guard(owner,revision,epoch=this.options.stateEpoch?.()??0){if(epoch!==(this.options.stateEpoch?.()??0)||this.closed||this.options.canRun?.()===false||owner!==this.owner()||revision!==this.revision())throw Error('계정이나 잠금 상태가 바뀌었습니다. 다시 확인해 주세요.');}
  async ready(allowRuns=false){if(this.busy||!allowRuns&&this.options.isBusy?.())throw Error('진행 중인 작업을 마친 뒤 대화를 연결해 주세요.');const {owner,revision,epoch}=this.context();this.guard(owner,revision,epoch);await this.client.start(this.store.state.settings.codexPath);const account=await this.client.request('account/read',{refreshToken:false});if(await this.controller.accountObserved?.(account.account))throw Error('연결 계정이 바뀌었습니다. 다시 대화를 선택해 주세요.');if(account.account?.type!=='chatgpt')throw Error('ChatGPT 계정으로 로그인한 뒤 대화를 연결해 주세요.');this.guard(owner,revision,epoch);return{owner,revision,epoch};}
  async recover(context){this.guard(context.owner,context.revision,context.epoch);if(!this.ownsClient)throw Error('대용량 원문은 전용 읽기 연결에서 다시 확인해 주세요.');this.client.close();await this.client.start(this.store.state.settings.codexPath);const account=await this.client.request('account/read',{refreshToken:false});if(await this.controller.accountObserved?.(account.account)||account.account?.type!=='chatgpt')throw Error('연결 계정이 바뀌었습니다. 다시 확인해 주세요.');this.guard(context.owner,context.revision,context.epoch);}
- snapshot(threadId,folder,forcedActive,context,thread){
+ snapshot(threadId,folder,forcedActive,context,thread,options={}){
   const check=()=>this.guard(context.owner,context.revision,context.epoch);
   const client={request:async(method,params)=>{check();const result=await this.client.request(method,params);check();return result;}};
-  return D.snapshot(client,threadId,folder,forcedActive,{thread,recover:()=>this.recover(context)});
+  return D.snapshot(client,threadId,folder,forcedActive,{...options,thread,recover:()=>this.recover(context)});
  }
  async device(){if(this.deviceHash)return this.deviceHash;const file=path.join(this.base,'codex-device.json');let value;try{value=await readJSON(file);}catch(error){if(error.code!=='ENOENT')throw error;value={version:1,id:randomUUID()};await fs.mkdir(this.base,{recursive:true});try{await createJSON(file,value);}catch(e){if(e.code!=='EEXIST')throw e;value=await readJSON(file);}}if(value.version!==1||!UUID.test(value.id))throw Error('이 기기의 대화 연결 정보를 확인해 주세요.');return this.deviceHash=D.hash(value.id);}
  async action(input){if(!input||typeof input!=='object'||Array.isArray(input))throw Error('대화 연결 요청을 확인해 주세요.');
@@ -194,7 +194,13 @@ class CodexTransfer {
   }
  getPlan(id){const plan=this.plans.get(id);if(!plan||Date.now()-plan.at>3600000)throw Error('연결 미리보기 시간이 지났습니다. 다시 확인해 주세요.');this.guard(plan.owner,plan.revision,plan.epoch);return plan;}
  async historyThread(threadId,data,context){this.guard(context.owner,context.revision,context.epoch);const account=await this.client.request('account/read',{refreshToken:false});if(await this.controller.accountObserved?.(account.account))throw Error('연결 계정이 바뀌었습니다. 다시 대화를 선택해 주세요.');this.guard(context.owner,context.revision,context.epoch);const response=await this.client.request('thread/read',{threadId:D.id(threadId),includeTurns:false}),thread=response.thread;if(!thread||![threadId,data.thread.id].includes(thread.id)||!samePath(thread.cwd,data.thread.cwd)||thread.ephemeral||D.isSubagent(thread))throw Error('선택한 대화의 기반 기록인지 확인하지 못했습니다.');this.guard(context.owner,context.revision,context.epoch);return thread;}
- async archive(project,data){const root=path.join(project.path,'.flowrium');await projectDirectory(root);const base=path.join(root,'codex-source');await projectDirectory(base);const dir=path.join(base,D.hash(data.thread.id));await projectDirectory(dir);const file=path.join(dir,data.sha256+'.json');await writeArchive(file,data.data,data.sha256);return path.relative(project.path,file).split(path.sep).join('/');}
+ async archive(project,data,context=this.context()){
+  const check=()=>this.guard(context.owner,context.revision,context.epoch);
+  const root=path.join(project.path,'.flowrium'),base=path.join(root,'codex-source'),dir=path.join(base,D.hash(data.thread.id));
+  for(const folder of [root,base,dir]){check();await projectDirectory(folder);}
+  const file=await saveSharedArchive(dir,data.data,check);
+  return path.relative(project.path,file).split(path.sep).join('/');
+ }
  async readArchive(file){return readArchive(file);}
  async apply(input){const context=await this.ready(),plan=this.getPlan(input.planId);const mode=input.mode||'linked';if(input.retryAttachments!==undefined&&typeof input.retryAttachments!=='boolean')throw Error('첨부 다시 확인 형식을 확인해 주세요.');if(!['linked','copy'].includes(mode))throw Error('대화 연결 방식을 확인해 주세요.');
   if(input.threadIds!==undefined&&!Array.isArray(input.threadIds))throw Error('연결할 대화 목록을 확인해 주세요.');
@@ -215,7 +221,7 @@ class CodexTransfer {
     if(existing)assertNoClaudeSourceIdCollision(existing.messages,data.messages);
     let targetId=threadId;
     if(mode==='copy'){if(data.active&&!data.lastCompleteTurnId)throw Error('아직 완료된 작업이 없어 독립 사본을 만들 수 없습니다. 원래 작업이 끝난 뒤 다시 복사해 주세요.');const fork=await this.client.request('thread/fork',{threadId,excludeTurns:true,cwd:project.path,...(data.active?{lastTurnId:data.lastCompleteTurnId}:{})});targetId=D.id(fork.thread?.id);if(targetId===threadId)throw Error('독립 사본 식별자가 원본과 같습니다.');this.guard(context.owner,context.revision,context.epoch);}
-    const unchanged=existing?.codexLink?.snapshotHash===data.contentHash,archivePath=unchanged?existing.codexLink.archivePath:await this.archive(project,data);const media=await materialize(this.store,project,data,()=>this.guard(context.owner,context.revision,context.epoch),{resolveHistoryBase:id=>this.historyThread(id,data,context)});receipt.attachments.copied+=media.copied;receipt.attachments.recovered+=media.recovered;receipt.attachments.missing+=media.missing;data.messages=media.messages;data.warnings.push(...media.warnings);if(unchanged&&input.retryAttachments&&!media.copied){receipt.skipped++;receipt.entries.push({threadId,sessionId:existing.id,projectId:project.id,status:'skipped'});receipt.warnings.push(...data.warnings);continue;}const old=existing&&clone(existing);const record=importedSession({project,data,existing,targetId,mode,ownerHash:context.owner,deviceHash,archivePath});const session=existing?Object.assign(existing,record):record;this.guard(context.owner,context.revision,context.epoch);if(!existing)this.store.state.sessions.unshift(session);
+    const unchanged=existing?.codexLink?.snapshotHash===data.contentHash,archivePath=unchanged?existing.codexLink.archivePath:await this.archive(project,data,context);const media=await materialize(this.store,project,data,()=>this.guard(context.owner,context.revision,context.epoch),{resolveHistoryBase:id=>this.historyThread(id,data,context)});receipt.attachments.copied+=media.copied;receipt.attachments.recovered+=media.recovered;receipt.attachments.missing+=media.missing;data.messages=media.messages;data.warnings.push(...media.warnings);if(unchanged&&input.retryAttachments&&!media.copied){receipt.skipped++;receipt.entries.push({threadId,sessionId:existing.id,projectId:project.id,status:'skipped'});receipt.warnings.push(...data.warnings);continue;}const old=existing&&clone(existing);const record=importedSession({project,data,existing,targetId,mode,ownerHash:context.owner,deviceHash,archivePath});const session=existing?Object.assign(existing,record):record;this.guard(context.owner,context.revision,context.epoch);if(!existing)this.store.state.sessions.unshift(session);
     try{await this.store.save();this.guard(context.owner,context.revision,context.epoch);}catch(error){if(old)Object.assign(session,old);else this.store.state.sessions=this.store.state.sessions.filter(s=>s!==session);await this.store.save().catch(()=>{});throw error;}
     this.controller.loadedThreads.delete(targetId);this.controller.emitEvent?.({type:'session',sessionId:session.id,session:clone(session)});const status=existing?'updated':'imported';receipt[status]++;result={threadId,sessionId:session.id,projectId:project.id,status};receipt.entries.push(result);receipt.warnings.push(...data.warnings);await this.writeReceipt(receiptRoot,receipt);
    }catch(error){receipt.failed++;receipt.entries.push({threadId,status:'failed',error:String(error.message)});await this.writeReceipt(receiptRoot,receipt);if(this.closed||this.options.canRun?.()===false||context.owner!==this.owner()||context.revision!==this.revision()||context.epoch!==(this.options.stateEpoch?.()??0))break;}
@@ -240,6 +246,7 @@ class CodexTransfer {
  }
  async refresh(sessionId,options={}){
   const context=await this.ready(true),session=this.store.session(D.id(sessionId));
+  const result=()=>options.skipResult?undefined:clone(session);
   if(!session.codexLink)throw Error('연결한 Codex 대화를 선택해 주세요.');
   require('./codex-transfer-link.cjs').validateLink(session.codexLink);
   const {nativeSyncBlocked,restoreNativeMessages}=require('./chat-sync.cjs');
@@ -247,7 +254,7 @@ class CodexTransfer {
    if(nativeSyncBlocked(this,session))throw Object.assign(Error('실행 중인 대화는 끝난 뒤 갱신해 주세요.'),{code:'NATIVE_SYNC_DEFERRED'});
   };
   checkIdle();
-  if(session.codexLink.mode!=='linked')return clone(session);
+  if(session.codexLink.mode!=='linked')return result();
   if(session.codexLink.ownerHash!==context.owner||session.codexLink.deviceHash!==await this.device())
    throw Error('이 대화는 원래 계정과 기기에서 다시 연결해 주세요.');
   checkIdle();
@@ -257,25 +264,25 @@ class CodexTransfer {
    await this.resolveLinkedThread(session,project,context);
    let thread;
    if(options.background){
-    if(session.codexLink.activeAtImport)return clone(session);
+    if(session.codexLink.activeAtImport)return result();
     thread=await D.readThread(this.client,session.threadId,project.path);
     this.guard(context.owner,context.revision,context.epoch);
-    if(D.active(thread)||D.at(thread.updatedAt)===session.codexLink.sourceUpdatedAt)return clone(session);
+    if(D.active(thread)||D.at(thread.updatedAt)===session.codexLink.sourceUpdatedAt)return result();
    }
    const data=await this.snapshot(session.threadId,project.path,false,context,thread);
    this.guard(context.owner,context.revision,context.epoch);
    if(data.active){
-    if(options.background)return clone(session);
+    if(options.background)return result();
     throw Object.assign(Error('다른 앱에서 이 대화가 실행 중입니다. 해당 작업을 마친 뒤 다시 확인해 주세요.'),{code:'THREAD_ACTIVE'});
    }
    if(session.codexLink.activeAtImport&&!options.externalFinished){
-    if(options.background)return clone(session);
+    if(options.background)return result();
     throw Error('가져올 때 원래 앱에서 실행 중이었습니다. 작업이 끝난 뒤 연결 새로고침을 눌러 주세요.');
    }
-   if(data.contentHash===session.codexLink.snapshotHash&&!session.codexLink.activeAtImport)return clone(session);
+   if(data.contentHash===session.codexLink.snapshotHash&&!session.codexLink.activeAtImport)return result();
    checkIdle();
    assertNoClaudeSourceIdCollision(session.messages,data.messages);
-   const archivePath=data.contentHash===session.codexLink.snapshotHash?session.codexLink.archivePath:await this.archive(project,data);
+   const archivePath=data.contentHash===session.codexLink.snapshotHash?session.codexLink.archivePath:await this.archive(project,data,context);
    const media=await materialize(this.store,project,data,()=>this.guard(context.owner,context.revision,context.epoch),{resolveHistoryBase:id=>this.historyThread(id,data,context)});
    this.guard(context.owner,context.revision,context.epoch);
    checkIdle();
@@ -300,7 +307,7 @@ class CodexTransfer {
    this.guard(context.owner,context.revision,context.epoch);
    this.controller.loadedThreads.delete(session.threadId);
    this.controller.emitEvent?.({type:'session',sessionId:session.id,session:clone(session)});
-   return clone(session);
+   return result();
   }finally{this.busy=false;}
  }
  bindNative(session,threadId,cwd){require('./chat-sync.cjs').bindNative(this,session,threadId,cwd);}
@@ -321,7 +328,7 @@ class CodexTransfer {
    if(latest.active)throw Object.assign(Error('다른 앱에서 이 대화의 작업이 진행 중입니다.'),{code:'THREAD_ACTIVE'});
    if(options.waitingForWriter && latest.stamp && !session.codexLink.activeAtImport && session.codexLink.sourceUpdatedAt===D.at(latest.thread.updatedAt))return;
   }
-  await this.refresh(sessionId,{externalFinished:true});
+  await this.refresh(sessionId,{externalFinished:true,skipResult:true});
  }
  liveTurn(session){return require('./chat-sync.cjs').liveTurn(this,session);}
  liveView(session){return require('./chat-sync.cjs').liveView(this,session);}

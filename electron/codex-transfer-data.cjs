@@ -10,6 +10,45 @@ function checkHistoryMemory(bytes){
  if(bytes>=16*MiB && bytes*3+64*MiB>getHeapStatistics().total_available_size)
   throw Error('앱의 사용 가능한 메모리가 부족하여 이 대화의 원문을 읽지 못했습니다. 원본은 그대로 보존됩니다.');
 }
+// Keep the existing JSON representation and digest without allocating a single
+// JavaScript string for the entire history. Values below an item are emitted
+// by JSON.stringify so escaped strings and indentation are unchanged.
+function* historyJSON(value, pretty, depth=0){
+ if(depth===4||value===null||typeof value!=='object'){
+  const json=JSON.stringify(value,null,pretty?2:undefined);
+  yield pretty&&depth ? json.replace(/\n/g,'\n'+'  '.repeat(depth)) : json;
+  return;
+ }
+ const array=Array.isArray(value);
+ const indent=level=>pretty?'\n'+'  '.repeat(level):'';
+ yield array?'[':'{';
+ let first=true;
+ for(const [key,entry]of array?value.entries():Object.entries(value)){
+  const omitted=entry===undefined||typeof entry==='function'||typeof entry==='symbol';
+  if(omitted&&!array)continue;
+  yield (first?'':',')+indent(depth+1)+(array?'':JSON.stringify(key)+(pretty?': ':':'));
+  first=false;
+  yield* historyJSON(omitted?null:entry,pretty,depth+1);
+ }
+ if(!first)yield indent(depth);
+ yield array?']':'}';
+}
+function prettyJSONSize(value,limit){
+ let size=0;
+ for(const part of historyJSON(value,true)){
+  size+=Buffer.byteLength(part);
+  if(size>limit)break;
+ }
+ return size;
+}
+function archiveBuffer(raw){
+ const size=prettyJSONSize(raw,maxSourceBytes);
+ if(size>maxSourceBytes)throw Error('대화 원문이 512MB를 넘었습니다. 원본은 그대로 보존됩니다.');
+ const data=Buffer.allocUnsafe(size);
+ let offset=0;
+ for(const part of historyJSON(raw,true))offset+=data.write(part,offset,'utf8');
+ return data;
+}
 function stable(value){const h=hash(value).slice(0,32);return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;}
 function at(value,fallback=new Date().toISOString()){const d=new Date(typeof value==='number'?value*(Math.abs(value)<1e12?1000:1):value);return Number.isFinite(d.getTime())?d.toISOString():fallback;}
 function id(value){if(typeof value!=='string'||!value||value.length>300||/[\0\r\n]/.test(value))throw Error('대화 식별자를 확인해 주세요.');return value;}
@@ -72,7 +111,18 @@ async function snapshot(client,threadId,cwd,forcedActive=false,options={}){
   let entries;
   if(turn.itemsView&&turn.itemsView!=='full'||!Array.isArray(turn.items)||turn.itemsNextCursor){entries=await itemPages(client,threadId,turn.id,pageOptions);}
   else {entries=turn.items.map(item=>({item}));countPage(entries);}
-  records.push({...turn,items:entries});
+  if(!options.turns){
+   if(options.archive!==false)records.push({...turn,items:entries});
+   else {
+    // Retain user items with media in their original positions for rollout
+    // attachment recovery. Tool output and replies already have display forms.
+    const media=entries.map(entry=>{
+     const item=entry.item||entry;
+     return item?.type==='userMessage'&&item.content?.some(part=>['localImage','image'].includes(part.type))?entry:null;
+    });
+    if(media.some(Boolean))records.push({id:turn.id,items:media});
+   }
+  }
   for(const [index,entry]of entries.entries()){
    const item=entry.item||entry,forwarded=delegatedInput(item);if(options.textOnly&&!forwarded&&!['userMessage','agentMessage','plan','exitedReviewMode'].includes(item?.type))continue;if(!item||typeof item!=='object')throw Error('대화 항목 형식을 확인하지 못했습니다.');const key=String(turn.id)+':'+(item.id||index);if(seen.has(key))continue;seen.add(key);itemCount++;
    if(options.liveProgress&&item.type==='agentMessage'&&item.phase==='final_answer')answerWriting=true;
@@ -110,12 +160,18 @@ async function snapshot(client,threadId,cwd,forcedActive=false,options={}){
   }
  }
  if(options.turns)return {thread,messages,attachments,...(options.liveProgress&&{answerWriting})};
- checkHistoryMemory(sourceBytes);
- const contentHash=hash(JSON.stringify({thread:{id:thread.id,cwd:thread.cwd,name:thread.name,createdAt:thread.createdAt,updatedAt:thread.updatedAt},turns:records}));
- const raw={format:'flowrium-codex-source',version:1,observedAt:new Date().toISOString(),thread,turns:records},data=Buffer.from(JSON.stringify(raw,null,2));
- if(data.length>maxSourceBytes)throw Error('대화 원문이 512MB를 넘었습니다. 원본은 그대로 보존됩니다.');
  const sourceActive=forcedActive||active(thread)||turns.some(t=>t.status==='inProgress'||t.status==='in_progress');
- const lastComplete=[...turns].reverse().find(t=>['completed','interrupted','failed'].includes(t.status)||t.completedAt!=null);
- return{thread,messages,attachments,raw,data,sha256:hash(data),contentHash,items:itemCount,active:sourceActive,lastCompleteTurnId:lastComplete?.id,warnings:attachments.length?['첨부의 원래 정보와 파일 참조를 원문에 보존합니다. 로컬 이미지 원본은 확인 가능한 범위에서 추가로 보관합니다.']:[]};
+ const lastComplete=turns.findLast(t=>['completed','interrupted','failed'].includes(t.status)||t.completedAt!=null);
+ const raw={format:'flowrium-codex-source',version:1,observedAt:new Date().toISOString(),thread,turns:records};
+ if(options.archive===false)return {thread,messages,attachments,raw,active:sourceActive};
+ checkHistoryMemory(sourceBytes);
+ const digest=createHash('sha256');
+ for(const part of historyJSON({thread:{id:thread.id,cwd:thread.cwd,name:thread.name,createdAt:thread.createdAt,updatedAt:thread.updatedAt},turns:records},false))digest.update(part);
+ const contentHash=digest.digest('hex');
+ let data,sha256;
+ return{thread,messages,attachments,raw,
+  get data(){return data??=archiveBuffer(raw);},
+  get sha256(){return sha256??=hash(this.data);},
+  contentHash,items:itemCount,active:sourceActive,lastCompleteTurnId:lastComplete?.id,warnings:attachments.length?['첨부의 원래 정보와 파일 참조를 원문에 보존합니다. 로컬 이미지 원본은 확인 가능한 범위에서 추가로 보관합니다.']:[]};
 }
-module.exports={hash,stable,at,id,isSubagent,active,canonical,snapshot,readThread,itemPages};
+module.exports={hash,stable,at,id,isSubagent,active,canonical,snapshot,readThread,itemPages,prettyJSONSize};

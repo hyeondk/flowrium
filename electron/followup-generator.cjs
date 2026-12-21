@@ -13,7 +13,6 @@ const {
 const MAX_TIME = 17000;
 const MAX_CONTEXT = 6000;
 const MAX_ROWS = 8;
-const CACHE_LIFETIME = 10 * 60 * 1000;
 const MAX_CACHE = 32;
 const TOO_GENERIC = /(?:필요한|적용할|진행할|실행할|다음|확인할)\s*(?:작업\s*)?(?:순서|단계|방법|조건|사항|범위|항목)(?:와|과|및|\s|를|을|$)|(?:순서|절차|방법|가이드)\s*(?:과|와|및)?\s*(?:확인\s*(?:방법|기준))?\s*(?:을|를)?\s*(?:정리|알려|설명|안내|제안|추천)|(?:단계|작업)\s*(?:하나|한\s*가지)?\s*(?:를|을)?\s*(?:알려|추천|제안)|\b(?:outline|describe|explain|list)\b.{0,36}\b(?:how|steps|methods|checklist)\b/i;
 const VAGUE_PLAN = /(?:어떻게\s*(?:하면|해야|하는지)|무엇부터|실행\s*계획|구현\s*계획|작업\s*계획|실행할\s*체크리스트)[^.!?\n]{0,30}(?:정리|알려|설명|안내|제안|추천)(?:해)?(?:줘|주세요|줄래요?)\s*[.!?]?$/;
@@ -129,7 +128,7 @@ function createFollowupGenerator(controller, options = {}) {
     if (!UUID.test(sessionId ?? '') || !UUID.test(answerId ?? '') || !/^[a-f\d]{64}$/.test(snapshotContext.owner ?? '') ||
         controller.shuttingDown || controller.options.canRun?.() === false || options.canRun?.() !== true ||
         !controller.client.ready || !controller.status.authenticated || controller.runs?.size ||
-        controller.analysisRuns?.size || controller.editingSessions?.size) return;
+        controller.analysisRuns?.size) return;
     let session;
     try {
       session = controller.store.session(sessionId);
@@ -156,9 +155,10 @@ function createFollowupGenerator(controller, options = {}) {
   function recommend(sessionId, expectedAnswerId) {
     const before = snapshot(sessionId, expectedAnswerId);
     if (!before) return Promise.resolve(null);
-    const entry = cache.get(before.key);
-    if (entry && entry.expires > Date.now()) return Promise.resolve(entry.result);
+    if (cache.has(before.key)) return Promise.resolve(cache.get(before.key));
     if (active?.key === before.key) return active.result;
+    // Model preferences take an editing lock without changing the current evidence.
+    if (controller.editingSessions?.size) return Promise.resolve(null);
     if (active) {
       if (active.sessionId !== sessionId) return Promise.resolve(null);
       active.abort.abort();
@@ -190,7 +190,7 @@ function createFollowupGenerator(controller, options = {}) {
         // A timeout may be retried later on a new answer, but must not issue
         // another model request whenever the same answer is polled or reopened.
         if (active === record && snapshot(sessionId, expectedAnswerId)?.key === before.key) {
-          cache.set(before.key, {result, expires:Date.now() + CACHE_LIFETIME});
+          cache.set(before.key, result);
           while (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value);
         }
         return result;
