@@ -131,7 +131,8 @@ export default function DashboardWorkbench(props:Props) {
         <Icon size={15} aria-hidden="true"/><span>{title}</span><ChevronDown size={13} aria-hidden="true"/>
       </button>)}
     </div>
-    {visited.map(tool=><div className="dashboard-work-body" id={id+'-'+tool} key={tool} hidden={active!==tool}>
+    {visited.map(tool=><div className="dashboard-work-body" id={id+'-'+tool} key={tool}
+      data-tool-position={tools.findIndex(item=>item.id===tool)} hidden={active!==tool}>
       {tool==='followup' ? <DashboardFollowup {...props}/> : tool==='batch' ? <DashboardBatch {...props}/> :
         tool==='resume' ? <DashboardResume {...props}/> : <DashboardReview {...props}/>}
     </div>)}

@@ -137,6 +137,10 @@ async function main() {
     const syncedTitle='다른 창에서 바꾼 시험 제목';
     await app.evaluate(({BrowserWindow},{id,title})=>BrowserWindow.getAllWindows()[0].webContents.send('flowrium:event',{type:'sessionTitle',sessionId:id,title}),{id:authenticatedSession.id,title:syncedTitle});
     await authenticated.locator('.session-heading').getByRole('heading',{name:syncedTitle,exact:true}).waitFor();
+    const syncedProjectName='Codex에서 바꾼 프로젝트 이름';
+    await authenticated.locator('.side-project').filter({hasText:authenticatedProject.name}).waitFor({state:'attached'});
+    await app.evaluate(({BrowserWindow},projectNames)=>BrowserWindow.getAllWindows()[0].webContents.send('flowrium:event',{type:'projectNames',projectNames}),[{id:authenticatedProject.id,name:syncedProjectName}]);
+    await authenticated.locator('.side-project').filter({hasText:syncedProjectName}).waitFor({state:'attached'});
     assert.equal(await editorValue(composer(authenticated)),draft);
     await authenticated.getByRole('button',{name:'작업 보내기',exact:true}).click();
     await authenticated.waitForFunction(async({id,text})=>{

@@ -330,9 +330,9 @@ function registerPortfolio(register, store, { chooseFolder, reveal, getRuntime }
     return (await noteAt(root, spec, spec.roots[0] + "/" + filename)).info;
   });
   return {syncProjectNames:context=>serialize(async()=>{
-    if(!store.state.projects.length)return;
+    if(!store.state.projects.length)return [];
     const navigation=require('./project-navigation.cjs');
-    await navigation.incomingNames(store,await navigation.catalog(store,getRuntime,context));
+    return navigation.incomingNames(store,await navigation.catalog(store,getRuntime,context));
   })};
 }
 module.exports = { registerPortfolio };

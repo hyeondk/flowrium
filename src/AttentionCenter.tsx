@@ -106,14 +106,14 @@ export default function AttentionCenter({open,onClose,data,sessions,requests,onO
      <div className="attention-item-content">
       <strong>{title}</strong>
       {summary&&<p>{summary}</p>}
-      <div className="attention-item-meta"><time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString('ko-KR')}</time>
+     </div>
+     <footer className="attention-item-meta"><time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString('ko-KR')}</time>
        {resume&&<button className="attention-open-label" onClick={()=>{if(!n.readAt)void change('read',[n.id]);onResume();}}>업무 재개 <ChevronRight size={13}/></button>}
        {!resume&&session&&<button className="attention-open-label" onClick={()=>{if(!n.readAt)void change('read',[n.id]);onOpen(session);onClose();}}>대화에서 자세히 보기 <ChevronRight size={13}/></button>}
        {n.kind==='dots'&&onDots&&<button className="attention-open-label" onClick={()=>{if(!n.readAt)void change('read',[n.id]);onClose();onDots();}}>개인 비서 열기 <ChevronRight size={13}/></button>}
        {n.kind==='update'&&<button className="attention-open-label" onClick={()=>{if(!n.readAt)void change('read',[n.id]);onClose();onUpdate();}}>업데이트 열기 <ChevronRight size={13}/></button>}
-       {n.kind==='github-pr'&&n.pullRequest&&<button className="attention-open-label" onClick={()=>onPullRequest(n)}>깃허브에서 열기 <ExternalLink size={13}/></button>}
-      </div>
-     </div>
+       {n.kind==='github-pr'&&n.pullRequest&&<button className="attention-open-label" onClick={()=>onPullRequest(n)}>GitHub에서 열기 <ExternalLink size={13}/></button>}
+     </footer>
      <div className="attention-row-actions">
       {!n.readAt&&<button disabled={busy} onClick={()=>void change('read',[n.id])}>읽음</button>}
       <button disabled={busy} className="attention-remove" aria-label={title+' 알림 삭제'} onClick={()=>void change('deleteNotifications',[n.id])}><Trash2 size={15}/>삭제</button>

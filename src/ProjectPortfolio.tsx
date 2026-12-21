@@ -1,7 +1,7 @@
-import {projectCategory} from "../shared/project-details";
+import {projectCategory, projectCategoryTone} from "../shared/project-details";
 import LoadingProgress from './LoadingProgress';
-import { AnimatedCheckbox } from './ui-motion';
-import { useEffect, useMemo, useState } from "react";
+import { AnimatedCheckbox, AnimatedCount, followPointer, resetPointer } from './ui-motion';
+import { useEffect, useId, useMemo, useState } from "react";
 import {useProjectGrip, type MoveProject} from './ProjectOrder';
 import {
   Archive,
@@ -97,6 +97,7 @@ export function KickoffForm({
     [error, setError] = useState("");
   const [choosingFolder, setChoosingFolder] = useState(false);
   const [location, setLocation] = useState<KickoffLocation | null>(null);
+  const helpId = useId();
   const field = (key: keyof Kickoff, value: string) =>
     setValues((v) => ({ ...v, [key]: value }));
   function folderMode(createFolder: boolean) {
@@ -126,6 +127,7 @@ export function KickoffForm({
     key: keyof Kickoff,
     max: number,
     extra: React.InputHTMLAttributes<HTMLInputElement> = {},
+    help?: string,
   ) {
     return (
       <label>
@@ -134,8 +136,10 @@ export function KickoffForm({
           value={values[key]}
           maxLength={max}
           onChange={(e) => field(key, e.target.value)}
+          aria-describedby={help ? helpId + key : undefined}
           {...extra}
         />
+        {help && <small className="pf-field-help" id={helpId + key}>{help}</small>}
       </label>
     );
   }
@@ -176,7 +180,9 @@ export function KickoffForm({
               <FolderOpen size={15} aria-hidden="true" />{choosingFolder ? "선택하는 중…" : "폴더 선택"}
             </button>
           </div>
-          {values.createFolder && <small>선택한 폴더 아래에 프로젝트 이름으로 폴더를 만듭니다.</small>}
+          <small className="pf-field-help">{values.createFolder
+            ? "선택한 폴더 아래에 프로젝트 이름으로 폴더를 만듭니다."
+            : "선택한 폴더를 프로젝트에 연결하고 그 안의 작업 파일을 사용합니다."}</small>
         </fieldset>
       )}
       <fieldset disabled={busy || choosingFolder}>
@@ -221,10 +227,11 @@ export function KickoffForm({
           />
         </label>
         <div className="pf-grid2">
-          <div className="category-choice-field"><span>프로젝트 구분</span>
+            <div className="category-choice-field"><span>프로젝트 구분</span>
             <ChoicePicker label="프로젝트 구분" editable maxLength={80} value={values.category}
               options={[{value:"개인",label:"개인"},{value:"업무",label:"업무"}]}
               onChange={value=>field("category",value)} placeholder="구분을 선택하거나 직접 입력"/>
+              <small className="pf-field-help">개인과 업무는 홈 카드와 좌측 패널에서 서로 다른 색으로 표시됩니다.</small>
           </div>
           {input("발주처 또는 대상", "client", 200)}
           {input("담당자 또는 내 역할", "owner", 150)}
@@ -244,40 +251,43 @@ export function KickoffForm({
           <label>
             자료 분류
             <select
-              value={values.privacy}
+              value={values.privacy} aria-describedby={helpId + 'privacy'}
               onChange={(e) => field("privacy", e.target.value)}
             >
               {["일반", "외부 공유 전 확인", "내부 자료"].map((s) => (
                 <option key={s}>{s}</option>
               ))}
             </select>
+            <small className="pf-field-help" id={helpId+'privacy'}>자료의 공유 기준을 기록해 프로젝트 개요에서 확인합니다.</small>
           </label>
           {input("GitHub 저장소", "repository", 300, {
             type: "url",
             placeholder: "https://github.com/owner/project",
-          })}
+          }, "주소를 등록하면 프로젝트에서 해당 저장소로 바로 이동할 수 있습니다.")}
         </div>
         {!editing && (
           <div className="pf-folder-options">
-            <label>
+            <div className="pf-option"><label>
               <AnimatedCheckbox
                 checked={!!values.scaffold}
+                aria-describedby={helpId + 'scaffold'}
                 onChange={(e) =>
                   setValues((v) => ({ ...v, scaffold: e.target.checked }))
                 }
               />
               규칙과 디자인, 회의록 폴더 만들기
-            </label>
+            </label><small className="pf-field-help" id={helpId+'scaffold'}>작업 폴더의 docs 아래에 규칙 / 디자인 / 회의록 폴더를 만듭니다. 그곳에 넣은 파일은 프로젝트의 해당 자료 탭에서 확인할 수 있습니다.</small></div>
             {values.repository && (
-              <label>
+              <div className="pf-option"><label>
                 <AnimatedCheckbox
                   checked={!!values.clone}
+                  aria-describedby={helpId + 'clone'}
                   onChange={(e) =>
                     setValues((v) => ({ ...v, clone: e.target.checked }))
                   }
                 />
                 이 저장소를 빈 프로젝트 폴더로 복제
-              </label>
+              </label><small className="pf-field-help" id={helpId+'clone'}>저장소의 작업 파일을 새 폴더나 선택한 빈 폴더로 내려받습니다. Git 설치와 저장소 접근 권한이 필요합니다.</small></div>
             )}
           </div>
         )}
@@ -677,7 +687,9 @@ export function ProjectPortfolio({
           </div>
           {view === "dashboard" && <div className="dashboard-heading-actions">
             <button type="button" className="pf-primary portfolio-refresh" title="프로젝트, 최근 업무, 결정 상태 다시 불러오기" disabled={refreshing||!api} aria-busy={refreshing} onClick={()=>void refreshDashboard()}><RefreshCw size={15} className={refreshing?'spin':undefined} aria-hidden="true"/>새로고침</button>
-            <button className="pf-primary" onClick={() => onNavigate("kickoff")}><Plus size={16}/>새 프로젝트</button>
+            <button className="pf-primary dashboard-create" aria-label="새 프로젝트" title="새 프로젝트"
+              onPointerMove={followPointer} onPointerLeave={resetPointer} onPointerCancel={resetPointer}
+              onClick={() => onNavigate("kickoff")}><Plus size={16}/><span>새 프로젝트</span></button>
           </div>}
         </header>
         {error && (
@@ -714,23 +726,17 @@ export function ProjectPortfolio({
               <div>
                 <FolderOpen size={17} />
                 <span>진행 프로젝트</span>
-                <strong>{activeCards.length}</strong>
+                <AnimatedCount value={activeCards.length}/>
               </div>
               <div>
                 <Layers size={17} />
                 <span>진행 중인 업무</span>
-                <strong>
-                  {
-                    pending.filter(
-                      (s) => !byProject.get(s.projectId)?.details?.archivedAt,
-                    ).length
-                  }
-                </strong>
+                <AnimatedCount value={pending.filter(s => !byProject.get(s.projectId)?.details?.archivedAt).length}/>
               </div>
               <button onClick={() => onNavigate("archive")}>
                 <Check size={17} />
                 <span>완료한 업무</span>
-                <strong>{complete.length}</strong>
+                <AnimatedCount value={complete.length}/>
               </button>
             </div>
             <DashboardWorkbench key={dashboard.accountRevision} {...dashboard} cards={cards} sessions={records} onOpen={onOpenSession}
@@ -752,9 +758,12 @@ export function ProjectPortfolio({
             <div className="pf-project-entries project-order-list">
               {dashboardCards.map((c) => {
                 const own = records.filter((s) => s.projectId === c.project.id);
+                const category = projectCategory(c.details);
                 const { 'data-project-sort-id': sortId, ...dragHandle } = grip.props(c.project.id);
                 return (
-                  <div className="pf-project-card" key={sortId} data-project-sort-id={sortId}>
+                  <div className="pf-project-card" key={sortId} data-project-sort-id={sortId}
+                    data-project-category={projectCategoryTone(category)}
+                    onPointerMove={followPointer} onPointerLeave={resetPointer} onPointerCancel={resetPointer}>
                     <button
                       {...dragHandle}
                       type="button"
@@ -764,7 +773,7 @@ export function ProjectPortfolio({
                       <span className="pf-project-card-top">
                         <span className="pf-project-card-heading">
                           <span className="pf-project-symbol"><FolderOpen size={17}/></span>
-                          <span className="pf-category">{projectCategory(c.details) || "미분류"}</span>
+                          <span className="pf-category">{category || "미분류"}</span>
                         </span>
                         <small className="pf-project-phase" data-phase={c.details?.kickoff?.phase||"진행"}>{c.details?.kickoff?.phase||"진행"}</small>
                       </span>

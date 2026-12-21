@@ -60,8 +60,9 @@ function registerPortfolioOperations(register,store,{chooseFolder,getRuntime}={}
           order.splice(to,0,input.id);
           await navigation.pushMove(source,order,input.id);
         }
-        if ((source || input.action === 'move') && order.join() !== s.order.join()) {
-          s.order = order;
+        const savedOrder = navigation.retainRestorablePositions(s.order, order);
+        if ((source || input.action === 'move') && savedOrder.join() !== s.order.join()) {
+          s.order = savedOrder;
           s.revision = randomUUID();
           await atomic(file,s);
         }
@@ -78,7 +79,7 @@ function registerPortfolioOperations(register,store,{chooseFolder,getRuntime}={}
             if (!input.order.includes(input.movedProjectId)) throw Error('순서를 옮길 카드를 확인해 주세요.');
             await navigation.pushMove(await navigation.catalog(store,getRuntime),input.order,input.movedProjectId);
           }
-          s.order=input.order;
+          s.order=navigation.retainRestorablePositions(s.order,input.order);
         }
         if(input.columns!==undefined){if(!Array.isArray(input.columns)||input.columns.length!==phases.length||new Set(input.columns).size!==phases.length||input.columns.some(c=>!phases.includes(c)))throw new Error('보드 칸을 확인해 주세요.');s.columns=input.columns;}
         if(input.shortcuts!==undefined){

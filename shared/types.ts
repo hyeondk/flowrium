@@ -195,13 +195,14 @@ export interface FlowriumEvent {
   questions?: InputQuestion[];
   isBlocking?: boolean;
   projectsChanged?: boolean;
+  projectNames?: Pick<Project,'id'|'name'>[];
   restoredProjectIds?: string[];
   removedSessionIds?: string[];
   restoredSessions?: Session[];
   turnId?: string;
   submissionId?: string;
   turnMessages?: Message[];
-  type: "contextUsage" | "externalTurn" | "sessionList" | "sessionTitle" | "delta" | "status" | "error" | "done" | "approval" | "session" | "input" | "inputResolved" | "workCloseReady";
+  type: "contextUsage" | "externalTurn" | "sessionList" | "sessionTitle" | "projectNames" | "delta" | "status" | "error" | "done" | "approval" | "session" | "input" | "inputResolved" | "workCloseReady";
   sessionId?: string;
   title?: string;
   text?: string;
@@ -273,6 +274,7 @@ export interface FlowriumAPI
   updateState(): Promise<UpdateState>;
   checkUpdate(): Promise<UpdateState>;
   installUpdate(): Promise<UpdateState>;
+  onOpenCommandCenter(callback: () => void): () => void;
   onUpdate(callback: (state: UpdateState) => void): () => void;
   bootstrap(): Promise<Bootstrap>;
   chooseProject(): Promise<Project | null>;

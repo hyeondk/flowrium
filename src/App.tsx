@@ -27,7 +27,7 @@ import ProjectCategoryLabel from "./ProjectCategoryLabel";
 import {ExecutionSummary} from "./ExecutionStatus";
 import {QUESTION_DECISION_NOTICE,sessionExecution,visibleProposals,type ExecutionActivity,type ExecutionState} from "../shared/execution-state";
 import type {WorkCloseResume,WorkflowNotification,WorkflowProposal,WorkflowState} from "../shared/workflow";
-import {usePresence,MotionOverlay,ModalPortal,Toast,AnimatedCheckbox,AnimatedSwitch,LikeButton,CloseButton} from "./ui-motion";
+import {usePresence,MotionOverlay,ModalPortal,Toast,AnimatedCheckbox,AnimatedSwitch,LikeButton,CloseButton,MenuLines} from "./ui-motion";
 import PortfolioReports from "./PortfolioReports";
 import WorkActionPopup,{type PopupWorkKind} from "./WorkActionPopup";
 import MusicPanel from "./MusicPanel";
@@ -102,7 +102,6 @@ import {
   LoaderCircle,
   LogIn,
   LogOut,
-  Menu,
   MessageSquare,
   Plus,
   Plug,
@@ -339,6 +338,20 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
     });
   }
   const [view, setView] = useState<View>("dashboard");
+  const mainShell = useRef<HTMLElement>(null);
+  const previousView = useRef(view);
+  useLayoutEffect(() => {
+    const before = previousView.current;
+    previousView.current = view;
+    if (before === view || (before !== 'dashboard' && view !== 'dashboard') ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const content = mainShell.current?.querySelector<HTMLElement>(':scope > :is(.pf-page,.workbench,.page-scroll,.flow-activity)');
+    const motion = content?.animate(
+      [{transform: `translateX(${view === 'dashboard' ? -16 : 16}px)`}, {transform:'translateX(0)'}],
+      {duration:220,easing:'cubic-bezier(.2,.7,.25,1)'},
+    );
+    return () => motion?.cancel();
+  }, [view]);
   const [reportDialog,setReportDialog]=useState<"weekly"|"pause">();
   const [workPopup,setWorkPopup]=useState<PopupWorkKind|null>(null);
   const [dockOpen,setDockOpen]=useState(()=>window.innerWidth>=900);
@@ -413,6 +426,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
   const [deletionTarget,setDeletionTarget]=useState<DeleteTarget|null>(null),[trashOpen,setTrashOpen]=useState(false);
   const [itemMenu,setItemMenu]=useState<{x:number;y:number;target:DeleteTarget;trigger?:HTMLButtonElement}|null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const [historyProject, setHistoryProject] = useState<Project>();
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historySaving, setHistorySaving] = useState(false);
@@ -424,7 +438,8 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
   const [deciding, setDeciding] = useState<Record<string, boolean>>({});
   const decisionFlights=useRef(new Set<string>());
   const [stopping, setStopping] = useState<Record<string, boolean>>({});
-  const [toast,setToast]=useState<{message:string;tone:'info'|'error';revision:number}>({message:'',tone:'info',revision:0});
+  const [toast,setToast]=useState<{message:string;tone:'info'|'error';revision:number;undoTrashId?:string}>({message:'',tone:'info',revision:0});
+  const restoringTrash = useRef(false);
   const [dismissedRequests, setDismissedRequests] = useState<string[]>([]);
   const visibleRequests = approvals.filter(event => event.requestId && !dismissedRequests.includes(event.requestId));
   const questionNotice = visibleRequests.filter(event => event.type === 'input').at(-1) || visibleRequests.at(-1);
@@ -716,6 +731,13 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
       if(event.type==='sessionTitle'&&event.sessionId&&event.title){
         const title=event.title;
         setData(previous=>({...previous,sessions:previous.sessions.map(session=>session.id===event.sessionId?{...session,title}:session)}));
+      }
+      if(event.type==='projectNames'&&event.projectNames?.length){
+        const names=new Map(event.projectNames.map(project=>[project.id,project.name]));
+        setData(previous=>({...previous,projects:previous.projects.map(project=>{
+          const name=names.get(project.id);
+          return name && name!==project.name?{...project,name}:project;
+        })}));
       }
       if(event.type==='sessionList'){
         const removed=new Set(event.removedSessionIds||[]);
@@ -1204,6 +1226,28 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
   function openClaudeSettings(){setCategoryTarget(undefined);setClaudeSettingsTarget(true);setSettingsNavigation(value=>value+1);setSettingsOpen(true);}
   function itemContext(event:{preventDefault():void;clientX:number;clientY:number},target:DeleteTarget){event.preventDefault();setItemMenu({x:event.clientX,y:event.clientY,target})}
   async function reloadItems(result?:TrashResult){if(!api)return;const next=await api.bootstrap();setData(next);const available=new Set(next.sessions.map(s=>s.id));setConversationSelection(current=>forgetConversationTabs(current,id=>available.has(id)));if(projectId&&!next.projects.some(p=>p.id===projectId)){setProjectId(next.projects[0]?.id);setView("dashboard")}notify(result?.notice||"항목을 반영했습니다.");await refreshAttention()}
+  async function afterItemDeletion(target:DeleteTarget, result:TrashResult) {
+    const selector = target.kind === 'project' ? '.pf-project-card[data-project-sort-id]' : '[data-trash-session-id]';
+    const item = Array.from(document.querySelectorAll<HTMLElement>(selector)).find(node =>
+      (node.dataset.projectSortId ?? node.dataset.trashSessionId) === target.id);
+    if (item && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const animation = item.animate([{opacity:1,scale:1},{opacity:0,scale:.96}],{duration:160,easing:'ease-out',fill:'forwards'});
+      await animation.finished.catch(() => {});
+      try { await reloadItems(result); } finally { animation.cancel(); }
+    } else await reloadItems(result);
+    if (result.entry.native !== 'delete') {
+      setToast(old=>({message:result.notice,tone:'info',revision:old.revision+1,undoTrashId:result.entry.id}));
+    }
+  }
+  async function undoItemDeletion(id:string) {
+    if (!api || restoringTrash.current) return;
+    restoringTrash.current = true;
+    try {
+      const result = await api.trashAction({action:'restore',id}) as TrashResult;
+      await reloadItems(result);
+    } catch (error) { fail(error); }
+    finally { restoringTrash.current = false; }
+  }
   function openUpdateSettings(){setCategoryTarget(undefined);setSettingsNavigation(value=>value+1);setSettingsOpen(true);}
   function useTemplate(prompt: string, nextMode: Mode) {
     const key = `project:${projectId || "unassigned"}`;
@@ -2031,7 +2075,9 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
           onClick={() => setSidebarOpen(false)}
         />
       )}
-      <CommandCenter projects={data.projects} sessions={data.sessions} onProject={selectProject} onSession={selectSession} onView={value=>{if(value==="settings")setSettingsOpen(true);else if(value==="music")setMusicOpen(true);else setView(value as View);}} onNew={()=>{void newSession();}}/>
+      <CommandCenter projects={data.projects} sessions={data.sessions} accountRevision={security.state.accountRevision}
+        categoryRevision={categoryRevision} onOpenChange={setCommandOpen} onProject={selectProject} onSession={selectSession}
+        onView={value=>{if(value==="settings")setSettingsOpen(true);else if(value==="music")setMusicOpen(true);else setView(value as View);}} onNew={()=>{void newSession();}}/>
       <WorkspaceSidebar categories={categories} current={reportDialog||view} mobileOpen={sidebarOpen} onClose={()=>setSidebarOpen(false)} projects={panelProjects} onProjectMove={navigation.move}
         selected={["overview","home","workspace","terminal"].includes(view)?projectId:undefined}
         onProjectMenu={(event,p)=>itemContext(event,{kind:"project",id:p.id,name:p.name})} onManageCategories={openCategorySettings} counts={projectCounts} accountUsage={accountUsage}
@@ -2039,15 +2085,17 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
         onTrash={()=>{setTrashOpen(true);setSidebarOpen(false);}} onSettings={()=>{setSettingsOpen(true);setSidebarOpen(false);}}
         onLock={()=>{setSidebarOpen(false);if(!security.state.hasPin){setSettingsOpen(true);notify("설정에서 잠금 번호를 정하세요.");return;}void security.lock().catch(fail);}}
         accountLinked={accountLinked} onLogin={()=>{setSidebarOpen(false);void login();}} onLogout={()=>{setSidebarOpen(false);setLogoutOpen(true);}}/>
-      <main className="main-shell" data-view={view}>
+      <main className="main-shell" data-view={view} ref={mainShell}>
         <header className="topbar">
           <div className="breadcrumbs">
             <button
               className="icon-button mobile-menu"
-              aria-label="메뉴 열기"
-              onClick={() => setSidebarOpen(true)}
+              aria-label={sidebarOpen ? "메뉴 닫기" : "메뉴 열기"}
+              aria-expanded={sidebarOpen}
+              aria-controls="flowrium-sidebar"
+              onClick={() => setSidebarOpen(open => !open)}
             >
-              <Menu size={20} />
+              <MenuLines open={sidebarOpen} />
             </button>
             {view!=="dashboard" && <DashboardBack onClick={()=>setView("dashboard")}/>}
             <span>내 작업 공간</span>
@@ -2130,7 +2178,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
             }}/>
         ) : view==="overview" && project ? (
           <ProjectOverview key={project.id} headerActions={headerActions} categoryRevision={categoryRevision} onCategory={()=>openCategorySettings(project.id)} project={project} nameLink={navigation.nameLinks?.[project.id]} sessions={projectSessions} tab={projectTab}
-            onTabChange={setProjectTab} onOpenSession={openWork} onMenu={()=>setSidebarOpen(true)} onDashboard={()=>setView("dashboard")}
+            onTabChange={setProjectTab} onOpenSession={openWork} sidebarOpen={sidebarOpen} onMenu={()=>setSidebarOpen(open=>!open)} onDashboard={()=>setView("dashboard")}
             onDetailsChange={d=>{setCategories(prev=>({...prev,[d.projectId]:projectCategory(d)||""}));setArchived(prev=>({...prev,[d.projectId]:!!d.archivedAt}));if(d.kickoff?.name){const name=d.kickoff.name;setData(prev=>prev.projects.some(p=>p.id===d.projectId&&p.name!==name)?{...prev,projects:prev.projects.map(p=>p.id===d.projectId?{...p,name}:p)}:prev);}window.dispatchEvent(new Event(projectOrderChanged));}}
             renderPanel={tab=>tab==="work"?<Workbench project={project} sessions={projectSessions} onChooseProject={chooseProject} onOpen={openWork} onSessionChange={rememberSession}/>:
               tab==="team"?<TeamPanel projectId={project.id} onOpen={openWork}/>:<RepositoryPanel project={project}/>}/>
@@ -2227,7 +2275,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
               <div className="history-list">
                 {filtered.length ? (
                   filtered.map((s) => (
-                    <div className="history-row" key={s.id}>
+                    <div className="history-row" key={s.id} data-trash-session-id={s.id}>
                       <button
                         className="history-open"
                         onClick={() => selectSession(s)}
@@ -2286,7 +2334,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
       </main>
       <IconTooltips/>
       <ContextMenu anchor={itemMenu} trigger={itemMenu?.trigger} label="항목 메뉴" onClose={()=>setItemMenu(null)} items={itemMenu?[{id:'open',label:itemMenu.target.kind==='project'?'프로젝트 열기':'대화 열기',onSelect:()=>{const target=itemMenu.target;if(target.kind==='project'){const p=data.projects.find(p=>p.id===target.id);if(p)selectProject(p)}else{const s=data.sessions.find(s=>s.id===target.id);if(s)selectSession(s)}}},...(itemMenu.target.kind==='project'?[{id:'category',label:'카테고리 관리',onSelect:()=>openCategorySettings(itemMenu.target.id)}]:[]),{id:'delete',label:itemMenu.target.kind==='project'?'프로젝트 삭제…':'대화 삭제…',danger:true,disabled:itemMenu.target.kind==='session'?Boolean(activities[itemMenu.target.id]):data.sessions.some(s=>s.projectId===itemMenu.target.id&&Boolean(activities[s.id])),onSelect:()=>setDeletionTarget(itemMenu.target)},{id:'trash',label:'휴지통 열기',onSelect:()=>setTrashOpen(true)}]:[]}/>
-      <ItemDeleteDialog target={deletionTarget} onClose={()=>setDeletionTarget(null)} onDeleted={reloadItems}/>
+      <ItemDeleteDialog target={deletionTarget} onClose={()=>setDeletionTarget(null)} onDeleted={afterItemDeletion}/>
       <TrashPanel open={trashOpen} onClose={()=>setTrashOpen(false)} onRestored={reloadItems}/>
 
       <MotionOverlay open={musicOpen} persist onClose={()=>setMusicOpen(false)} label="뮤직" className="music-popup"><header className="utility-popup-heading"><div><Music2 size={20}/><h2>뮤직</h2></div><CloseButton aria-label="뮤직 닫기" onClick={()=>setMusicOpen(false)}/></header><MusicPanel visible={musicPresence.present} locked={security.state.locked}/></MotionOverlay>
@@ -2296,7 +2344,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
         onClick={() => setDockOpen(true)}>
         <PanelRight size={16} aria-hidden="true"/><span>대화</span>
       </button>}
-      <ConversationDock provider={dockProvider} claudeEnabled={claudeEnabled} onProviderChange={setDockProviderOverride} revealQuestion={Boolean(focusQuestion)} canOpenDots={providerMode==='sync'?canOpenDots:connection.authenticated===true} onAssistant={()=>void openPersonalAssistant()} assistantNavigation={assistantNavigation} assistantContent={<DotsPanel onOpenLocalAssistant={()=>void openPersonalAssistant(false)} active={dockOpen} blocked={settingsOpen||historyOpen||musicOpen||attentionOpen||Boolean(workPopup)||Boolean(deletionTarget)||trashOpen||Boolean(reportDialog)||sidebarOpen||logoutOpen}/>} projectNavigation={projectNavigation} open={dockOpen} chatActive={chatActive} expanded={chatExpanded} onExpand={()=>setChatExpanded(v=>!v)} onClose={()=>setDockOpen(false)} onLeaveChat={()=>setChatActive(false)} projects={panelProjects} categories={categories} onProjectMove={navigation.move} sessions={data.sessions} projectId={projectId} sessionId={sessionId} tabIds={tabIds} onCloseTab={closeConversationTab} tabBusy={creatingConversation||submitting} activities={activities} requests={approvals} proposals={proposals} counts={activeCounts} filter={dockFilter} onFilter={setDockFilter} onOpen={selectSession} onProject={()=>{}} onCreate={(scope,id)=>void startDockConversation(scope,id)} onCreateProject={()=>setView('kickoff')} onSessionMenu={(event,s)=>itemContext(event,{kind:"session",id:s.id,name:s.title})} onProjectMenu={(event,p)=>itemContext(event,{kind:"project",id:p.id,name:p.name})} attentionCount={attentionState?.notifications.filter(n=>!n.readAt).length||0} onDecisions={openDecisions} busy={creatingConversation}>{renderChat()}</ConversationDock>
+      <ConversationDock provider={dockProvider} claudeEnabled={claudeEnabled} onProviderChange={setDockProviderOverride} revealQuestion={Boolean(focusQuestion)} canOpenDots={providerMode==='sync'?canOpenDots:connection.authenticated===true} onAssistant={()=>void openPersonalAssistant()} assistantNavigation={assistantNavigation} assistantContent={<DotsPanel onOpenLocalAssistant={()=>void openPersonalAssistant(false)} active={dockOpen} blocked={commandOpen||settingsOpen||historyOpen||musicOpen||attentionOpen||Boolean(workPopup)||Boolean(deletionTarget)||trashOpen||Boolean(reportDialog)||sidebarOpen||logoutOpen}/>} projectNavigation={projectNavigation} open={dockOpen} chatActive={chatActive} expanded={chatExpanded} onExpand={()=>setChatExpanded(v=>!v)} onClose={()=>setDockOpen(false)} onLeaveChat={()=>setChatActive(false)} projects={panelProjects} categories={categories} onProjectMove={navigation.move} sessions={data.sessions} projectId={projectId} sessionId={sessionId} tabIds={tabIds} onCloseTab={closeConversationTab} tabBusy={creatingConversation||submitting} activities={activities} requests={approvals} proposals={proposals} counts={activeCounts} filter={dockFilter} onFilter={setDockFilter} onOpen={selectSession} onProject={()=>{}} onCreate={(scope,id)=>void startDockConversation(scope,id)} onCreateProject={()=>setView('kickoff')} onSessionMenu={(event,s)=>itemContext(event,{kind:"session",id:s.id,name:s.title})} onProjectMenu={(event,p)=>itemContext(event,{kind:"project",id:p.id,name:p.name})} attentionCount={attentionState?.notifications.filter(n=>!n.readAt).length||0} onDecisions={openDecisions} busy={creatingConversation}>{renderChat()}</ConversationDock>
       <WorkActionPopup kind={workPopup} projects={data.projects.filter(p=>!archived[p.id])} initialProject={view==="overview"?projectId:undefined} onClose={()=>setWorkPopup(null)} onStart={async(record,text,options)=>{await sendWorkRequest(record,text,record.workflow?.kind?workKinds[record.workflow.kind].mode:"plan",options)}} onOpen={selectSession}/>
       <MotionOverlay open={Boolean(reportDialog)} onClose={()=>setReportDialog(undefined)} label={reportDialog==='pause'?'업무 마감':'주간업무보고'} className="report-overlay">
         {reportDialog&&<PortfolioReports key={reportDialog} kind={reportDialog} projects={data.projects.filter(p=>!archived[p.id])} sessions={projectOnlySessions} authenticated={connection.authenticated}
@@ -2307,7 +2355,8 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
         <div className="pf-actions"><button className="button secondary" autoFocus onClick={()=>setLogoutOpen(false)}><X size={14} aria-hidden="true"/>취소</button><button className="button primary" onClick={()=>{setLogoutOpen(false);void security.logout().catch(fail);}}><LogOut size={14} aria-hidden="true"/>로그아웃 확인</button></div>
       </div></MotionOverlay>
       <div className="flow-notice-stack">
-      <Toast message={toast.message} tone={toast.tone} revision={toast.revision} onClose={()=>setToast(old=>({...old,message:''}))}/>
+      <Toast message={toast.message} tone={toast.tone} revision={toast.revision} onClose={()=>setToast(old=>({...old,message:'',undoTrashId:undefined}))}
+        action={toast.undoTrashId&&<button type="button" className="flow-notice-action" onClick={()=>void undoItemDeletion(toast.undoTrashId!)}>되돌리기</button>}/>
       <FlowNotice {...(questionNotice && questionNotice.requestId ? {noticeId:questionNotice.requestId,tone:"question" as const,
         title:questionNotice.type==="input"?QUESTION_DECISION_NOTICE:"승인 요청이 도착했어요",
         summary:data.sessions.find(item=>item.id===questionNotice.sessionId)?.title || "답변을 기다리는 질문이 있습니다.",

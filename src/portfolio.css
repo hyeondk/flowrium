@@ -1032,4 +1032,127 @@
 .app-shell .pf-overview .project-document-content .overview-tools-body { gap: 12px; }
 
 .dashboard-heading-actions {display:flex;align-items:center;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.app-shell .pf-portfolio-dashboard .pf-content {
+  padding: var(--space-24);
+  --dashboard-card-inset: var(--space-16);
+  --dashboard-gear-box: 32px;
+}
+.app-shell .pf-portfolio-dashboard .pf-content > .dashboard-heading,
+.pf-dashboard-summary, .dashboard-projects, .dashboard-recent {
+  margin-block: 0 var(--space-24);
+}
+.app-shell .pf-portfolio-dashboard .dashboard-workbench { margin-block: 0 var(--space-24); }
+.app-shell .pf-portfolio-dashboard .pf-content :is(.dashboard-projects,.dashboard-recent) > .pf-section-header {
+  align-items: center;
+  margin: 0 0 var(--space-8);
+}
+.app-shell .pf-portfolio-dashboard .dashboard-heading-actions > button,
+.app-shell .pf-page .pf-content .pf-form :is(.pf-actions,.pf-kickoff-path) > button {
+  box-sizing: border-box;
+  block-size: var(--action-height);
+  min-height: var(--action-height);
+  padding: 0 var(--space-16);
+  line-height: 18px;
+  gap: var(--space-8);
+  white-space: nowrap;
+}
+.app-shell .pf-page .pf-content .pf-form { margin-top: var(--space-24); }
+.app-shell .pf-page .pf-content .pf-form fieldset {
+  padding: var(--space-16);
+  gap: var(--space-24);
+}
+.app-shell .pf-page .pf-content .pf-form .pf-grid2 {
+  gap: var(--space-16);
+  align-items: start;
+}
+.app-shell .pf-page .pf-content .pf-kickoff-location { margin-bottom: var(--space-24); }
+.app-shell .pf-page .pf-content .pf-kickoff-location :is(.pf-folder-options,.pf-kickoff-path,.pf-kickoff-path>div) {
+  gap: var(--space-8);
+}
+.app-shell .pf-page .pf-content .pf-form .pf-folder-options {
+  display: grid;
+  gap: var(--space-16);
+  padding-block: var(--space-16);
+}
+.app-shell .pf-page .pf-content .pf-kickoff-location .pf-folder-options { padding: 0; }
+.pf-form .pf-option { display: grid; gap: var(--space-8); }
+.pf-form .pf-folder-options label { margin: 0; }
+.pf-form .pf-option .pf-field-help { margin-inline-start: calc(20px + var(--space-8)); }
+.pf-form .pf-field-help {
+  margin-block: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.pf-project-entries,.pf-recent-cards { gap: var(--space-16); }
+.app-shell .pf-page .pf-content .pf-project-entry {
+  --project-entry-fill: var(--panel);
+  gap: var(--space-8);
+  padding: var(--dashboard-card-inset);
+  background: var(--project-entry-fill);
+}
+.app-shell .pf-page .pf-content .pf-project-card[data-project-category] .pf-project-entry {
+  --project-entry-fill: color-mix(in srgb,var(--project-category-fill) 36%,var(--panel));
+}
+.app-shell .pf-page .pf-content .pf-project-entry:hover {
+  background: color-mix(in srgb,var(--project-entry-fill) 87%,var(--card-subtle));
+}
+.pf-project-card[data-project-category] :is(.pf-project-symbol,.pf-project-card-heading .pf-category) {
+  color: var(--project-category-ink);
+  background: var(--project-category-fill);
+  border-color: color-mix(in srgb,var(--project-category-ink) 19%,transparent);
+}
+.pf-project-card-top {
+  min-height: var(--dashboard-gear-box);
+  padding-inline-end: calc(var(--dashboard-gear-box) + var(--space-8));
+  gap: var(--space-8);
+}
+.pf-project-card-heading { gap: var(--space-8); }
+.pf-project-phase { font-size: 12px; font-weight: 750; line-height: 18px; }
+.app-shell .pf-page .pf-content .pf-project-settings {
+  inset-block-start: calc(var(--dashboard-card-inset) + 1px);
+  inset-inline-end: calc(var(--dashboard-card-inset) + 1px);
+  inline-size: var(--dashboard-gear-box);
+  block-size: var(--dashboard-gear-box);
+}
+.pf-project-card[data-project-category] .pf-project-settings:hover {
+  color: var(--project-category-ink);
+}
+.dashboard-create span {
+  overflow: hidden;
+  white-space: nowrap;
+  max-inline-size: 9em;
+  transition: max-inline-size 200ms var(--ease-enter),opacity 200ms var(--ease-enter);
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .app-shell .pf-page .pf-content .pf-project-entry:hover {
+    background: radial-gradient(112px circle at var(--pointer-x,50%) var(--pointer-y,10%),color-mix(in srgb,var(--project-category-fill,var(--accent-bg)) 70%,transparent),transparent),var(--project-entry-fill);
+  }
+  .dashboard-create svg {
+    translate: var(--pointer-pull-x,0) var(--pointer-pull-y,0);
+    transition: translate 200ms var(--ease-enter);
+  }
+}
+@container portfolio (max-width:530px) {
+  .app-shell .pf-portfolio-dashboard .pf-content { padding-inline: var(--space-16); }
+}
+@container portfolio (max-width:410px) {
+  .app-shell .pf-portfolio-dashboard .pf-content .dashboard-create {
+    gap: 0;
+    padding-inline: var(--space-8);
+  }
+  .dashboard-create:not(:is(:hover,:focus-visible)) span { max-inline-size: 0; opacity: 0; }
+  .app-shell .pf-portfolio-dashboard .pf-content .dashboard-create:is(:hover,:focus-visible) {
+    gap: var(--space-8);
+  }
+}
+@media (hover:none) {
+  .app-shell .pf-page .pf-content .pf-project-settings::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+}
 .pf-content .portfolio-refresh {display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:9px;white-space:nowrap}

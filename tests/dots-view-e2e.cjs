@@ -7,7 +7,7 @@ async function main(){
  async function mock(){await app.evaluate(({session,shell},html)=>{
   const original=session.fromPartition.bind(session),configured=new Set();session.fromPartition=(partition,...args)=>{const s=original(partition,...args);if(partition.startsWith('persist:flowrium-dots-')&&!configured.has(partition)){configured.add(partition);s.protocol.handle('https',request=>new URL(request.url).pathname==='/dots-test-worker.js'
     ?new Response('self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));',{headers:{'content-type':'application/javascript'}})
-    :new Response(html,{headers:{'content-type':'text/html; charset=utf-8'}}));}return s;};
+    :new Response(new URL(request.url).pathname==='/dots/blank'?'<!doctype html><html><body></body></html>':html,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store'}}));}return s;};
   shell.openExternal=async url=>{globalThis.dotsExternal=url;};
  },html);}
  async function launch(){const env={...process.env,FLOWRIUM_USER_DATA:profile,FLOWRIUM_TEST_PLAN:'plus',CODEX_HOME:path.join(temp,'codex')};delete env.ELECTRON_RUN_AS_NODE;delete env.ELECTRON_RENDERER_URL;app=await _electron.launch({args:[root],env,timeout:45000});page=await app.firstWindow();page.setDefaultTimeout(18000);await page.locator('.app-shell').waitFor();await mock();await page.evaluate(()=>window.flowrium.connect());await page.bringToFront();}
@@ -33,9 +33,35 @@ async function main(){
  try{
   const store=new Store(profile);await store.load();await store.saveSettings({codexPath:path.join(__dirname,'backend-fake-codex.cjs')});await launch();assert.equal((await page.evaluate(()=>window.flowrium.connectionStatus())).accountPlan,'plus');await open();
   assert.equal(await native('document.querySelector("h1").textContent'),'Dots 모의 공식 화면');assert.deepEqual(await native('({node:typeof require,bridge:typeof window.flowrium,preload:typeof process})'),{node:'undefined',bridge:'undefined',preload:'undefined'});await waitForAttached(1);
+  await app.evaluate(({webContents})=>{
+   const official=webContents.getAllWebContents().find(w=>w.getURL()==='https://chatgpt.com/dots');
+   official.focus();
+   official.sendInputEvent({type:'keyDown',keyCode:'K',modifiers:[process.platform==='darwin'?'meta':'control']});
+  });
+  const command=page.getByRole('dialog',{name:'프로젝트와 화면 찾기',exact:true});
+  await expect(command).toBeVisible();await waitForAttached(0);
+  await page.keyboard.press('Escape');
+  await expect(command).toBeHidden();await waitForAttached(1);
+  proof.commandShortcutReturnsToDots=true;
   await page.locator('.dots-caption').waitFor();assert.equal((await state()).loginReady,false);await native('document.getElementById("login-control").remove()');await waitForDots({loginReady:true});await page.locator('.dots-caption').waitFor({state:'detached'});proof.loggedInGuideAutomaticallyHidden=true;
   const noticeKey=(await state()).noticeKey;assert.equal(await page.evaluate(key=>localStorage.getItem('flowrium.dots.intro.v1:'+key),noticeKey),'seen');
   const embeddedZoom=await app.evaluate(({webContents})=>webContents.getAllWebContents().find(w=>w.getURL()==='https://chatgpt.com/dots').getZoomFactor());assert.equal(embeddedZoom,.9);proof.embeddedZoom=embeddedZoom;
+  const marker='preserved-'+Date.now();await native('document.cookie='+JSON.stringify('dots_fixture='+marker+'; path=/; SameSite=Lax; Secure'));
+  const beforeDetached=await app.evaluate(({webContents})=>webContents.getAllWebContents().find(w=>w.getURL()==='https://chatgpt.com/dots').id);
+  // A native dialog can detach the screen without changing the DOM bounds.
+  await page.evaluate(()=>window.flowrium.hideDotsView());
+  await waitForDots({visible:true,suspended:false});await waitForAttached(1);
+  assert.equal(await app.evaluate(({webContents})=>webContents.getAllWebContents().find(w=>w.getURL()==='https://chatgpt.com/dots').id),beforeDetached);
+  // A successful HTTP navigation can still produce an empty native surface.
+  await app.evaluate(async({webContents})=>{
+   const official=webContents.getAllWebContents().find(w=>w.getURL()==='https://chatgpt.com/dots');
+   await official.loadURL('https://chatgpt.com/dots/blank');
+  });
+  await page.getByText('Dots 화면에 내용이 표시되지 않았습니다.',{exact:true}).waitFor();
+  await waitForAttached(0);
+  await page.getByRole('button',{name:'Dots 다시 열기',exact:true}).click();
+  await waitForNative();await waitForAttached(1);
+  assert((await native('document.cookie')).includes(marker));proof.blankScreenRecovery=true;
   const dotsNotices=()=>page.evaluate(async()=> (await window.flowrium.workflowState()).notifications.filter(n=>n.kind==='dots'));
   const bell=page.getByRole('button',{name:'Dots 알림 받기',exact:true});
   await expect(bell).toHaveAttribute('aria-pressed','false');
@@ -70,7 +96,6 @@ async function main(){
   assert.notEqual(await native('Notification.permission'),'granted');
   proof.webNotification={origin:'내장 Dots 합성 문서',permission:'사용자 선택 반영',notifications:2,foregroundAndBackground:true,contentRetained:false};
   await page.getByRole('button',{name:'Dots 로그인 도움말',exact:true}).click();await page.locator('.dots-caption').waitFor();await page.getByRole('button',{name:'확인했어요',exact:true}).click();
-  const marker='preserved-'+Date.now();await native('document.cookie='+JSON.stringify('dots_fixture='+marker+'; path=/; SameSite=Lax; Secure'));
   const beforeFocus=await app.evaluate(({webContents})=>webContents.getAllWebContents().find(w=>w.getURL()==='https://chatgpt.com/dots').id);
   await app.evaluate(({BrowserWindow})=>{
     const host=BrowserWindow.getAllWindows()[0],other=new BrowserWindow({show:true,width:360,height:240});

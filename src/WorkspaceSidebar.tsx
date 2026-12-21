@@ -7,6 +7,7 @@ import SidebarUsage from './SidebarUsage';
 import {CloseButton} from './ui-motion';
 import type {AccountUsage} from './account-usage';
 import {executionLabels} from '../shared/execution-state';
+import {projectCategoryTone} from '../shared/project-details';
 export type SideDestination='dashboard'|'kickoff'|'archive'|'outputs'|'weekly'|'pause'|'terminal'|'workflow'|'dictionary';
 type Props={categories:Record<string,string>;current:string;mobileOpen:boolean;projects:Project[];onProjectMove:MoveProject;selected?:string;counts:Record<string,{running:number;waiting:number;decision:number;total:number}>;onGo(view:SideDestination):void;onClose():void;onProject(p:Project):void;onManageCategories(projectId:string):void;onSettings():void;onTrash():void;onLock():void;onLogout():void;onLogin():void;accountLinked:boolean;accountUsage:AccountUsage;onProjectMenu?(event:MouseEvent,project:Project):void};
 function MenuRow({label,icon:Icon,active,onClick,extraClass=''}:{label:string;icon:LucideIcon;active?:boolean;onClick():void;extraClass?:string}){return <button type="button" title={label} aria-label={label} aria-current={active?'page':undefined} onClick={onClick} className={'side-row '+extraClass}><Icon size={20} strokeWidth={1.7}/><span>{label}</span></button>}
@@ -23,7 +24,7 @@ export default function WorkspaceSidebar({categories,current,mobileOpen,projects
  const expanded=mobileOpen||pinned||hovered||keyboardFocus||grip.engaged;
  const categoryProjectId=projects.find(project=>project.id===selected)?.id??projects[0]?.id;
  const row=(key:SideDestination,label:string,icon:LucideIcon)=><MenuRow label={label} icon={icon} active={current===key} extraClass={key==='dashboard'?'side-dashboard':''} onClick={()=>onGo(key)}/>;
- return <aside aria-label="작업 공간 탐색" aria-hidden={narrow&&!mobileOpen?true:undefined} inert={narrow&&!mobileOpen} data-expanded={expanded} data-pinned={pinned} className={'sidebar workspace-side'+(mobileOpen?' is-open':'')} onPointerEnter={e=>{clearTimeout(leaveTimer.current);if(e.pointerType!=='touch')setHovered(true)}} onPointerLeave={()=>{clearTimeout(leaveTimer.current);leaveTimer.current=setTimeout(()=>setHovered(false),240)}} onFocusCapture={()=>{if(keyboard.current)setKeyboardFocus(true)}} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setKeyboardFocus(false)}}>
+ return <aside id="flowrium-sidebar" aria-label="작업 공간 탐색" aria-hidden={narrow&&!mobileOpen?true:undefined} inert={narrow&&!mobileOpen} data-expanded={expanded} data-pinned={pinned} className={'sidebar workspace-side'+(mobileOpen?' is-open':'')} onPointerEnter={e=>{clearTimeout(leaveTimer.current);if(e.pointerType!=='touch')setHovered(true)}} onPointerLeave={()=>{clearTimeout(leaveTimer.current);leaveTimer.current=setTimeout(()=>setHovered(false),240)}} onFocusCapture={()=>{if(keyboard.current)setKeyboardFocus(true)}} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setKeyboardFocus(false)}}>
   <div className="sidebar-surface"><div className="sidebar-content">
    <div className="side-brand-row"><button className="side-brand" onClick={()=>onGo('dashboard')} aria-label="Flowrium 홈"><img className="flow-brand-icon" src="./flowrium.png" width="32" height="32" alt=""/><span>Flowrium</span></button>{narrow&&mobileOpen?<CloseButton aria-label="메뉴 닫기" onClick={onClose}/>:<button type="button" className="side-collapse" aria-label={pinned?'메뉴 자동 접기':'메뉴 고정'} title={pinned?'마우스를 벗어나면 접기':'메뉴 펼친 상태로 고정'} aria-pressed={pinned} onClick={()=>setPinned(!pinned)}>{pinned?<PinOff size={16}/>:<Pin size={16}/>}</button>}</div>
    <nav aria-label="주 메뉴">{row('dashboard','대시보드',LayoutDashboard)}
@@ -41,7 +42,7 @@ export default function WorkspaceSidebar({categories,current,mobileOpen,projects
       const primary=states.includes('decision')?'decision':states.includes('running')?'running':'waiting';
       const status=states.map(state=>executionLabels[state]+' '+n[state]+'건').join(' / ');
       const category=categories[p.id]?.trim();
-      const tone=category==='개인'?'personal':category==='업무'?'work':undefined;
+      const tone=projectCategoryTone(category);
       const description=[category,'대화 '+total+'개',status].filter(Boolean).join(' / ');
       return <button {...grip.props(p.id)} className="side-row side-project" data-project-category={tone} data-status-count={states.length} key={p.id}
         title={p.name+' / '+description} aria-label={p.name} aria-description={description} aria-current={p.id===selected?'page':undefined}

@@ -1,6 +1,6 @@
 import {projectCategory} from "../shared/project-details";
 import LoadingProgress from './LoadingProgress';
-import { AnimatedCheckbox } from './ui-motion';
+import { AnimatedCheckbox, MenuLines } from './ui-motion';
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ProjectMemory } from "./ProjectMemory";
 import DashboardBack from "./DashboardBack";
@@ -9,7 +9,6 @@ import {
   Folder,
   ListTodo,
   MoreHorizontal,
-  Menu,
   Settings2,
   ArrowRight,
   Check,
@@ -66,6 +65,7 @@ interface Props {
   onOpenSession(session: Session): void;
   renderPanel(tab: ProjectTab): ReactNode;
   onMenu(): void;
+  sidebarOpen: boolean;
   onDashboard(): void;
   onCategory(): void;
   categoryRevision: number;
@@ -397,6 +397,7 @@ export function ProjectOverview({
   onOpenSession,
   renderPanel,
   onMenu,
+  sidebarOpen,
   onDashboard,
   onCategory,
   categoryRevision,
@@ -411,7 +412,6 @@ export function ProjectOverview({
   useEffect(() => {
     let live = true;
     setError("");
-    setData(undefined);
     api
       ?.readProjectDetails(project.id)
       .then((d) => {
@@ -502,7 +502,7 @@ export function ProjectOverview({
     <div className={"pf-page pf-overview" + (isNative ? " pf-native" : "")}>
       <header className="project-document-toolbar">
         <div className="project-toolbar-leading">
-          <button className="mobile-menu project-toolbar-icon" onClick={onMenu} aria-label="메뉴 열기" title="메뉴 열기"><Menu size={17}/></button>
+          <button className="mobile-menu project-toolbar-icon" onClick={onMenu} aria-expanded={sidebarOpen} aria-controls="flowrium-sidebar" aria-label={sidebarOpen?'메뉴 닫기':'메뉴 열기'}><MenuLines open={sidebarOpen}/></button>
           <DashboardBack onClick={onDashboard}/>
           <span>{tab==='home'?'프로젝트':activeTab}</span>
         </div>

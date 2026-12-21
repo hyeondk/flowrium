@@ -8,6 +8,21 @@ function orderedIds(projects, order) {
   return [...listed, ...ids];
 }
 
+function retainRestorablePositions(previous, visible) {
+  const active = new Set(visible);
+  let index = 0;
+  // Keep the saved slots of disconnected projects until they can be restored.
+  // Limit old slots so a long-lived workspace cannot grow this list without bound.
+  const spare = Math.max(0, 1000 - visible.length);
+  let reserved = 0;
+  const merged = [];
+  for (const id of previous) {
+    if (active.has(id)) merged.push(visible[index++]);
+    else if (reserved++ < spare) merged.push(id);
+  }
+  return [...merged, ...visible.slice(index)];
+}
+
 function rootMatches(project, row) {
   return row.roots?.some(root => typeof root.path === 'string' && samePath(root.path,project.path));
 }
@@ -120,7 +135,7 @@ async function renameProject(store,getRuntime,project,name) {
 }
 
 async function incomingNames(store, source) {
-  if (!source) return;
+  if (!source) return [];
   const changed=[];
   try {
     for (const [id, row] of source.matches) {
@@ -158,6 +173,9 @@ async function incomingNames(store, source) {
     }
     throw error;
   }
+  source.guard();
+  return changed.filter(({project,name})=>project.name!==name)
+    .map(({project})=>({id:project.id,name:project.name}));
 }
 
 async function pushMove(source, order, id) {
@@ -178,4 +196,4 @@ async function pushMove(source, order, id) {
   source.guard();
 }
 
-module.exports = {orderedIds, withRemoteOrder, matchProjects, catalog, nameStatus, renameProject, incomingNames, pushMove, projectForNewThread};
+module.exports = {orderedIds, retainRestorablePositions, withRemoteOrder, matchProjects, catalog, nameStatus, renameProject, incomingNames, pushMove, projectForNewThread};

@@ -1,4 +1,4 @@
-const {sync}=require('./chat-sync.cjs');
+const {receiveCatalogTitles,sync}=require('./chat-sync.cjs');
 const D=require('./codex-transfer-data.cjs');
 
 // The foreground view also checks its selected conversation. This poller keeps
@@ -42,11 +42,17 @@ async function poll(runtime,watch){
   if(!canScan(runtime))return;
   const context=await runtime.ready(true),owner=context.owner;
   if(watch.owner!==owner){
-    watch.owner=owner;watch.cursor=0;watch.projectNamesAt=0;watch.errors.clear();watch.stamps.clear();watch.active.clear();watch.priority.clear();
+    watch.owner=owner;watch.cursor=0;watch.errors.clear();watch.stamps.clear();watch.active.clear();watch.priority.clear();
     watch.catalogPresence=undefined;
     runtime.syncStamps=new WeakMap();
   }
   const {rows,info}=await catalog(runtime,context);
+  if(!canScan(runtime))return;
+  await section(runtime,watch,context,'대화 이름',()=>receiveCatalogTitles(runtime,context,rows));
+  if(!canScan(runtime))return;
+  const names=await section(runtime,watch,context,'프로젝트 이름',()=>runtime.options.syncProjectNames?.(context));
+  guard(runtime,context);
+  if(names?.length)runtime.controller.emitEvent({type:'projectNames',projectNames:names});
   if(!canScan(runtime))return;
   const knownIds = new Set(runtime.store.visibleSessions().map(session=>session.threadId).filter(Boolean));
   const present = new Set(rows.filter(row=>knownIds.has(row.id)).map(row=>row.id));
@@ -68,11 +74,6 @@ async function poll(runtime,watch){
   await section(runtime,watch,context,'새 대화',()=>runtime.options.discoverProjectThreads?.(rows,context,runtime,info));
   guard(runtime,context);
   if(!canScan(runtime))return;
-  if(Date.now()-watch.projectNamesAt>=15000){
-    watch.projectNamesAt=Date.now();
-    await section(runtime,watch,context,'프로젝트 이름',()=>runtime.options.syncProjectNames?.(context));
-  }
-  guard(runtime,context);
   const sessions=(runtime.store.visibleSessions?.()||runtime.store.state.sessions).filter(s=>
     s.codexLink?.mode==='linked'&&s.codexLink.ownerHash===owner||
     !s.codexLink&&s.threadId&&s.desktopThread?.ownerHash===owner);

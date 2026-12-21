@@ -1,4 +1,5 @@
 const D = require('./codex-transfer-data.cjs');
+const { samePath } = require('./path-boundary.cjs');
 const { UUID } = require('./project-store.cjs');
 const {withLiveTurn}=require('./mobile/live-turn.js');
 const {matchExchanges,retainLocalOrder,codexMergeCandidates,isLocalClaude}=require('./codex-transfer-merge.cjs');
@@ -332,7 +333,7 @@ async function listingTitles(runtime, context) {
       if (!Array.isArray(result.data)) throw Error('Codex 대화 목록을 확인할 수 없습니다.');
       for (const row of result.data) {
         const target = hosts.get(row.id);
-        if (!target || typeof row.cwd !== 'string' || !require('./path-boundary.cjs').samePath(row.cwd,target.cwd)) continue;
+        if (!target || typeof row.cwd !== 'string' || !samePath(row.cwd,target.cwd)) continue;
         hosts.delete(row.id);
         titles.push({...target,name:row.name});
       }
@@ -343,6 +344,22 @@ async function listingTitles(runtime, context) {
   }
   await applyRemoteTitles(runtime,context,titles);
   return Object.fromEntries(sessions.map(session=>[session.id,session.title]));
+}
+
+async function receiveCatalogTitles(runtime, context, rows) {
+  const byId=new Map(rows.map(row=>[row.id,row]));
+  const titles=[];
+  for(const session of runtime.store.visibleSessions()){
+    const threadId=session.threadId, previousTitle=session.title, row=byId.get(threadId);
+    if(typeof row?.name!=='string' || row.name.trim().slice(0,300)===previousTitle ||
+      session.pendingThreadName || titleWrites.has(session))continue;
+    let cwd;
+    try { cwd=await connection(runtime,session,context); }
+    catch { continue; }
+    if(typeof row.cwd==='string' && samePath(row.cwd,cwd))
+      titles.push({session,threadId,previousTitle,name:row.name});
+  }
+  return applyRemoteTitles(runtime,context,titles);
 }
 
 async function applyRemoteTitles(runtime,context,titles) {
@@ -432,4 +449,4 @@ function rename(controller, session, name) {
   });
 }
 
-module.exports = { liveTurn, liveView, contextUsage, probe, bindNative, sync, openDesktop, mergeNative, listingTitles, rename, flushInitialTitle, nativeSyncBlocked, restoreNativeMessages };
+module.exports = { liveTurn, liveView, contextUsage, probe, bindNative, sync, openDesktop, mergeNative, listingTitles, receiveCatalogTitles, rename, flushInitialTitle, nativeSyncBlocked, restoreNativeMessages };

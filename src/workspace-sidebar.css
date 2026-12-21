@@ -53,11 +53,11 @@
 .side-project-list>p{padding:6px 10px;margin:0;color:var(--muted);font-size:12px;line-height:20px}
 .app-shell .workspace-side .sidebar-surface :is(.side-dashboard,.side-project){height:var(--side-project-row);min-height:var(--side-project-row)}
 .workspace-side .side-row>.side-project-icon{position:relative;display:grid;place-items:center;flex:none;width:18px;height:18px;overflow:visible}
-.workspace-side .side-project[data-project-category=personal]{--side-folder-stroke:#9d354a;--side-folder-fill:#f8dce3}
-.workspace-side .side-project[data-project-category=work]{--side-folder-stroke:#855400;--side-folder-fill:#f6e5b8}
-:root[data-theme=dark] .workspace-side .side-project[data-project-category=personal]{--side-folder-stroke:#ffa0ad;--side-folder-fill:#512833}
-:root[data-theme=dark] .workspace-side .side-project[data-project-category=work]{--side-folder-stroke:#f1c478;--side-folder-fill:#4b371a}
-.workspace-side .side-project[data-project-category] .side-project-folder{color:var(--side-folder-stroke);fill:var(--side-folder-fill)}
+[data-project-category=personal]{--project-category-ink:#9d354a;--project-category-fill:#f8dce3}
+[data-project-category=work]{--project-category-ink:#855400;--project-category-fill:#f6e5b8}
+:root[data-theme=dark] [data-project-category=personal]{--project-category-ink:#ffa0ad;--project-category-fill:#512833}
+:root[data-theme=dark] [data-project-category=work]{--project-category-ink:#f1c478;--project-category-fill:#4b371a}
+.workspace-side .side-project[data-project-category] .side-project-folder{color:var(--project-category-ink);fill:var(--project-category-fill)}
 .side-project-markers{position:absolute;left:-11px;bottom:calc(100% - 6px);display:flex;width:38px;pointer-events:none}
 .side-project-marker{display:flex;flex:none;width:100%;align-items:center;justify-content:center;gap:5px;height:14px;min-height:14px;padding:1px;border-radius:3px;background:color-mix(in srgb,var(--project-status-color) 16%,var(--panel));color:var(--text);font-size:8.5px;font-weight:700;line-height:12px;white-space:nowrap}
 .side-project-marker i{display:block;width:4px;height:4px;flex:none;border-radius:1px;background:var(--project-status-color)}

@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),{EventEmitt
 const {DotsView,internalURL,safeURL,checkedBounds,HOME,readinessURL}=require('../electron/dots-view.cjs');
 function fixture(t,options={}){
  let owner='a'.repeat(64),revision=0,allowed=true,focused=true;const opened=[],views=[],sessions=new Map(),host=new EventEmitter();host.isDestroyed=()=>false;host.isVisible=()=>true;host.isFocused=()=>focused;host.getContentBounds=()=>({x:999,y:100,width:1200,height:900});const attached=new Set();host.contentView={addChildView:v=>attached.add(v),removeChildView:v=>attached.delete(v)};
- class View{constructor(options){this.options=options;this.webContents=new EventEmitter();this.webContents.ipc=new EventEmitter();this.webContents.mainFrame={url:HOME};this.webContents.dead=false;this.webContents.isDestroyed=()=>this.webContents.dead;this.webContents.setAudioMuted=v=>this.muted=v;this.webContents.close=()=>this.webContents.dead=true;this.webContents.loadURL=async url=>this.loaded=url;this.webContents.getURL=()=>this.loaded;this.webContents.executeJavaScript=async script=>{this.readinessScript=script;return this.ready===true};this.webContents.reload=()=>this.reloadCount=(this.reloadCount||0)+1;this.zoom=options.webPreferences.zoomFactor;this.webContents.getZoomFactor=()=>this.zoom;this.webContents.setZoomFactor=value=>this.zoom=value;this.webContents.setWindowOpenHandler=fn=>this.popup=fn;views.push(this);}setVisible(v){this.visible=v}setBounds(v){this.bounds=v}}
+ class View{constructor(options){this.options=options;this.webContents=new EventEmitter();this.webContents.ipc=new EventEmitter();this.webContents.mainFrame={url:HOME};this.webContents.dead=false;this.webContents.isDestroyed=()=>this.webContents.dead;this.webContents.setAudioMuted=v=>this.muted=v;this.webContents.close=()=>this.webContents.dead=true;this.webContents.loadURL=async url=>this.loaded=url;this.webContents.getURL=()=>this.loaded;this.webContents.executeJavaScript=async script=>{this.readinessScript=script;return {ready:this.ready===true,content:this.content!==false}};this.webContents.reload=()=>this.reloadCount=(this.reloadCount||0)+1;this.zoom=options.webPreferences.zoomFactor;this.webContents.getZoomFactor=()=>this.zoom;this.webContents.setZoomFactor=value=>this.zoom=value;this.webContents.setWindowOpenHandler=fn=>this.popup=fn;views.push(this);}setVisible(v){this.visible=v}setBounds(v){this.bounds=v}}
  const electron={WebContentsView:View,session:{fromPartition:partition=>{if(!sessions.has(partition)){const s=new EventEmitter();s.cookies={flushStore:async()=>s.flushed=true};s.setPermissionRequestHandler=fn=>s.permissionRequest=fn;s.setPermissionCheckHandler=fn=>s.permissionCheck=fn;s.setDevicePermissionHandler=fn=>s.devicePermission=fn;sessions.set(partition,s)}return sessions.get(partition)}}};
  const runtime=new DotsView({electron,getWindow:()=>host,accountRevision:()=>revision,ownerHash:()=>owner,canShow:()=>allowed,openExternal:async url=>opened.push(url),...options});t.after(()=>runtime.shutdown());
  return {runtime,host,views,sessions,attached,opened,owner:v=>owner=v,revision:v=>revision=v,allow:v=>allowed=v,
@@ -46,6 +46,32 @@ test('공식 홈페이지로 돌아간 뒤 새로고침은 Dots로 재진입하�
  view.loaded='https://chatgpt.com/';await f.runtime.reload();assert.equal(view.loaded,HOME);
  view.loaded='https://auth.openai.com/login';await f.runtime.reload();
  assert.equal(view.reloadCount,1);assert.equal(view.loaded,'https://auth.openai.com/login');
+});
+
+test('비어 있는 첫 Dots 진입은 한 번 복구하고 계속 비면 화면을 분리한다',async t=>{
+ const f=fixture(t);f.runtime.show(f.bounds);const view=f.views[0];
+ f.runtime.recoverBlankEntry(view,HOME);assert.equal(view.reloadCount,1);assert(f.attached.has(view));
+ f.runtime.recoverBlankEntry(view,HOME);assert.equal(view.reloadCount,1);
+ assert.equal(f.runtime.state().recovery,'blank');assert.equal(f.attached.size,0);
+ f.runtime.restore();assert.equal(f.attached.size,0);
+ await f.runtime.reload();f.runtime.restore();
+ assert.equal(view.loaded,HOME);assert(f.attached.has(view));
+});
+
+test('Dots에 포커스가 있을 때 전역 검색 단축키를 Flowrium으로 보낸다',t=>{
+ const f=fixture(t),events=[];
+ f.host.webContents={
+  focus:()=>events.push('focus'),
+  send:event=>events.push(event)
+ };
+ f.runtime.show(f.bounds);const {webContents}=f.views[0];
+ const shortcut={type:'keyDown',key:'k',code:'KeyK',meta:process.platform==='darwin',control:process.platform!=='darwin'};
+ const emit=input=>webContents.emit('before-input-event',{preventDefault:()=>events.push('prevent')},input);
+ for(const extra of [{isComposing:true},{isAutoRepeat:true},{shift:true},{alt:true},{code:'KeyQ',key:'q'},{type:'keyUp'}])emit({...shortcut,...extra});
+ assert.deepEqual(events,[]);
+ emit(shortcut);
+ assert.deepEqual(events,['prevent','focus','flowrium:open-command-center']);
+ f.focus(false);emit(shortcut);assert.equal(events.length,3);
 });
 
  test('로그인 안내 자동 숨김은 공식 Dots 최상위 URL과 준비 Boolean만 사용한다',async t=>{const f=fixture(t);f.runtime.show(f.bounds);const view=f.views[0];view.ready=true;await f.runtime.inspectReadiness();assert.equal(f.runtime.state().loginReady,true);assert.doesNotMatch(view.readinessScript,/document\.cookie|localStorage|sessionStorage|\.value|textContent|innerText|document\.title/);view.ready=false;await f.runtime.inspectReadiness();assert.equal(f.runtime.state().loginReady,false);view.loaded='https://auth.openai.com/login';view.ready=true;await f.runtime.inspectReadiness();assert.equal(f.runtime.state().loginReady,false);assert.equal(readinessURL('https://chatgpt.com/dots/new'),true);assert.equal(readinessURL('https://chatgpt.com/'),false);assert.equal(readinessURL('https://chatgpt.com.evil.test/dots'),false);});

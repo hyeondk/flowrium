@@ -9,6 +9,28 @@ test('프로젝트 보드 순서와 칸, 단축키를 보존하고 중복 키 �
  await assert.rejects(f.api.portfolioAction({action:'save',revision:next.revision,shortcuts:{settings:'mod+shift+k',search:'mod+shift+k'}}),/단축키/);
  assert.equal((await f.api.portfolioAction({action:'read'})).shortcuts.search,'mod+shift+k');
 });
+test('프로젝트를 휴지통에서 되돌리면 기존 카드 자리로 돌아온다',async t=>{
+ const {temp,store,api,project}=await setup(t);
+ const {registerTrash}=require('../electron/trash.cjs');
+ const controller={runs:new Map(),editingSessions:new Set(),loadedThreads:new Set()};
+ registerTrash((name,handler)=>api[name]=handler,store,controller);
+ async function add(name) {
+  const directory=path.join(temp,name);
+  await fs.mkdir(directory);
+  return (await store.addProject(directory)).id;
+ }
+ const middle=await add('복원할 카드'),last=await add('마지막 카드');
+ const ids=async()=> (await api.portfolioAction({action:'navigation'})).order;
+ const before=await ids();assert.deepEqual(before,[project.id,middle,last]);
+ await api.portfolioAction({action:'move',id:middle,target:project.id});
+ const moved=await ids();assert.deepEqual(moved,[middle,project.id,last]);
+ const preview=await api.trashAction({action:'preview',kind:'project',id:middle});
+ const deleted=await api.trashAction({action:'delete',token:preview.token,native:'keep'});
+ assert.deepEqual(await ids(),[project.id,last]);
+ await api.portfolioAction({action:'move',id:last,target:project.id});
+ await api.trashAction({action:'restore',id:deleted.entry.id});
+ assert.deepEqual(await ids(),[middle,last,project.id]);
+});
 test('목표의 상위 연결과 수치 진척·이월·반복 일정, 여러 저장소를 개정 충돌 없이 저장한다',async t=>{
  const f=await setup(t),api=f.api,id=f.project.id;let d=await api.readProjectDetails(id);
  d=await api.updateProjectDetails(id,d.revision,{action:'goal-add',period:'month',key:'2026-11',text:'발간',target:10,due:'2026-11-30'});const monthly=d.periodGoals[0].id;

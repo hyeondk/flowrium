@@ -223,6 +223,14 @@ function createWindow() {
   });
   const createdWindow = window;
   initializeDesktopZoom(createdWindow.webContents);
+  createdWindow.webContents.on("before-input-event", (event, input) => {
+    const modifier = process.platform === "darwin" ? input.meta && !input.control : input.control && !input.meta;
+    const searchKey = input.code === "KeyK" || input.key?.toLowerCase() === "k";
+    if (security?.locked || input.type !== "keyDown" || input.isAutoRepeat || input.isComposing ||
+        !modifier || input.alt || input.shift || !searchKey) return;
+    event.preventDefault();
+    createdWindow.webContents.send("flowrium:open-command-center");
+  });
   lifecycleDiagnostic('create-window');
   window.once('ready-to-show', () => lifecycleDiagnostic('ready-to-show'));
   drafts.beginMigration(window.webContents);

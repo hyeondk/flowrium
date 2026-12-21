@@ -1,5 +1,5 @@
 import {isImeKey} from './ime';
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type CSSProperties, type RefObject, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type CSSProperties, type PointerEvent, type RefObject, type ReactNode } from 'react';
 import {ThumbsUp} from 'lucide-react';
 import {createPortal} from 'react-dom';
 
@@ -15,6 +15,50 @@ export function useReducedMotion() {
     return () => media.removeEventListener('change', change);
   }, []);
   return reduced;
+}
+
+export function AnimatedCount({value}:{value:number}) {
+  const reduced = useReducedMotion();
+  const [display, setDisplay] = useState(value);
+  const current = useRef(value);
+  useEffect(() => {
+    const from = current.current;
+    if (from === value) return;
+    if (reduced) {
+      current.current = value;
+      setDisplay(value);
+      return;
+    }
+    const start = performance.now();
+    let frame = requestAnimationFrame(function tick(now) {
+      const progress = Math.min(1, (now - start) / 300);
+      current.current = Math.round(from + (value - from) * (1 - (1 - progress) ** 3));
+      setDisplay(current.current);
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [reduced, value]);
+  return <strong aria-label={String(value)}>{display}</strong>;
+}
+
+export function followPointer(event:PointerEvent<HTMLElement>) {
+  if (event.pointerType !== 'mouse' || event.buttons || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const element = event.currentTarget;
+  const bounds = element.getBoundingClientRect();
+  element.style.setProperty('--pointer-x', event.clientX - bounds.left + 'px');
+  element.style.setProperty('--pointer-y', event.clientY - bounds.top + 'px');
+  element.style.setProperty('--pointer-pull-x', ((event.clientX - bounds.left) / bounds.width - 0.5) * 6 + 'px');
+  element.style.setProperty('--pointer-pull-y', ((event.clientY - bounds.top) / bounds.height - 0.5) * 4 + 'px');
+}
+
+export function resetPointer(event:PointerEvent<HTMLElement>) {
+  for (const key of ['--pointer-x', '--pointer-y', '--pointer-pull-x', '--pointer-pull-y']) {
+    event.currentTarget.style.removeProperty(key);
+  }
+}
+
+export function MenuLines({open}:{open:boolean}) {
+  return <span aria-hidden="true" className="ui-menu-lines" data-open={open}><i/><i/><i/></span>;
 }
 
 /** 닫힘 동작이 끝난 뒤 언마운트합니다. 열림 상태가 빠르게 바뀌면 이전 타이머를 취소합니다. */

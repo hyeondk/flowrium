@@ -137,6 +137,12 @@ contextBridge.exposeInMainWorld(
     updateState: () => invoke("updateState"),
     checkUpdate: () => invoke("checkUpdate"),
     installUpdate: () => invoke("installUpdate"),
+    onOpenCommandCenter: (callback) => {
+      if (typeof callback !== 'function') throw new TypeError('검색 열기 처리 함수가 필요합니다.');
+      const listener = () => callback();
+      ipcRenderer.on('flowrium:open-command-center', listener);
+      return () => ipcRenderer.removeListener('flowrium:open-command-center', listener);
+    },
     onUpdate: (callback) => {
       if (typeof callback !== "function") throw new TypeError("업데이트 처리 함수가 필요합니다.");
       const listener = (_event, state) => callback(state);

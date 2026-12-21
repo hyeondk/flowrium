@@ -34,7 +34,13 @@ async function verifyCardReorder(page, cards) {
     const source=box(last), neighbor=box(first);
     return Math.hypot(source.x+source.width/2-target.x,source.y+source.height/2-target.y)<14
       && Math.hypot(neighbor.x+neighbor.width/2-target.x,neighbor.y+neighbor.height/2-target.y)>18;
-  },{selector,last,first,target});
+  },{selector,last,first,target}).catch(async error=>{
+    const rows=await cards.locator('[data-project-sort-id]').evaluateAll(nodes=>nodes.map(row=>({
+      id:row.dataset.projectSortId,phase:row.dataset.projectDrag,top:row.getBoundingClientRect().top,
+      left:row.getBoundingClientRect().left,translate:getComputedStyle(row).translate,
+    })));
+    throw new Error('드래그 중 카드 위치 '+JSON.stringify({origin,target,rows}),{cause:error});
+  });
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await currentOrder(ids);
@@ -122,6 +128,16 @@ async function main() {
     const geometry = await entries.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().top));
     assert.deepEqual(geometry.slice(0,3),[geometry[0],geometry[0],geometry[0]]);
     assert(geometry[3]>geometry[2]);
+    const headerGeometry = await cards.locator('.pf-project-card').evaluateAll(nodes=>nodes.map(card=>{
+      const phase=card.querySelector('.pf-project-phase');
+      const gear=card.querySelector('.pf-project-settings');
+      const center=node=>{const box=node.getBoundingClientRect();return box.y+box.height/2;};
+      return [Math.abs(center(phase)-center(gear)),Number(getComputedStyle(phase).fontWeight)];
+    }));
+    assert(headerGeometry.every(([offset,weight])=>offset<.5&&weight>=700),JSON.stringify(headerGeometry));
+    assert.deepEqual(await page.locator('.dashboard-heading-actions > button').evaluateAll(nodes=>
+      [nodes.map(node=>node.offsetHeight), getComputedStyle(nodes[0].parentElement).columnGap]),
+      [[36,36],'8px']);
     await verifyCardReorder(page,cards);
     const search = page.getByRole('textbox',{name:'프로젝트 검색',exact:true});
     assert(await search.evaluate(input=>{
@@ -140,6 +156,13 @@ async function main() {
     assert.equal(await search.evaluate(n=>getComputedStyle(n.parentElement).boxShadow),'none');
     await search.fill('산책');assert.equal(await entries.count(),1);
     await search.fill('');
+    await page.getByRole('button',{name:'새 프로젝트',exact:true}).click();
+    const scaffold=page.getByRole('checkbox',{name:'규칙과 디자인, 회의록 폴더 만들기'});
+    await scaffold.waitFor();
+    assert.match(await scaffold.getAttribute('aria-describedby'),/scaffold$/);
+    assert.match(await page.locator('.pf-option .pf-field-help').first().textContent(),/docs 아래에 규칙 \/ 디자인 \/ 회의록 폴더/);
+    await page.locator('.pf-form').getByRole('button',{name:'취소',exact:true}).click();
+    await entries.nth(3).waitFor();
     const card = entries.filter({hasText:'산책 안내서'});
     const settings = cards.getByRole('button',{name:'산책 안내서 프로젝트 설정',exact:true});
     const menu = page.getByRole('menu',{name:'항목 메뉴',exact:true});

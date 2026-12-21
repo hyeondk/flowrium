@@ -323,7 +323,7 @@ class Store {
     });
     return this.queue;
   }
-  async addProject(directory) {
+  async addProject(directory, { restoreIndex } = {}) {
     const canonical = await fs.realpath(text(directory, "프로젝트 경로", 4096));
     if(await this.conversations.isManagedPath(canonical))throw Error('개인 대화 저장소는 프로젝트로 연결할 수 없습니다.');
     if (!(await fs.stat(canonical)).isDirectory())
@@ -373,7 +373,11 @@ class Store {
         "프로젝트 식별자가 변경됐습니다. 기존 연결과 원본 기록을 먼저 확인해 주세요.",
       );
     this.repositories.set(project.id, repository);
-    if (!existing) this.state.projects.push(project);
+    if (!existing) {
+      const index = Number.isSafeInteger(restoreIndex) && restoreIndex >= 0
+        ? Math.min(restoreIndex, this.state.projects.length) : this.state.projects.length;
+      this.state.projects.splice(index, 0, project);
+    }
     const imported = [...repository.saved.values()].map((value) =>
       structuredClone(portableSession(value)),
     );

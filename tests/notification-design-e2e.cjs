@@ -98,7 +98,16 @@ async function run(){
    });
    assert.equal(padding[0],padding[1]);
    assert.equal(padding[2],padding[3]);
-   assert(padding[1]<=14&&padding[3]<=8);
+   assert.equal(padding[1],16);
+   assert.equal(padding[3],8);
+   const footer=await popup.locator('.attention-item-meta:has(.attention-open-label)').first().evaluate(element=>{
+    const date=element.querySelector('time'),action=element.querySelector('button');
+    const a=date.getBoundingClientRect(),b=action.getBoundingClientRect();
+    return {dateFont:getComputedStyle(date).fontSize,actionFont:getComputedStyle(action).fontSize,
+      centerDelta:Math.abs(a.top+a.height/2-b.top-b.height/2),rightDelta:element.getBoundingClientRect().right-b.right};
+   });
+   assert.equal(footer.dateFont,footer.actionFont);
+   assert(footer.centerDelta<1&&footer.rightDelta<1,JSON.stringify({width,...footer}));
   }
   await page.setViewportSize({width:1440,height:900});
   const rows=popup.locator('.attention-item'),ids=(await rows.evaluateAll(items=>items.map(item=>item.dataset.notificationId))).slice(0,3);

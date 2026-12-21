@@ -63,3 +63,10 @@ export interface ExternalRepositoryAPI {
 export function projectCategory(details?: ProjectDetails | null) {
   return details?.kickoff?.category ?? details?.category ?? "";
 }
+
+export function projectCategoryTone(category?: string) {
+  switch (category?.trim()) {
+    case '개인': return 'personal';
+    case '업무': return 'work';
+  }
+}

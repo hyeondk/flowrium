@@ -25,6 +25,18 @@ textarea{line-height:24px}
 :is(.pf-row,.repo-file,.workflow-notification,.di-task){min-height:var(--row-height)}
 button,select,a{transition:background-color var(--motion-fast) var(--ease-enter),color var(--motion-fast) var(--ease-enter),border-color var(--motion-fast) var(--ease-enter),box-shadow var(--motion-fast) var(--ease-enter)}
 button:active:not(:disabled){transition-timing-function:var(--ease-exit)}
+.ui-menu-lines {display:grid;width:16px;height:14px;align-content:space-between;}
+.ui-menu-lines i {
+  width:100%;
+  height:2px;
+  border-radius:2px;
+  background:currentColor;
+  transition:transform 200ms var(--ease-enter),opacity 150ms var(--ease-enter);
+}
+.ui-menu-lines[data-open=true] i:first-child {transform:translateY(6px) rotate(45deg);}
+.ui-menu-lines[data-open=true] i:nth-child(2) {opacity:0;}
+.ui-menu-lines[data-open=true] i:last-child {transform:translateY(-6px) rotate(-45deg);}
+@media(prefers-reduced-motion:reduce) {.ui-menu-lines i {transition:none;}}
 
 @keyframes ui-fade-in{from{opacity:0}to{opacity:1}}
 @keyframes ui-fade-out{from{opacity:1}to{opacity:0}}

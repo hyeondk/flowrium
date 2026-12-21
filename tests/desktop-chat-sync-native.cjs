@@ -291,11 +291,21 @@ async function main() {
     assert.equal((await desktop.request('project/read',{projectId:registered.id})).project.name,'충돌한 Codex 제목');
     await operations.setKickoffDetails(local.id,(await readLocal()).revision,{name:'최종 이름'});
     assert.equal((await desktop.request('project/read',{projectId:registered.id})).project.name,'최종 이름');
-    await desktop.request('project/update',{projectId:registered.id,name:'닫힌 창에서 바꾼 이름'});
-    runtime.syncMonitor.projectNamesAt=0;
-    await require('../electron/chat-sync-monitor.cjs').scan(runtime);
-    assert.equal(store.project(local.id).name,'닫힌 창에서 바꾼 이름');
-    assert.equal((await readLocal()).kickoff.name,'닫힌 창에서 바꾼 이름');
+    monitor.start(runtime);
+    try {
+      for(const name of ['닫힌 창에서 바꾼 이름','다음 동기화에서 다시 바꾼 이름']){
+        const renamed=onceEvent(controller,'event',e=>e.type==='projectNames'&&e.projectNames.some(p=>p.id===local.id&&p.name===name));
+        await desktop.request('project/update',{projectId:registered.id,name});
+        let timeout;
+        try{
+          await Promise.race([renamed,new Promise((_,reject)=>{
+            timeout=setTimeout(()=>reject(Error('프로젝트 이름이 다음 동기화 주기에 표시되지 않았습니다.')),10000);
+          })]);
+        }finally{clearTimeout(timeout);}
+        assert.equal(store.project(local.id).name,name);
+        assert.equal((await readLocal()).kickoff.name,name);
+      }
+    }finally{await monitor.stop(runtime);}
     const multiFolder=path.join(root,'multi-root');await fs.mkdir(multiFolder);
     const multi=await store.addProject(multiFolder);
     const remoteMulti=(await desktop.request('project/create',{name:'두 경로를 연결한 이름',roots:[{path:multiFolder},{path:other}],idempotencyKey:require('node:crypto').randomUUID()})).project;
@@ -311,7 +321,7 @@ async function main() {
       assert.equal(legacy.nameLinks[local.id],'unsupported');
       assert.equal(legacy.titles[session.id],'프로젝트 API가 없어도 수신한 제목');
     }finally{reader.request=request;}
-    console.log('미등록 프로젝트 이름 저장과 첫 등록 / 오프라인 변경의 재연결·충돌 처리 / 여러 루트의 원본 보존 / 구형 프로젝트 API에서도 채팅 제목 수신 통과');
+    console.log('미등록 프로젝트 첫 등록 / 설정 화면을 열지 않고 두 차례 연속 이름 변경 수신 / 재연결·충돌 처리 / 여러 루트 원본 보존 / 구형 프로젝트 API의 채팅 제목 수신 통과');
 
 
     // Keep the other app's server alive and subscribed to this conversation.

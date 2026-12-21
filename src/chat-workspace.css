@@ -56,6 +56,25 @@
   --scope-selection:color-mix(in srgb,var(--accent-ink) 20%,var(--panel));
 }
 .conversation-dock .dock-scope-tabs>button[aria-pressed=true]{background:var(--scope-selection);color:var(--accent-ink);box-shadow:none}
+.conversation-dock .dock-scope-tabs:has(.dock-scope-underline) {
+  position:relative;
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:0;
+}
+.dock-scope-underline {
+  position:absolute;
+  inset-inline-start:8px;
+  inset-block-end:2px;
+  width:calc((100% - 4px)/4 - 12px);
+  height:2px;
+  translate:calc(var(--scope-index) * (100% + 12px)) 0;
+  border-radius:2px;
+  background:var(--accent);
+  transition:translate 220ms var(--ease-enter),opacity 160ms var(--ease-enter);
+  pointer-events:none;
+}
+@media(prefers-reduced-motion:reduce) {.dock-scope-underline {transition:none;}}
 .conversation-dock .dock-scope-tabs small{font-size:10px;line-height:15px;padding:0 3px;border-radius:4px;color:var(--accent);background:var(--selected)}
 .conversation-dock .dock-provider-tabs + .dock-scope-tabs {margin-block-start:5px}
 .dock-navigation-row {

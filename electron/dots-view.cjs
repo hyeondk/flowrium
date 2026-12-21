@@ -2,13 +2,27 @@ const {createHash}=require('node:crypto');
 const path = require('node:path');
 const HOME='https://chatgpt.com/dots';
 const DOTS_ZOOM=.9;
-// Read only whether familiar, visible sign-in/composer controls exist. Never read
-// cookies, credentials, message text, input values, account labels or page titles.
+const BLANK_GRACE_MS=3500;
+const LOADING_GRACE_MS=12000;
+// Return only readiness and visible-content booleans. Inspect text bounds
+// without reading any string, credential, input value, or account information.
 const READINESS_SCRIPT=`(()=>{
  const shown=element=>{if(!element||element.closest('[inert],[hidden],[aria-hidden="true"]'))return false;const box=element.getBoundingClientRect(),style=getComputedStyle(element);return box.width>0&&box.height>0&&box.bottom>0&&box.right>0&&box.top<innerHeight&&box.left<innerWidth&&style.visibility==='visible'&&style.display!=='none'&&Number(style.opacity)>0;};
  const login=[...document.querySelectorAll('[data-testid="login-button"],a[href*="/auth/login"],button[aria-label="Log in" i],button[aria-label="Sign in" i],button[aria-label="로그인"],button[aria-label="로그인하기"]')].some(shown);
  const composer=[...document.querySelectorAll('#prompt-textarea,textarea[data-testid="composer-input"],textarea[placeholder*="message" i],textarea[placeholder*="메시지"],[contenteditable="true"][role="textbox"][aria-label*="message" i],[contenteditable="true"][role="textbox"][aria-label*="메시지"]')].some(element=>shown(element)&&!element.disabled&&!element.readOnly&&element.getAttribute('aria-disabled')!=='true'&&(element.matches('textarea,input')||element.isContentEditable));
- return Boolean(composer&&!login);
+ const ready=composer&&!login;
+ if(login||composer||[...document.querySelectorAll('button,a[href],input,textarea,[contenteditable="true"],canvas,video,img')].some(shown))return {ready,content:true};
+ if(document.body){
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  const range=document.createRange();
+  for(let count=0,node;count<400&&(node=walker.nextNode());count++){
+   if(!shown(node.parentElement))continue;
+   range.selectNodeContents(node);
+   const box=range.getBoundingClientRect();
+   if(box.width>0&&box.height>0&&box.bottom>0&&box.right>0&&box.top<innerHeight&&box.left<innerWidth)return {ready,content:true};
+  }
+ }
+ return {ready,content:false};
 })()`;
 function readinessURL(value){const url=safeURL(value);return !!url&&['chatgpt.com','www.chatgpt.com'].includes(url.hostname)&&(url.pathname==='/dots'||url.pathname.startsWith('/dots/'));}
 const INTERNAL=new Set(['chatgpt.com','www.chatgpt.com','auth.chatgpt.com','auth.openai.com','auth0.openai.com','accounts.openai.com']);
@@ -36,7 +50,20 @@ class DotsView {
  constructor(options){
   this.options=options;this.electron=options.electron||require('electron');this.view=null;this.host=null;this.attached=false;this.visible=false;this.loading=false;this.error='';this.external=null;this.owner='';this.closed=false;this.sessions=new Map();this.listeners=[];this.loginReady=false;this.readinessFlight=null;this.lastReadiness=0;
   this.requested=null;this.sheet=false;this.resizeTimer=null;this.backgroundOwner=null;
-  this.watchdog=setInterval(()=>{try{if(this.view&&this.owner!==this.identity())this.destroy();else if(!this.view)this.prepareNotifications();else if(this.requested&&!this.allowed())this.hide();else if(this.visible&&!this.presentable())this.suspend();else if(this.requested&&!this.visible&&this.presentable())this.restore();else if(this.visible&&Date.now()-this.lastReadiness>=1200)void this.inspectReadiness().catch(()=>{});}catch{this.hide();}},150);this.watchdog.unref?.();
+  this.recovery=null;this.blankSince=0;this.loadStarted=0;this.retriedBlankEntry=false;this.pageHadContent=false;
+  this.watchdog=setInterval(()=>{try{this.tick()}catch{this.hide()}},150);this.watchdog.unref?.();
+ }
+ tick(){
+  if(this.view&&this.owner!==this.identity()){this.destroy();return;}
+  if(!this.view){this.prepareNotifications();return;}
+  if(this.requested&&!this.allowed()){this.hide();return;}
+  if(!this.presentable()){if(this.visible)this.suspend();return;}
+  if(!this.requested)return;
+  if(this.loading&&!this.recovery&&Date.now()-this.loadStarted>=LOADING_GRACE_MS){
+   this.recovery='slow';this.suspend();
+  }
+  if(!this.visible&&!this.recovery)this.restore();
+  if((this.visible||this.recovery==='blank')&&Date.now()-this.lastReadiness>=1000)void this.inspectReadiness();
  }
  identity(){const revision=this.options.accountRevision?.()??0,owner=this.options.ownerHash?.()||'signed-out';
   if(!Number.isSafeInteger(revision)||revision<0||typeof owner!=='string'||owner.length>200)throw Error('Dots 계정 구분을 확인해 주세요.');
@@ -44,22 +71,39 @@ class DotsView {
  }
  allowed(){const win=this.options.getWindow();return !this.closed&&this.options.canShow?.()!==false&&!!win&&!win.isDestroyed();}
  presentable(){const win=this.options.getWindow();return this.allowed()&&win.isVisible()&&!win.isMinimized?.()&&(!win.isFocused||win.isFocused())&&!this.sheet;}
- state(){return {available:!this.closed,visible:this.visible&&this.presentable(),suspended:!!this.requested&&this.allowed()&&!this.presentable(),loading:this.loading,error:this.error||undefined,externalHost:this.external?safeURL(this.external.url)?.hostname:undefined,noticeKey:this.identity(),loginReady:this.loginReady,notificationsEnabled:this.options.notificationsEnabled?.()===true};}
+ state(){return {available:!this.closed,visible:this.visible&&this.presentable(),suspended:!!this.requested&&this.allowed()&&!this.presentable(),loading:this.loading,recovery:this.recovery||undefined,error:this.error||undefined,externalHost:this.external?safeURL(this.external.url)?.hostname:undefined,noticeKey:this.identity(),loginReady:this.loginReady,notificationsEnabled:this.options.notificationsEnabled?.()===true};}
  async inspectReadiness(){
-  const view=this.view;if(!view||this.readinessFlight||!this.visible||!this.presentable()||view.webContents.isDestroyed())return;
+  const view=this.view;if(!view||this.readinessFlight||(!this.visible&&this.recovery!=='blank')||!this.requested||!this.presentable()||view.webContents.isDestroyed())return;
   this.lastReadiness=Date.now();const url=view.webContents.getURL?.();
   if(!readinessURL(url)){this.loginReady=false;return;}
   const flight={view,owner:this.owner,url};this.readinessFlight=flight;let timer;
   try{
-   const result=await Promise.race([view.webContents.executeJavaScript(READINESS_SCRIPT,false),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),1200)})]);
-   if(this.view===view&&this.owner===flight.owner&&this.owner===this.identity()&&!this.closed&&!view.webContents.isDestroyed()&&this.visible&&this.presentable()&&view.webContents.getURL()===url)this.loginReady=result===true;
+   const result=await Promise.race([view.webContents.executeJavaScript(READINESS_SCRIPT,false),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1200)})]);
+   if(this.readinessFlight!==flight||this.owner!==this.identity()||!this.requested||!this.presentable()||view.webContents.isDestroyed()||view.webContents.getURL()!==url||!result)return;
+   this.loginReady=result.ready===true;
+   if(result.content===true){
+    this.blankSince=0;this.pageHadContent=true;
+    if(this.recovery==='blank'){this.recovery=null;this.restore();}
+   }else if(result.content===false&&!this.loading&&!this.recovery){
+    this.blankSince||=Date.now();
+    if(Date.now()-this.blankSince>=BLANK_GRACE_MS)this.recoverBlankEntry(view,url);
+   }
   }catch{/* 공식 화면이 바뀌거나 로드 중이면 수동 안내 확인을 유지한다. */}
   finally{clearTimeout(timer);if(this.readinessFlight===flight)this.readinessFlight=null;}
+ }
+ recoverBlankEntry(view,url){
+  if(url===HOME&&!this.pageHadContent&&!this.retriedBlankEntry){
+   this.retriedBlankEntry=true;
+   this.blankSince=0;
+   view.webContents.reload();
+   return;
+  }
+  this.recovery='blank';this.suspend();
  }
  guard(){if(!this.allowed())throw Error('잠금을 해제하고 연결 계정을 확인한 뒤 Dots를 열어 주세요.');}
  listen(target,event,callback){target.on(event,callback);this.listeners.push(()=>target.removeListener(event,callback));}
  destroy(){
-  const view=this.view;this.hide();this.view=null;this.host=null;this.owner='';this.backgroundOwner=null;this.sheet=false;this.loading=false;this.external=null;this.error='';this.loginReady=false;this.readinessFlight=null;for(const remove of this.listeners.splice(0))remove();
+  const view=this.view;this.hide();this.view=null;this.host=null;this.owner='';this.backgroundOwner=null;this.sheet=false;this.loading=false;this.external=null;this.error='';this.loginReady=false;this.readinessFlight=null;this.recovery=null;this.blankSince=0;this.retriedBlankEntry=false;this.pageHadContent=false;for(const remove of this.listeners.splice(0))remove();
   if(view&&!view.webContents.isDestroyed())view.webContents.close({waitForBeforeUnload:false});
  }
  invalidate(){this.destroy();this.backgroundOwner=null;}
@@ -83,7 +127,7 @@ class DotsView {
   const partition='persist:flowrium-dots-'+owner,session=this.electron.session.fromPartition(partition,{cache:true});this.sessions.set(partition,session);
   session.setDevicePermissionHandler?.(()=>false);
   const view=new this.electron.WebContentsView({webPreferences:{partition,preload:path.join(__dirname,'dots-notification-preload.cjs'),zoomFactor:DOTS_ZOOM,sandbox:true,contextIsolation:true,nodeIntegration:false,nodeIntegrationInSubFrames:false,webSecurity:true,webviewTag:false,allowRunningInsecureContent:false,backgroundThrottling:true}});
-  this.view=view;this.host=host;this.owner=owner;this.loading=true;this.error='';
+  this.view=view;this.host=host;this.owner=owner;this.loading=true;this.loadStarted=Date.now();this.error='';
   view.setVisible(false);view.webContents.setAudioMuted(true);view.setBackgroundColor?.('#f5f7fa');
   const own=()=>this.view===view&&!this.closed;
   const currentNotificationSource=()=>own()&&this.allowed()&&this.owner===this.identity()&&
@@ -99,14 +143,31 @@ class DotsView {
     if(event.sender!==view.webContents||!current())return;
     void this.options.receiveNotification?.(key,current)?.catch(error=>this.options.onError?.(error));
   });
+  this.listen(view.webContents,'before-input-event',(event,input)=>{
+   if(!own()||!this.visible||!this.presentable()||!internalURL(view.webContents.getURL()))return;
+   const modifier=process.platform==='darwin'?input.meta&&!input.control:input.control&&!input.meta;
+   if(input.type!=='keyDown'||input.isAutoRepeat||input.isComposing||!modifier||input.alt||input.shift||(input.code!=='KeyK'&&input.key?.toLowerCase()!=='k'))return;
+   event.preventDefault();
+   host.webContents.focus();
+   host.webContents.send('flowrium:open-command-center');
+  });
   this.listen(view.webContents,'did-finish-load',()=>{if(own()&&!view.webContents.isDestroyed()){view.webContents.setZoomFactor(DOTS_ZOOM);void this.inspectReadiness().catch(()=>{});}});
   const navigate=(event,value)=>{const url=typeof value==='string'?value:value?.url;if(!internalURL(url)){event.preventDefault();if(own())this.externalRequest(url);}};
   this.listen(view.webContents,'will-navigate',navigate);this.listen(view.webContents,'will-redirect',navigate);
   view.webContents.setWindowOpenHandler(({url})=>{if(own()&&internalURL(url))view.webContents.loadURL(url).catch(()=>{});else if(own())this.externalRequest(url);return {action:'deny'};});
-  this.listen(view.webContents,'did-start-loading',()=>{if(own()){this.loading=true;this.error='';}});
-  this.listen(view.webContents,'did-stop-loading',()=>{if(own())this.loading=false;});
-  this.listen(view.webContents,'did-fail-load',(_event,code,_description,_url,mainFrame)=>{if(own()&&code!==-3&&mainFrame!==false){this.loading=false;this.error='공식 Dots 화면을 열지 못했습니다. 다시 시도하거나 외부 브라우저에서 여세요.';}});
-  this.listen(view.webContents,'render-process-gone',()=>{if(own()){this.hide();this.loading=false;this.error='Dots 화면이 종료됐습니다. 새로고침하거나 외부 브라우저에서 여세요.';}});
+  this.listen(view.webContents,'did-start-loading',()=>{if(own()){
+   this.loading=true;this.error='';this.loadStarted=Date.now();this.blankSince=0;this.readinessFlight=null;
+  }});
+  this.listen(view.webContents,'did-stop-loading',()=>{if(own()){
+   this.loading=false;
+   if(this.recovery==='slow'){this.recovery=null;this.restore();}
+   void this.inspectReadiness();
+  }});
+  const fail=message=>{if(own()){this.loading=false;this.error=message;this.recovery='failed';this.suspend();}};
+  this.listen(view.webContents,'did-fail-load',(_event,code,_description,_url,mainFrame)=>{
+   if(code!==-3&&mainFrame!==false)fail('공식 Dots 화면을 열지 못했습니다.');
+  });
+  this.listen(view.webContents,'render-process-gone',()=>fail('Dots 화면이 종료됐습니다.'));
   const restore=()=>this.restore();
   for(const event of ['blur','hide','minimize'])this.listen(host,event,()=>this.suspend());
   for(const event of ['focus','show','restore'])this.listen(host,event,restore);
@@ -116,11 +177,11 @@ class DotsView {
   this.listen(host,'closed',()=>this.destroy());
   const download=(event,item,contents)=>{if(contents===view.webContents){event.preventDefault();if(own())this.externalRequest(item.getURL());}};
   this.listen(session,'will-download',download);
-  view.webContents.loadURL(HOME).catch(()=>{if(own()){this.loading=false;this.error='공식 Dots 화면에 연결하지 못했습니다. 외부 브라우저에서 열 수 있습니다.';}});
+  view.webContents.loadURL(HOME).catch(error=>{if(error?.code!=='ERR_ABORTED')fail('공식 Dots 화면에 연결하지 못했습니다.');});
   return view;
  }
  restore(){
-  if(!this.requested||!this.presentable()||this.requested.owner!==this.identity()||this.requested.host!==this.options.getWindow())return this.state();
+  if(!this.requested||this.recovery||!this.presentable()||this.requested.owner!==this.identity()||this.requested.host!==this.options.getWindow())return this.state();
   const requested=this.requested;
   let bounds;
   try{bounds=checkedBounds(requested.input,requested.host);}catch{return this.suspend();}
@@ -146,9 +207,12 @@ class DotsView {
  resetZoom(){if(this.view&&!this.view.webContents.isDestroyed())this.view.webContents.setZoomFactor(DOTS_ZOOM);}
  reload(){
   this.guard();if(!this.view||this.owner!==this.identity())throw Error('Dots 탭을 먼저 열어 주세요.');
+  const recovering=Boolean(this.recovery);
+  this.recovery=null;this.blankSince=0;this.readinessFlight=null;
   this.error='';this.external=null;
   const contents=this.view.webContents,url=safeURL(contents.getURL());
-  if(url&&['chatgpt.com','www.chatgpt.com'].includes(url.hostname)&&url.pathname==='/'&&!url.search)
+  const chatGptHome=url&&['chatgpt.com','www.chatgpt.com'].includes(url.hostname)&&url.pathname==='/'&&!url.search;
+  if(!url||(recovering&&readinessURL(url.href))||chatGptHome)
    return contents.loadURL(HOME).then(()=>this.state());
   contents.reload();return this.state();
  }
