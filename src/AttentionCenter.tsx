@@ -1,9 +1,10 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type RefObject} from 'react';
+import {createPortal} from 'react-dom';
 import {ArrowRight,Bell,Check,CheckCheck,ChevronRight,ExternalLink,MessageSquareText,Trash2} from 'lucide-react';
 import type {WorkflowNotification,WorkflowState} from '../shared/workflow';
 import type {FlowriumEvent,Session} from '../shared/types';
 import {visibleProposals} from '../shared/execution-state';
-import { CloseButton, AnimatedCheckbox,MotionOverlay,toastLifetime,usePresence } from './ui-motion';
+import { CloseButton, AnimatedCheckbox,toastLifetime,usePresence } from './ui-motion';
 import DecisionRequestPanel from './DecisionRequestPanel';
 import './chat-continuation.css';
 import './notification-design.css';
@@ -49,7 +50,45 @@ export function noticePreview(notification:WorkflowNotification){
  return (boundary>39?head.slice(0,boundary):head)+'…';
 }
 
-export default function AttentionCenter({open,onClose,data,sessions,requests,onOpen,onQuestion,onDecisions,onUpdate,onResume,onDots,onPullRequest,onRefresh}:{open:boolean;onClose():void;data?:WorkflowState;sessions:Session[];requests:FlowriumEvent[];onOpen(s:Session):void;onQuestion?:(event:FlowriumEvent)=>void;onDecisions():void;onUpdate():void;onResume():void;onDots?:()=>void;onPullRequest(notification:WorkflowNotification):void;onRefresh():Promise<void>}){
+export default function AttentionCenter({open,anchor,onClose,data,sessions,requests,onOpen,onQuestion,onDecisions,onUpdate,onResume,onDots,onPullRequest,onRefresh}:{open:boolean;anchor:RefObject<HTMLButtonElement|null>;onClose():void;data?:WorkflowState;sessions:Session[];requests:FlowriumEvent[];onOpen(s:Session):void;onQuestion?:(event:FlowriumEvent)=>void;onDecisions():void;onUpdate():void;onResume():void;onDots?:()=>void;onPullRequest(notification:WorkflowNotification):void;onRefresh():Promise<void>}){
+ const {present,phase}=usePresence(open,220);
+ const panel=useRef<HTMLElement>(null);
+ const close=useRef(onClose);close.current=onClose;
+ useLayoutEffect(()=>{
+  if(!present||!open)return;
+  const surface=panel.current;
+  if(!surface)return;
+  const position=()=>{
+   const bounds=anchor.current?.getBoundingClientRect();
+   const top=bounds?.height ? bounds.bottom+8 : 56;
+   const right=bounds?.width ? Math.max(8,innerWidth-bounds.right) : 8;
+   surface.style.setProperty('--attention-top',top+'px');
+   surface.style.setProperty('--attention-right',right+'px');
+  };
+  position();
+  const observer=new ResizeObserver(position);
+  if(anchor.current)observer.observe(anchor.current);
+  window.addEventListener('resize',position);
+  document.addEventListener('scroll',position,true);
+  return ()=>{observer.disconnect();window.removeEventListener('resize',position);document.removeEventListener('scroll',position,true);};
+ },[anchor,open,present]);
+ useEffect(()=>{
+  if(!present||!open)return;
+  panel.current?.focus({preventScroll:true});
+  const outside=(event:PointerEvent)=>{
+   const target=event.target as Node;
+   if(!panel.current?.contains(target)&&!anchor.current?.contains(target))close.current();
+  };
+  const escape=(event:KeyboardEvent)=>{
+   if(event.key!=='Escape'||event.isComposing||event.defaultPrevented)return;
+   event.preventDefault();
+   close.current();
+   anchor.current?.focus({preventScroll:true});
+  };
+  document.addEventListener('pointerdown',outside,true);
+  document.addEventListener('keydown',escape);
+  return ()=>{document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',escape);};
+ },[anchor,open,present]);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[unreadOnly,setUnreadOnly]=useState(false);
  const [selected,setSelected]=useState<string[]>([]);
  const [deleted,setDeleted]=useState<string[]>([]);
@@ -83,8 +122,10 @@ export default function AttentionCenter({open,onClose,data,sessions,requests,onO
   const session=sessions.find(s=>s.id===event.sessionId);
   if(session){onOpen(session);onClose();}
  }
- return <MotionOverlay open={open} onClose={onClose} label="알림" className="attention-popup">
-  <header className="utility-popup-heading"><div><Bell size={19}/><h2>알림</h2><span>{unread.length>0?`읽지 않음 ${unread.length}건`:'모두 확인했습니다'}</span></div><CloseButton aria-label="알림 닫기" onClick={onClose}/></header>
+ if(!present)return null;
+ return createPortal(<section ref={panel} id="attention-center" className="attention-popup attention-drawer"
+   aria-label="알림" role="region" tabIndex={-1} inert={!open} data-phase={phase}>
+  <header className="utility-popup-heading"><div><Bell size={19}/><h2>알림</h2><span>{unread.length>0?`읽지 않음 ${unread.length}건`:'모두 확인했습니다'}</span></div><CloseButton aria-label="알림 닫기" onClick={()=>{onClose();anchor.current?.focus({preventScroll:true});}}/></header>
   {requests.length>0&&<div className="attention-decision-cards" aria-label="지금 응답할 요청">{requests.map(event=><DecisionRequestPanel key={event.requestId} event={event} title={sessions.find(s=>s.id===event.sessionId)?.title} onResolved={()=>void onRefresh().catch(()=>{})} onOpen={()=>openRequest(event)}/>)}</div>}
   <div className="attention-toolbar">
    <button aria-pressed={unreadOnly} onClick={()=>{setUnreadOnly(!unreadOnly);setSelected([]);}}>{unreadOnly?'전체 알림 보기':'읽지 않은 알림'}</button>
@@ -123,5 +164,5 @@ export default function AttentionCenter({open,onClose,data,sessions,requests,onO
    {unreadOnly&&notifications.length>0&&!unread.length&&<div className="attention-empty"><CheckCheck size={28}/><p>읽지 않은 알림이 없습니다.</p></div>}
    {!notifications.length&&!requests.length&&!decisions.length&&<div className="attention-empty"><Bell size={28}/><p>아직 도착한 알림이 없습니다.</p></div>}
   </div>
- </MotionOverlay>;
+ </section>,document.body);
 }

@@ -536,7 +536,8 @@ function registerRemote(
         try {
           const facts = await guard('bootstrap', async () => {
             const cards = await handlers.get('readPortfolio')?.() || [];
-            return require('./mobile/dashboard-facts.js').dashboardFacts(cards);
+            const preferences = await handlers.get('portfolioAction')?.({action:'read'}).catch(()=>undefined);
+            return require('./mobile/dashboard-facts.js').dashboardFacts(cards, new Date(), preferences?.categoryColors);
           });
           checkScope(requestScope, requestOwner);
           json(res, 200, facts);
@@ -754,6 +755,7 @@ function registerRemote(
       "/mobile-form-density.css": "mobile-form-density.css",
       "/mobile-action.css": "mobile-action.css",
       "/mobile-action.js": "mobile-action.js",
+      "/project-color.js": "project-color.js",
       "/mobile-loading.css": "mobile-loading.css",
       "/mobile-loading.js": "mobile-loading.js",
       "/model-display.js": "model-display.js",

@@ -215,7 +215,7 @@ async function run() {
     assert.equal(returned.notifications.filter(item=>item.kind==='work-resume').length,1);
     assert.equal((await page.evaluate(()=>window.flowriumReturnProof.appeared)).length,1);
     await page.locator('.header-decisions').click();
-    const attention=page.getByRole('dialog',{name:'알림',exact:true});
+    const attention=page.getByRole('region',{name:'알림',exact:true});
     const noticeRows=attention.locator('.attention-item').filter({hasText:resumeTitle});
     await noticeRows.waitFor();
     assert.equal(await noticeRows.count(),1);

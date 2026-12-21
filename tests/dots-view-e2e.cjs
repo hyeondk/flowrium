@@ -126,17 +126,49 @@ async function main(){
     const host=BrowserWindow.getAllWindows()[0],other=new BrowserWindow({show:true,width:360,height:240});
     globalThis.focusFixture={host,other};other.focus();
   });
-  await waitForDots({visible:false,suspended:true});
-  await waitForAttached(0);
+  await expect.poll(()=>app.evaluate(()=>globalThis.focusFixture.other.isFocused())).toBe(true);
+  await waitForDots({visible:true,suspended:false});
+  await waitForAttached(1);
   const background=await page.evaluate(()=>{
     const {x,y,width,height}=document.querySelector('.dots-native-host').getBoundingClientRect();
     return window.flowrium.showDotsView({x,y,width,height});
   });
-  assert.equal(background.suspended,true);assert.equal(background.error,undefined);
+  assert.equal(background.visible,true);assert.equal(background.error,undefined);
   await app.evaluate(()=>{const {host,other}=globalThis.focusFixture;other.destroy();host.focus();});
   await waitForDots({visible:true,suspended:false});await waitForAttached(1);
   assert.equal(await page.locator('.dots-error').count(),0);
   assert.equal(await app.evaluate(({webContents})=>webContents.getAllWebContents().find(w=>w.getURL()==='https://chatgpt.com/dots').id),beforeFocus);
+  await app.evaluate(({},entry)=>{
+    const require=process.getBuiltinModule('module').createRequire(entry);
+    const {CodexTransfer}=require('./electron/codex-transfer.cjs');
+    const isBusy=CodexTransfer.prototype.isBusy;
+    CodexTransfer.prototype.isBusy=()=>true;
+    globalThis.finishDotsImportFixture=()=>{CodexTransfer.prototype.isBusy=isBusy;};
+  },path.join(root,'package.json'));
+  try{
+    const importing=await page.evaluate(()=>{
+      const {x,y,width,height}=document.querySelector('.dots-native-host').getBoundingClientRect();
+      return window.flowrium.showDotsView({x,y,width,height});
+    });
+    assert.equal(importing.visible,true);assert.equal(importing.error,undefined);
+    await waitForDots({visible:true,suspended:false});await waitForAttached(1);
+    assert.equal(await page.locator('.dots-error').count(),0);
+  }finally{await app.evaluate(()=>globalThis.finishDotsImportFixture());}
+  await app.evaluate(({BrowserWindow})=>{
+    const host=BrowserWindow.getAllWindows()[0];
+    host.webContents.send('flowrium:event',{type:'status',status:'disconnected',text:'합성 대화 연결 재시도'});
+  });
+  await waitForDots({visible:true});await waitForAttached(1);
+  assert.equal(await page.locator('.dots-native-host').count(),1);
+  assert.equal(await app.evaluate(({webContents})=>webContents.getAllWebContents().find(w=>w.getURL()==='https://chatgpt.com/dots').id),beforeFocus);
+  await page.evaluate(()=>window.flowrium.connect());
+  proof.focusAndCodexTransferKeepView=true;
+  await app.evaluate(({powerMonitor})=>powerMonitor.emit('lock-screen'));
+  await waitForDots({available:false,visible:false});await waitForAttached(0);
+  await app.evaluate(({powerMonitor})=>powerMonitor.emit('unlock-screen'));
+  await waitForDots({visible:true});await waitForAttached(1);
+  assert.equal(await app.evaluate(({webContents})=>webContents.getAllWebContents().find(w=>w.getURL()==='https://chatgpt.com/dots').id),beforeFocus);
+  proof.visibleOsLockRestoresSameView=true;
   assert((await native('document.cookie')).includes(marker));proof.restoredAfterWindowSwitch=true;
   for(const input of [{x:-1,y:0,width:200,height:200},{x:0,y:0,width:99999,height:200},{x:0,y:0,width:200,height:200,extra:'bad'}])assert.equal(await page.evaluate(async bounds=>{try{await window.flowrium.showDotsView(bounds);return false}catch{return true}},input),true);
   await native('document.getElementById("external").click()');await page.getByText('example.com에서 외부 페이지를 열려고 합니다.',{exact:true}).waitFor();assert.equal(await app.evaluate(()=>globalThis.dotsExternal),undefined);await page.getByRole('button',{name:'외부 브라우저에서 열기',exact:true}).click();await expect.poll(()=>app.evaluate(()=>globalThis.dotsExternal),{timeout:10000}).toBe('https://example.com/dots-fixture');assert.equal(await native('document.querySelector("h1").textContent'),'Dots 모의 공식 화면');

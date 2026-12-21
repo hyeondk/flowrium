@@ -7,12 +7,13 @@ import SidebarUsage from './SidebarUsage';
 import {CloseButton} from './ui-motion';
 import type {AccountUsage} from './account-usage';
 import {executionLabels} from '../shared/execution-state';
-import {projectCategoryTone} from '../shared/project-details';
+import {categoryAppearance,useCategoryColors} from './ProjectCategoryColors';
 export type SideDestination='dashboard'|'kickoff'|'archive'|'outputs'|'weekly'|'pause'|'terminal'|'workflow'|'dictionary';
 type Props={categories:Record<string,string>;current:string;mobileOpen:boolean;projects:Project[];onProjectMove:MoveProject;selected?:string;counts:Record<string,{running:number;waiting:number;decision:number;total:number}>;onGo(view:SideDestination):void;onClose():void;onProject(p:Project):void;onManageCategories(projectId:string):void;onSettings():void;onTrash():void;onLock():void;onLogout():void;onLogin():void;accountLinked:boolean;accountUsage:AccountUsage;onProjectMenu?(event:MouseEvent,project:Project):void};
 function MenuRow({label,icon:Icon,active,onClick,extraClass=''}:{label:string;icon:LucideIcon;active?:boolean;onClick():void;extraClass?:string}){return <button type="button" title={label} aria-label={label} aria-current={active?'page':undefined} onClick={onClick} className={'side-row '+extraClass}><Icon size={20} strokeWidth={1.7}/><span>{label}</span></button>}
 function MenuGroup({label,children}:{label:string;children:ReactNode}){return <section className={'side-group '+(label==='도구'?'side-tools':'side-storage')} aria-label={label}><h2>{label}</h2>{children}</section>}
 export default function WorkspaceSidebar({categories,current,mobileOpen,projects,selected,counts,onGo,onProject,onManageCategories,onSettings,onLock,onLogin,onLogout,accountLinked,accountUsage,onProjectMenu,onTrash,onProjectMove,onClose}:Props){
+ const {colors}=useCategoryColors();
  const grip=useProjectGrip(projects,onProjectMove);
  const [narrow,setNarrow]=useState(()=>innerWidth<=760);
  useEffect(()=>{const query=matchMedia('(max-width:760px)'),update=()=>setNarrow(query.matches);query.addEventListener('change',update);return()=>query.removeEventListener('change',update)},[]);
@@ -42,9 +43,8 @@ export default function WorkspaceSidebar({categories,current,mobileOpen,projects
       const primary=states.includes('decision')?'decision':states.includes('running')?'running':'waiting';
       const status=states.map(state=>executionLabels[state]+' '+n[state]+'건').join(' / ');
       const category=categories[p.id]?.trim();
-      const tone=projectCategoryTone(category);
       const description=[category,'대화 '+total+'개',status].filter(Boolean).join(' / ');
-      return <button {...grip.props(p.id)} className="side-row side-project" data-project-category={tone} data-status-count={states.length} key={p.id}
+      return <button {...grip.props(p.id)} {...categoryAppearance(category,colors)} className="side-row side-project" data-status-count={states.length} key={p.id}
         title={p.name+' / '+description} aria-label={p.name} aria-description={description} aria-current={p.id===selected?'page':undefined}
         onContextMenu={e=>onProjectMenu?.(e,p)} onClick={()=>onProject(p)}>
        <span className="side-project-icon">

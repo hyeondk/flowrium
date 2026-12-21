@@ -2,7 +2,7 @@ import {useEffect,useId,useRef,useState} from 'react';
 import {ArrowRight,ChevronDown,FileText,FolderSync,History,Link2,LoaderCircle,RefreshCw} from 'lucide-react';
 import { CloseButton, AnimatedCheckbox } from './ui-motion';
 import type {Session} from '../shared/types';
-import type {CodexTransferEntry,CodexTransferMode,CodexTransferPlan,CodexTransferResult} from '../shared/codex-transfer';
+import type {CodexTransferEntry,CodexTransferMode,CodexTransferPlan,CodexTransferProgress,CodexTransferResult} from '../shared/codex-transfer';
 import './codex-transfer.css';
 const describe=(error:unknown)=>(error instanceof Error?error.message:String(error)).replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/,'');
 type Selection = {projectKeys:string[];threadIds:string[]};
@@ -20,6 +20,8 @@ function allAvailable(plan:CodexTransferPlan):Selection {
 export default function CodexTransferPanel({onChanged,onOpen}:{onChanged():Promise<unknown>;onOpen(sessionId:string):void}){
  const api = window.flowrium, alive = useRef(true), pending = useRef(false);
  const [busy,setBusy] = useState(false), [error,setError] = useState(''), [notice,setNotice] = useState('');
+ const [phase,setPhase] = useState<CodexTransferProgress['phase']>();
+ const [progress,setProgress] = useState<CodexTransferProgress>();
  const [plan,setPlan] = useState<CodexTransferPlan>();
  const [selection,setSelection] = useState<Selection>(emptySelection);
  const [mode,setMode] = useState<CodexTransferMode>('linked');
@@ -37,13 +39,25 @@ export default function CodexTransferPanel({onChanged,onOpen}:{onChanged():Promi
   }).catch(()=>{});
   return()=>{active=false;alive.current=false;};
  },[api]);
- async function run(action:()=>Promise<void>){
+ useEffect(()=>{
+  if(!api||!phase)return;
+  let active=true, timer:ReturnType<typeof setTimeout>;
+  async function readProgress(){
+   try{
+    const value=await api!.codexTransferAction({action:'status'});
+    if(active&&!Array.isArray(value)&&'progress' in value&&value.progress?.phase===phase)setProgress(value.progress);
+   }catch{}finally{if(active)timer=setTimeout(readProgress,500);}
+  }
+  void readProgress();
+  return()=>{active=false;clearTimeout(timer);};
+ },[api,phase]);
+ async function run(action:()=>Promise<void>,nextPhase?:CodexTransferProgress['phase']){
   if(!api||pending.current)return;
   pending.current=true;
-  setBusy(true);setError('');setNotice('');
+  setBusy(true);setError('');setNotice('');setPhase(nextPhase);setProgress(undefined);
   try{await action();}
   catch(e){if(alive.current)setError(describe(e));}
-  finally{pending.current=false;if(alive.current)setBusy(false);}
+  finally{pending.current=false;if(alive.current){setBusy(false);setPhase(undefined);}}
  }
  async function preview(){
   const value=await api!.codexTransferAction({action:'preview'});
@@ -95,10 +109,13 @@ export default function CodexTransferPanel({onChanged,onOpen}:{onChanged():Promi
      <option value="linked">같은 대화로 연결 (양쪽에서 이어가기)</option><option value="copy">독립 사본 만들기 (별개로 작업)</option>
     </select>
    </label>
-   <button type="button" className="button secondary" disabled={busy} onClick={()=>void run(preview)}>
-    {busy?<LoaderCircle size={15} className="spin" aria-hidden="true"/>:<RefreshCw size={15} aria-hidden="true"/>}불러올 대화와 프로젝트 찾기
+   <button type="button" className="button secondary" disabled={busy} onClick={()=>void run(preview,'discover')}>
+    {phase==='discover'?<LoaderCircle size={15} className="spin" aria-hidden="true"/>:<RefreshCw size={15} aria-hidden="true"/>}불러올 대화와 프로젝트 찾기
    </button>
   </div>
+  {phase==='discover'&&<p role="status" className="field-hint">
+   {progress?.phase==='discover'&&(progress.projects||progress.threads)?`프로젝트 ${progress.projects}개 / 대화 ${progress.threads}개 확인 중`:'Codex에서 프로젝트와 대화 목록을 확인하고 있습니다.'}
+  </p>}
   {plan&&<div className="codex-transfer-preview">
    {plan.projects.length===0?<p role="status">이 기기에서 불러올 Codex 대화나 프로젝트를 찾지 못했습니다.</p>:<>
     <header>
@@ -120,9 +137,8 @@ export default function CodexTransferPanel({onChanged,onOpen}:{onChanged():Promi
        {entries.map(entry=><label key={entry.threadId} className="codex-transfer-entry codex-transfer-thread">
         <AnimatedCheckbox aria-label={`대화 ${entry.title}`} checked={selectedThreads.has(entry.threadId)} disabled={busy||!!entry.error} onChange={event=>selectThread(entry,event.target.checked)}/>
         <span><strong>{entry.title}</strong>
-         <small>메시지 {entry.messages}개 / 첨부 {entry.attachments}개{entry.active?' / 원래 앱에서 작업 중':''}{entry.imported?' / 이미 연결됨':''}</small>
+         {(entry.active||entry.imported)&&<small>{[entry.active&&'원래 앱에서 작업 중',entry.imported&&'이미 연결됨'].filter(Boolean).join(' / ')}</small>}
          {entry.error&&<small className="codex-transfer-error">{entry.error}</small>}
-         {entry.warnings.map((warning,index)=><small key={index}>{warning}</small>)}
         </span>
        </label>)}
       </section>;
@@ -132,11 +148,14 @@ export default function CodexTransferPanel({onChanged,onOpen}:{onChanged():Promi
    </>}
    <div className="settings-buttons settings-compact-actions">
     <CloseButton disabled={busy} aria-label="불러오기 미리보기 닫기" onClick={()=>setPlan(undefined)}/>
-    {plan.projects.length>0&&<button type="button" className="button primary" disabled={busy||!selection.projectKeys.length} onClick={()=>void run(apply)}>
-     {busy?<LoaderCircle size={15} className="spin" aria-hidden="true"/>:<ArrowRight size={15} aria-hidden="true"/>}선택한 항목 불러오기
+    {plan.projects.length>0&&<button type="button" className="button primary" disabled={busy||!selection.projectKeys.length} onClick={()=>void run(apply,'apply')}>
+     {phase==='apply'?<LoaderCircle size={15} className="spin" aria-hidden="true"/>:<ArrowRight size={15} aria-hidden="true"/>}선택한 항목 불러오기
     </button>}
    </div>
   </div>}
+  {phase==='apply'&&<p role="status" className="field-hint">
+   {progress?.phase==='apply'&&progress.total?`선택한 대화 ${progress.total}개 중 ${progress.completed}개 처리`:'선택한 프로젝트와 대화를 불러오고 있습니다.'}
+  </p>}
   {error&&<p role="alert" className="codex-transfer-error">{error}</p>}
   {notice&&<p role="status">{notice}</p>}
   {latestReceipt&&<details className="codex-transfer-history disclosure-card" onToggle={event=>{

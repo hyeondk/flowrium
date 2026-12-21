@@ -5,3 +5,21 @@
 }
 .project-category-label>svg {flex:none}
 .project-category-label>span {min-width:0;word-break:keep-all;overflow-wrap:anywhere}
+.project-category-label[data-project-category] {
+  color:var(--project-category-ink);
+  background:var(--project-category-fill);
+  border-color:color-mix(in srgb,var(--project-category-ink) 20%,transparent);
+}
+.category-color-field {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:8px;
+  align-items:end;
+}
+.category-color-field small {grid-column:1/-1;word-break:keep-all}
+.category-color-input {display:flex;align-items:center;gap:8px;min-width:0}
+.category-color-input input {min-width:0;max-width:12ch}
+.category-color-swatch {
+  inline-size:24px;block-size:24px;flex:none;border-radius:6px;
+  border:1px solid var(--line);background:var(--project-category-fill,var(--panel-alt));
+}

@@ -1,16 +1,21 @@
+import {categoryKey} from './project-color.js';
+
 function dayKey(day) {
   return [day.getFullYear(),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')].join('-');
 }
-export function dashboardFacts(cards, now=new Date()) {
+export function dashboardFacts(cards, now=new Date(), colors=[]) {
   const today=dayKey(now), due=[],goals=[],phases={},projects={};
   const monday=new Date(now);
   monday.setDate(monday.getDate()-((monday.getDay()+6)%7));
   const week=dayKey(monday);
+  const byCategory=new Map((Array.isArray(colors)?colors:[]).filter(row=>row&&typeof row.name==='string'&&/^#[0-9a-f]{6}$/i.test(row.hex)).map(row=>[row.name,row.hex]));
   for(const {project,details} of cards){
     if(!details)continue;
     const phase=details.archivedAt?'완료':details.kickoff?.phase||'진행';
+    const category=details.kickoff?.category??details.category??'';
+    const categoryHex=byCategory.get(categoryKey(category));
     projects[project.id]={
-      category:details.kickoff?.category??details.category??'',
+      category, ...(categoryHex&&{categoryHex}),
       goal:details.goal, owner:details.owner, phase, due:details.dueDate, archived:Boolean(details.archivedAt),
       checklist:(details.checklist||[]).map(({text,done})=>({text,done})),
       weeklyGoals:(details.periodGoals||[]).filter(g=>g.period==='week'&&g.key===week&&!g.carriedTo)

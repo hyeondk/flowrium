@@ -71,7 +71,7 @@ async function main() {
     const toast=page.getByRole('complementary',{name:summaryTitle,exact:true});
     await toast.waitFor();
     await page.locator('.header-decisions').click();
-    const inbox=page.getByRole('dialog',{name:'알림',exact:true});
+    const inbox=page.getByRole('region',{name:'알림',exact:true});
     const article=inbox.locator('.attention-item').filter({hasText:summaryTitle});
     await article.getByText('#71 다운로드 카드의 도움말 위치 정리',{exact:true}).waitFor();
     if(process.env.FLOWRIUM_PULL_WATCH_SCREENSHOT){

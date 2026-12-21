@@ -1,4 +1,5 @@
-import {projectCategory, projectCategoryTone} from "../shared/project-details";
+import {projectCategory} from "../shared/project-details";
+import {categoryAppearance,useCategoryColors} from './ProjectCategoryColors';
 import LoadingProgress from './LoadingProgress';
 import { AnimatedCheckbox, AnimatedCount, followPointer, resetPointer } from './ui-motion';
 import { useEffect, useId, useMemo, useState } from "react";
@@ -513,6 +514,7 @@ export function ProjectPortfolio({
   dashboard,
   tools,
 }: Props) {
+  const {colors}=useCategoryColors();
   const [cards, setCards] = useState<PortfolioCard[]>([]),
     [q, setQ] = useState(""),
     [day, setDay] = useState("");
@@ -688,7 +690,6 @@ export function ProjectPortfolio({
           {view === "dashboard" && <div className="dashboard-heading-actions">
             <button type="button" className="pf-primary portfolio-refresh" title="프로젝트, 최근 업무, 결정 상태 다시 불러오기" disabled={refreshing||!api} aria-busy={refreshing} onClick={()=>void refreshDashboard()}><RefreshCw size={15} className={refreshing?'spin':undefined} aria-hidden="true"/>새로고침</button>
             <button className="pf-primary dashboard-create" aria-label="새 프로젝트" title="새 프로젝트"
-              onPointerMove={followPointer} onPointerLeave={resetPointer} onPointerCancel={resetPointer}
               onClick={() => onNavigate("kickoff")}><Plus size={16}/><span>새 프로젝트</span></button>
           </div>}
         </header>
@@ -762,7 +763,7 @@ export function ProjectPortfolio({
                 const { 'data-project-sort-id': sortId, ...dragHandle } = grip.props(c.project.id);
                 return (
                   <div className="pf-project-card" key={sortId} data-project-sort-id={sortId}
-                    data-project-category={projectCategoryTone(category)}
+                    {...categoryAppearance(category,colors)}
                     onPointerMove={followPointer} onPointerLeave={resetPointer} onPointerCancel={resetPointer}>
                     <button
                       {...dragHandle}

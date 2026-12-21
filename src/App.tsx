@@ -37,6 +37,7 @@ import { VoiceSettings, VoiceComposer, SpeakMessageButton } from "./VoiceTools";
 import {effortOptions,effortLabels,effectiveEffort,supportedEffort} from "../shared/model-options";
 import {modelDisplayName} from '../shared/model-display';
 import { ProjectCategorySettings } from "./ProjectCategorySettings";
+import { ProjectCategoryColors } from "./ProjectCategoryColors";
 import SettingsLayout,{SettingsGroup} from "./SettingsLayout";
 import CodexTransferPanel,{CodexLinkBar} from "./CodexTransferPanel";
 import MessageHistory from "./MessageHistory";
@@ -228,7 +229,7 @@ export default function App() {
   if (!security.state.loaded && security.error) return <main className="loading-page"><p role="alert">{security.error}</p><button onClick={()=>void security.refresh().catch(()=>{})}>연결 다시 확인</button></main>;
   if (!security.state.loaded) return <main className="loading-page"><LoadingProgress startup label="작업 공간을 준비하고 있습니다." /></main>;
   return <div className="security-stage">
-    {!security.state.locked&&<div className="unlocked-stage"><UnlockedWorkspace key={security.state.accountRevision} security={security}/></div>}
+    {!security.state.locked&&<div className="unlocked-stage"><ProjectCategoryColors key={security.state.accountRevision}><UnlockedWorkspace security={security}/></ProjectCategoryColors></div>}
     {lockPresence.present&&<div ref={lockLayer} className="security-lock-layer" data-phase={lockPresence.phase} inert={!security.state.locked} aria-hidden={!security.state.locked}><LockScreen security={security} releasing={!security.state.locked}/></div>}
   </div>;
 }
@@ -357,6 +358,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
   const [dockOpen,setDockOpen]=useState(()=>window.innerWidth>=900);
   const [chatExpanded,setChatExpanded]=useState(false);
   const [musicOpen,setMusicOpen]=useState(false),[attentionOpen,setAttentionOpen]=useState(false);
+  const attentionTrigger=useRef<HTMLButtonElement>(null);
   const [attentionState,setAttentionState]=useState<WorkflowState>();
   const [resumeNotice,setResumeNotice]=useState<Pick<WorkCloseResume,'id'|'reason'|'notificationId'>>();
   const [revealResume,setRevealResume]=useState(false);
@@ -1168,7 +1170,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
       setConnecting(false);
     }
   }
-  const canOpenDots=(dockProvider??defaultProvider)==='codex'&&connection.authenticated;
+  const canOpenDots=(dockProvider??defaultProvider)==='codex'&&(connection.authenticated||Boolean(assistantNavigation));
   function openDotsNotice(){
     if(!connection.authenticated)return;
     if(providerMode==='sync')setDockProviderOverride('codex');
@@ -2032,7 +2034,9 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
       </button>
       <button type="button" className="icon-button assistant-entry" aria-label="개인 비서" title="개인 비서" onClick={()=>void openPersonalAssistant()}><MessageSquare size={17}/></button>
       <button type="button" className="icon-button header-music" aria-label="음악 열기" title="뮤직" onClick={()=>setMusicOpen(true)}><Music2 size={17}/></button>
-      <button type="button" className="icon-button header-decisions" aria-label={`알림 ${unreadCount}건`} title={unreadCount?`알림과 검토 요청 (${unreadCount}건)`:"알림과 검토 요청"} onClick={openDecisions}>
+      <button type="button" ref={attentionTrigger} className="icon-button header-decisions" aria-expanded={attentionOpen}
+        aria-controls={attentionOpen?"attention-center":undefined} aria-label={`알림 ${unreadCount}건`} title={unreadCount?`알림과 검토 요청 (${unreadCount}건)`:"알림과 검토 요청"}
+        onClick={()=>setAttentionOpen(value=>!value)}>
         <Bell size={17}/>{unreadCount>0&&<span className="notification-count" aria-hidden="true">{unreadCount>99?'99+':unreadCount}</span>}
       </button>
     </div>
@@ -2338,13 +2342,13 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
       <TrashPanel open={trashOpen} onClose={()=>setTrashOpen(false)} onRestored={reloadItems}/>
 
       <MotionOverlay open={musicOpen} persist onClose={()=>setMusicOpen(false)} label="뮤직" className="music-popup"><header className="utility-popup-heading"><div><Music2 size={20}/><h2>뮤직</h2></div><CloseButton aria-label="뮤직 닫기" onClick={()=>setMusicOpen(false)}/></header><MusicPanel visible={musicPresence.present} locked={security.state.locked}/></MotionOverlay>
-      <AttentionCenter open={attentionOpen} onClose={()=>setAttentionOpen(false)} data={attentionState} sessions={data.sessions} requests={approvals} onOpen={selectSession} onQuestion={openQuestion} onDecisions={()=>{setAttentionOpen(false);setView(visibleProposals(proposals).length?'workflow':'inbox')}} onUpdate={openUpdateSettings} onResume={showWorkResume} onDots={connection.authenticated?openDotsNotice:undefined} onPullRequest={notification=>void openPullNotice(notification)} onRefresh={refreshAttention}/>
+      <AttentionCenter anchor={attentionTrigger} open={attentionOpen} onClose={()=>setAttentionOpen(false)} data={attentionState} sessions={data.sessions} requests={approvals} onOpen={selectSession} onQuestion={openQuestion} onDecisions={()=>{setAttentionOpen(false);setView(visibleProposals(proposals).length?'workflow':'inbox')}} onUpdate={openUpdateSettings} onResume={showWorkResume} onDots={connection.authenticated?openDotsNotice:undefined} onPullRequest={notification=>void openPullNotice(notification)} onRefresh={refreshAttention}/>
       {!dockPresence.present && <button type="button" className="dock-reopen-tab"
         aria-label="대화 패널 펼치기" aria-expanded={false} title="대화 패널 펼치기"
         onClick={() => setDockOpen(true)}>
         <PanelRight size={16} aria-hidden="true"/><span>대화</span>
       </button>}
-      <ConversationDock provider={dockProvider} claudeEnabled={claudeEnabled} onProviderChange={setDockProviderOverride} revealQuestion={Boolean(focusQuestion)} canOpenDots={providerMode==='sync'?canOpenDots:connection.authenticated===true} onAssistant={()=>void openPersonalAssistant()} assistantNavigation={assistantNavigation} assistantContent={<DotsPanel onOpenLocalAssistant={()=>void openPersonalAssistant(false)} active={dockOpen} blocked={commandOpen||settingsOpen||historyOpen||musicOpen||attentionOpen||Boolean(workPopup)||Boolean(deletionTarget)||trashOpen||Boolean(reportDialog)||sidebarOpen||logoutOpen}/>} projectNavigation={projectNavigation} open={dockOpen} chatActive={chatActive} expanded={chatExpanded} onExpand={()=>setChatExpanded(v=>!v)} onClose={()=>setDockOpen(false)} onLeaveChat={()=>setChatActive(false)} projects={panelProjects} categories={categories} onProjectMove={navigation.move} sessions={data.sessions} projectId={projectId} sessionId={sessionId} tabIds={tabIds} onCloseTab={closeConversationTab} tabBusy={creatingConversation||submitting} activities={activities} requests={approvals} proposals={proposals} counts={activeCounts} filter={dockFilter} onFilter={setDockFilter} onOpen={selectSession} onProject={()=>{}} onCreate={(scope,id)=>void startDockConversation(scope,id)} onCreateProject={()=>setView('kickoff')} onSessionMenu={(event,s)=>itemContext(event,{kind:"session",id:s.id,name:s.title})} onProjectMenu={(event,p)=>itemContext(event,{kind:"project",id:p.id,name:p.name})} attentionCount={attentionState?.notifications.filter(n=>!n.readAt).length||0} onDecisions={openDecisions} busy={creatingConversation}>{renderChat()}</ConversationDock>
+      <ConversationDock provider={dockProvider} claudeEnabled={claudeEnabled} onProviderChange={setDockProviderOverride} revealQuestion={Boolean(focusQuestion)} canOpenDots={canOpenDots} onAssistant={()=>void openPersonalAssistant()} assistantNavigation={assistantNavigation} assistantContent={<DotsPanel onOpenLocalAssistant={()=>void openPersonalAssistant(false)} active={dockOpen} blocked={commandOpen||settingsOpen||historyOpen||musicOpen||attentionOpen||Boolean(workPopup)||Boolean(deletionTarget)||trashOpen||Boolean(reportDialog)||sidebarOpen||logoutOpen}/>} projectNavigation={projectNavigation} open={dockOpen} chatActive={chatActive} expanded={chatExpanded} onExpand={()=>setChatExpanded(v=>!v)} onClose={()=>setDockOpen(false)} onLeaveChat={()=>setChatActive(false)} projects={panelProjects} categories={categories} onProjectMove={navigation.move} sessions={data.sessions} projectId={projectId} sessionId={sessionId} tabIds={tabIds} onCloseTab={closeConversationTab} tabBusy={creatingConversation||submitting} activities={activities} requests={approvals} proposals={proposals} counts={activeCounts} filter={dockFilter} onFilter={setDockFilter} onOpen={selectSession} onProject={()=>{}} onCreate={(scope,id)=>void startDockConversation(scope,id)} onCreateProject={()=>setView('kickoff')} onSessionMenu={(event,s)=>itemContext(event,{kind:"session",id:s.id,name:s.title})} onProjectMenu={(event,p)=>itemContext(event,{kind:"project",id:p.id,name:p.name})} attentionCount={attentionState?.notifications.filter(n=>!n.readAt).length||0} onDecisions={openDecisions} busy={creatingConversation}>{renderChat()}</ConversationDock>
       <WorkActionPopup kind={workPopup} projects={data.projects.filter(p=>!archived[p.id])} initialProject={view==="overview"?projectId:undefined} onClose={()=>setWorkPopup(null)} onStart={async(record,text,options)=>{await sendWorkRequest(record,text,record.workflow?.kind?workKinds[record.workflow.kind].mode:"plan",options)}} onOpen={selectSession}/>
       <MotionOverlay open={Boolean(reportDialog)} onClose={()=>setReportDialog(undefined)} label={reportDialog==='pause'?'업무 마감':'주간업무보고'} className="report-overlay">
         {reportDialog&&<PortfolioReports key={reportDialog} kind={reportDialog} projects={data.projects.filter(p=>!archived[p.id])} sessions={projectOnlySessions} authenticated={connection.authenticated}

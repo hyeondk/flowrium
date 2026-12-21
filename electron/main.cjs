@@ -90,21 +90,21 @@ async function invokeRegistered(name,handler,args){
   if(['send','startWork','logoutSecurity','installUpdate','lockSecurity'].includes(name)||
     (name==='workflowAction'&&args[0]?.action==='continueConversation')||
     (name==='saveSettings'&&(args[0]?.aiFollowups===false||Object.hasOwn(args[0]??{},'codexPath'))))followupGenerator?.invalidate();
-  const independent=/^(read|list)/.test(name)||['bootstrap','securityState','securityPending','lockSecurity','unlockSecurity','updateState','connectionStatus','writeDrafts','interrupt','cancelQueuedMessage','openChatWebLink','voiceServersState','voiceStatus','voicePreferences','workflowState','dictionaryState','macPimStatus','linkDeliveryState','webPushState','remoteAccess','musicState','musicPlayer','terminalRead','terminalList','hideDotsView','showDotsView','readDotsState','selectKickoffLocation'].includes(name);
+  const independent=/^(read|list)/.test(name)||['bootstrap','securityState','securityPending','lockSecurity','unlockSecurity','updateState','connectionStatus','writeDrafts','interrupt','cancelQueuedMessage','openChatWebLink','voiceServersState','voiceStatus','voicePreferences','workflowState','dictionaryState','macPimStatus','linkDeliveryState','webPushState','remoteAccess','musicState','musicPlayer','terminalRead','terminalList','hideDotsView','showDotsView','reloadDotsView','openDotsExternal','readDotsState','selectKickoffLocation'].includes(name);
   const query=args[0];
   // 실행 파일과 프로젝트를 바꾸는 작업은 기존 동기화를 기다린다.
   const settingsOnly=(name==='saveSettings'&&!Object.hasOwn(query??{},'codexPath')) ||
     name==='setSecurityPreferences' || name==='configureVoicePreferences' || name==='dictionaryAction' ||
     name==='configureClaude' || name==='checkClaudeConnection' ||
     (name==='webPushAction'&&query?.action==='preferences');
-  const passiveTransfer=name==='codexTransferAction'&&(query?.action==='sync'&&!query.force||query?.action==='receipts'||query?.action==='readOriginal'||query?.background===true);
+  const passiveTransfer=name==='codexTransferAction'&&(query?.action==='sync'&&!query.force||['status','preview','receipts','readOriginal'].includes(query?.action)||query?.background===true);
   const foreground=!independent&&!passiveTransfer&&!settingsOnly;
   const sendingSession=name==='send'&&typeof query?.sessionId==='string' ? query.sessionId : undefined;
   if(foreground)foregroundOperations++;
   try{
     if(foreground&&name!=='chooseProject')await waitForTransferWrites(sendingSession);
     if((migrationTransition||importRestartRequired)&&!['migrationAction','securityState','unlockSecurity','lockSecurity','hideDotsView','readDotsState'].includes(name))throw Error('자료 이관 후 앱을 다시 시작해 주세요.');
-    if(controller?.trashRuntime?.isBusy()&&!/^(read|list)/.test(name)&&!['chooseProject','trashAction','bootstrap','securityState','securityPending','lockSecurity','unlockSecurity','updateState','connectionStatus','interrupt','terminalRead','terminalList','hideDotsView','readDotsState'].includes(name))throw Error('삭제 또는 복원을 마친 뒤 변경해 주세요.');
+    if(controller?.trashRuntime?.isBusy()&&!/^(read|list)/.test(name)&&!['chooseProject','trashAction','bootstrap','securityState','securityPending','lockSecurity','unlockSecurity','updateState','connectionStatus','interrupt','terminalRead','terminalList','hideDotsView','showDotsView','readDotsState'].includes(name))throw Error('삭제 또는 복원을 마친 뒤 변경해 주세요.');
     activeOperations++;
     if(foreground)activeForegroundOperations++;
     try{return await security.guard(name,()=>handler(...args));}finally{activeOperations--;if(foreground)activeForegroundOperations--;}
@@ -299,7 +299,8 @@ async function launch() {
   dotsRuntime=require('./dots-view.cjs').registerDotsView(register,{
     getWindow:()=>window,accountRevision:()=>security.accountRevision,
     ownerHash:()=>security.data.accountOwner||'unverified:'+security.accountRevision,
-    canShow:()=>securityRuntime?.isScreenLocked()===false&&controller?.client.ready===true&&controller.status.authenticated===true&&!quitting&&!migrationTransition&&!importRestartRequired&&!security.locked&&!security.loggingOut&&!updater?.isInstalling()&&!migration?.busy&&!codexTransfer?.isBusy()&&!controller?.trashRuntime?.isBusy(),
+    canShow:()=>securityRuntime?.isScreenLocked()===false&&Boolean(codexTrustOwner())&&!quitting&&!migrationTransition&&!importRestartRequired&&!security.locked&&!security.loggingOut&&!updater?.isInstalling()&&!migration?.busy,
+    canStart:()=>controller?.status.authenticated===true,
     notificationsEnabled:()=>Boolean(codexTrustOwner())&&workflowRuntime?.dotsNotificationsEnabled()===true,
     setNotifications:(enabled,current)=>workflowRuntime.setDotsNotifications(enabled,()=>Boolean(codexTrustOwner())&&current()),
     receiveNotification:(key,current)=>workflowRuntime.receiveDotsNotification(key,current),

@@ -1,12 +1,14 @@
-export type SearchKind = 'all' | 'project' | 'conversation' | 'screen';
-export type SearchScope = 'all' | 'title' | 'body' | 'tag';
+export type SearchKind = 'all' | 'project' | 'conversation' | 'screen' | 'artifact' | 'file' | 'folder';
+export type SearchScope = 'all' | 'title' | 'body' | 'tag' | 'path';
 export type SearchDocument = {
   id: string;
   kind: Exclude<SearchKind, 'all'>;
   title: string;
   body: readonly string[];
   tags: readonly string[];
-  open(): void;
+  path?: string;
+  relativePath?: string;
+  open(): void | Promise<void>;
 };
 
 export function searchText(value: string) {
@@ -22,15 +24,25 @@ export function searchTags(value: string) {
 }
 
 const includes = (value: string, needle: string) => searchNeedle(value).includes(needle);
+const pathNeedle = (value: string) => searchNeedle(value).replaceAll('\\', '/');
+const resultLimit = 60;
 
 export function filterSearchDocuments(documents: SearchDocument[], kind: SearchKind) {
   return kind === 'all' ? documents : documents.filter(document => document.kind === kind);
 }
 
-export function searchResults(documents: SearchDocument[], query: string, scope: SearchScope) {
+type SearchResult = { document: SearchDocument; match: string; rank: number; fuzzy?: boolean };
+
+function searchablePath(document: SearchDocument, scope: SearchScope, needle: string) {
+  if (scope === 'path' || (scope === 'all' && /[\\/]/u.test(needle))) return document.path;
+  if (scope === 'all') return document.relativePath ?? document.path;
+}
+
+export function searchResults(documents: SearchDocument[], query: string, scope: SearchScope): SearchResult[] {
   const needle = searchNeedle(query);
   if (!needle) return documents.slice(0, 20).map(document => ({ document, match: '', rank: 0 }));
-  const results: { document: SearchDocument; match: string; rank: number }[] = [];
+  const results: SearchResult[] = [];
+  const unmatched: SearchDocument[] = [];
   for (const document of documents) {
     const title = searchNeedle(document.title);
     if ((scope === 'all' || scope === 'title') && title.includes(needle)) {
@@ -46,10 +58,54 @@ export function searchResults(documents: SearchDocument[], query: string, scope:
     }
     if (scope === 'all' || scope === 'body') {
       const body = document.body.find(body => includes(body, needle));
-      if (body) results.push({ document, match: searchExcerpt(body, needle), rank: 4 });
+      if (body) {
+        results.push({ document, match: searchExcerpt(body, needle), rank: 4 });
+        continue;
+      }
     }
+    const path = searchablePath(document, scope, needle);
+    if (path && pathNeedle(path).includes(pathNeedle(needle))) {
+      results.push({ document, match: document.path ?? path, rank: 5 });
+      continue;
+    }
+    unmatched.push(document);
   }
-  return results.sort((first, second) => first.rank - second.rank).slice(0, 60);
+  results.sort((first, second) => first.rank - second.rank);
+  if (results.length >= resultLimit || [...needle].length < 3 || needle.length > 80) return results.slice(0, resultLimit);
+  const fuzzy: SearchResult[] = [];
+  let bodyBudget = 14000;
+  for (const document of unmatched) {
+    const fields: { values: readonly string[]; rank: number; path?: boolean }[] = [];
+    if (scope === 'all' || scope === 'title') fields.push({ values: [document.title], rank: 0 });
+    if (scope === 'all' || scope === 'tag') fields.push({ values: document.tags, rank: 1 });
+    const path = searchablePath(document, scope, needle);
+    if (path) fields.push({ values: [path], rank: 2, path: true });
+    if (scope === 'all' || scope === 'body') fields.push({ values: document.body, rank: 3 });
+    let best: SearchResult | undefined;
+    for (const field of fields) {
+      for (const value of field.values) {
+        if (field.rank === 3) {
+          if (bodyBudget <= 0) break;
+          bodyBudget -= Math.min(value.length, 640);
+        }
+        const sample = value.slice(0, field.rank === 3 ? 640 : 1500);
+        const normalized = field.path ? pathNeedle(sample) : searchNeedle(sample);
+        const terms = searchWords(normalized);
+        const candidates = field.path ? [normalized, ...normalized.split('/'), ...terms] : [normalized, ...terms];
+        for (const term of candidates) {
+          const distance = closeDistance(field.path ? pathNeedle(needle) : needle, term);
+          if (!Number.isFinite(distance)) continue;
+          const rank = distance * 10 + field.rank;
+          if (!best || rank < best.rank) {
+            const match = field.rank === 0 ? '' : field.path ? document.path ?? value : searchExcerpt(sample, term);
+            best = { document, match, rank, fuzzy: true };
+          }
+        }
+      }
+    }
+    if (best) fuzzy.push(best);
+  }
+  return [...results, ...fuzzy.sort((first, second) => first.rank - second.rank)].slice(0, resultLimit);
 }
 
 function searchExcerpt(value: string, needle: string) {
@@ -64,7 +120,7 @@ function searchExcerpt(value: string, needle: string) {
 
 export function searchCompletions(documents: SearchDocument[], query: string, scope: SearchScope, similar: boolean) {
   const needle = searchNeedle(query);
-  if ([...needle].length < 2) return [];
+  if (!needle || needle.length > 80) return [];
   const values = new Map<string, string>();
   const add = (value: string) => {
     const display = searchText(value);
@@ -78,6 +134,11 @@ export function searchCompletions(documents: SearchDocument[], query: string, sc
     }
     if (scope === 'all' || scope === 'tag') {
       for (const tag of document.tags) add(tag);
+    }
+    const path = searchablePath(document, scope, needle);
+    if (path) {
+      const parts = path.split(/[\\/]/u);
+      for (const part of parts.slice(-4)) add(part);
     }
   }
   if (scope === 'body' || (scope === 'all' && similar)) {
@@ -101,9 +162,9 @@ export function searchCompletions(documents: SearchDocument[], query: string, sc
     if (searchable === needle) continue;
     if (searchable.startsWith(needle)) {
       candidates.push({ value, score: (searchable.length - needle.length) / 100 });
-    } else if (similar) {
-      const score = editDistance(needle, searchable);
-      if (score <= (needle.length > 4 ? 2 : 1)) candidates.push({ value, score: 1 + score });
+    } else if (similar && needle.length >= 3) {
+      const score = closeDistance(needle, searchable);
+      if (Number.isFinite(score)) candidates.push({ value, score: 1 + score });
     }
   }
   return candidates.sort((first, second) => first.score - second.score).slice(0, 5).map(candidate => candidate.value);
@@ -113,20 +174,27 @@ function searchWords(value: string) {
   return value.match(/[\p{L}\p{N}][\p{L}\p{N}_-]*/gu) ?? [];
 }
 
-function editDistance(source: string, candidate: string) {
-  if (Math.abs(source.length - candidate.length) > 2) return Infinity;
+function closeDistance(source: string, candidate: string) {
+  const from = [...source];
   const right = [...candidate];
-  let previous = right.map((_, index) => index + 1);
-  previous.unshift(0);
-  let row = 0;
-  for (const left of source) {
-    const next = [++row];
+  const limit = from.length > 5 ? 2 : 1;
+  if (Math.abs(from.length - right.length) > limit || !right.length || !from.some(letter => candidate.includes(letter))) return Infinity;
+  let preceding: number[] = [];
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (const [row, letter] of from.entries()) {
+    const next = [row + 1];
     for (const [column, character] of right.entries()) {
-      next.push(Math.min(next[column] + 1, previous[column + 1] + 1, previous[column] + Number(left !== character)));
+      const swapped = row > 0 && column > 0 && from[row - 1] === character && right[column - 1] === letter;
+      next.push(Math.min(
+        next[column] + 1, previous[column + 1] + 1, previous[column] + Number(letter !== character),
+        swapped ? preceding[column - 1] + 1 : Infinity,
+      ));
     }
+    if (Math.min(...next) > limit) return Infinity;
+    preceding = previous;
     previous = next;
   }
-  return previous[right.length];
+  return previous[right.length] <= limit ? previous[right.length] : Infinity;
 }
 
 export function highlightSearch(value: string, query: string) {

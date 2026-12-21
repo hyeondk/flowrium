@@ -75,6 +75,24 @@ test('크기 초과 승인 요청을 응답으로 오인하지 않고 연결을 
   } finally { c.close(); }
 });
 
+test('메모리 여유가 부족한 큰 응답을 버리고 다음 응답을 읽는다', async () => {
+  if(!process.env.FLOWRIUM_TEST_PROTOCOL_SMALL_HEAP){
+    const env={...process.env,FLOWRIUM_TEST_PROTOCOL_SMALL_HEAP:'1'};
+    delete env.NODE_TEST_CONTEXT;
+    require('node:child_process').execFileSync(process.execPath,[
+      '--max-old-space-size=64','--max-semi-space-size=1','--test','--test-name-pattern=메모리 여유가 부족한 큰 응답',__filename,
+    ],{env,timeout:15_000});
+    return;
+  }
+  const c=client();
+  try{
+    await c.start();
+    await assert.rejects(c.request('large',{}),error=>error.code==='PROTOCOL_FRAME_TOO_LARGE'&&
+      error.heapConstrained&&error.connectionPreserved);
+    assert.deepEqual(await c.request('small',{}),{});
+  }finally{c.close();}
+});
+
 test('응답 한도의 무제한 확대와 유효하지 않은 값은 거절한다', () => {
   for (const maxProtocolLineBytes of [0, -1, NaN, Infinity, 129 * 1024 * 1024])
     assert.throws(() => new CodexClient({maxProtocolLineBytes}), /응답 제한/);

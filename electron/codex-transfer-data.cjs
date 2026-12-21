@@ -1,8 +1,15 @@
 const fs=require('node:fs/promises'),path=require('node:path');
 const {createHash}=require('node:crypto'),{fileURLToPath}=require('node:url');
+const {getHeapStatistics}=require('node:v8');
 const {pages,samePath}=require('./history.cjs');
 const {projectWorkStep}=require('./work-step.cjs');
 const hash=value=>createHash('sha256').update(value).digest('hex');
+const MiB=1024*1024, maxSourceBytes=512*MiB;
+function checkHistoryMemory(bytes){
+ if(bytes>maxSourceBytes)throw Error('대화 원문이 512MB를 넘었습니다. 원본은 그대로 보존됩니다.');
+ if(bytes>=16*MiB && bytes*3+64*MiB>getHeapStatistics().total_available_size)
+  throw Error('앱의 사용 가능한 메모리가 부족하여 이 대화의 원문을 읽지 못했습니다. 원본은 그대로 보존됩니다.');
+}
 function stable(value){const h=hash(value).slice(0,32);return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;}
 function at(value,fallback=new Date().toISOString()){const d=new Date(typeof value==='number'?value*(Math.abs(value)<1e12?1000:1):value);return Number.isFinite(d.getTime())?d.toISOString():fallback;}
 function id(value){if(typeof value!=='string'||!value||value.length>300||/[\0\r\n]/.test(value))throw Error('대화 식별자를 확인해 주세요.');return value;}
@@ -23,10 +30,14 @@ async function itemPages(client,threadId,turnId,options={}){
     if(!options.recover)throw error;
     await options.recover();
    }
-   if(limit===1)throw Error('대화의 단일 항목이 128MB를 넘어 안전한 읽기 한도를 초과했습니다. 원본을 변경하거나 본문을 잘라 저장하지 않았습니다.');
+   if(limit===1){
+    if(error.heapConstrained)throw Error('앱의 사용 가능한 메모리가 부족하여 이 대화의 단일 항목을 읽지 못했습니다. 원본은 그대로 보존됩니다.');
+    throw Error('대화의 단일 항목이 128MB를 넘어 안전한 읽기 한도를 초과했습니다. 원본은 그대로 보존됩니다.');
+   }
    limit=Math.max(1,Math.floor(limit/2));continue;
   }
   if(!Array.isArray(result.data))throw Error('대화 항목의 페이지 형식을 확인하지 못했습니다.');
+  options.onPage?.(result.data);
   out.push(...result.data);const next=result.nextCursor;
   if(next!=null&&typeof next!=='string')throw Error('대화 항목의 다음 페이지를 확인하지 못했습니다.');
   if(next&&seen.has(next))throw Error('대화 항목의 페이지가 반복되어 중단했습니다.');
@@ -51,11 +62,16 @@ async function snapshot(client,threadId,cwd,forcedActive=false,options={}){
  let turns=options.turns;
  if(!turns)try{turns=await pages(client,'thread/turns/list',{threadId,limit:25,sortDirection:'asc',itemsView:'notLoaded'});}
  catch(error){if(!unsupported(error))throw error;const legacy=await client.request('thread/read',{threadId,includeTurns:true});if(!legacy.thread||legacy.thread.id!==threadId||!samePath(legacy.thread.cwd,cwd)||!Array.isArray(legacy.thread.turns))throw Error('전체 대화 본문을 읽지 못했습니다.');turns=legacy.thread.turns;}
- const records=[],messages=[],attachments=[],seen=new Set();let itemCount=0;
+ const records=[],messages=[],attachments=[],seen=new Set();let itemCount=0,sourceBytes=0;
+ const countPage=entries=>{
+  for(const entry of entries)sourceBytes+=Buffer.byteLength(JSON.stringify(entry));
+  checkHistoryMemory(sourceBytes);
+ };
+ const pageOptions={...options,onPage:countPage};
  for(const turn of turns){
   let entries;
-  if(turn.itemsView&&turn.itemsView!=='full'||!Array.isArray(turn.items)||turn.itemsNextCursor){entries=await itemPages(client,threadId,turn.id,options);}
-  else entries=turn.items.map(item=>({item}));
+  if(turn.itemsView&&turn.itemsView!=='full'||!Array.isArray(turn.items)||turn.itemsNextCursor){entries=await itemPages(client,threadId,turn.id,pageOptions);}
+  else {entries=turn.items.map(item=>({item}));countPage(entries);}
   records.push({...turn,items:entries});
   for(const [index,entry]of entries.entries()){
    const item=entry.item||entry,forwarded=delegatedInput(item);if(options.textOnly&&!forwarded&&!['userMessage','agentMessage','plan','exitedReviewMode'].includes(item?.type))continue;if(!item||typeof item!=='object')throw Error('대화 항목 형식을 확인하지 못했습니다.');const key=String(turn.id)+':'+(item.id||index);if(seen.has(key))continue;seen.add(key);itemCount++;
@@ -93,10 +109,12 @@ async function snapshot(client,threadId,cwd,forcedActive=false,options={}){
   }
  }
  if(options.turns)return {thread,messages,attachments};
+ checkHistoryMemory(sourceBytes);
+ const contentHash=hash(JSON.stringify({thread:{id:thread.id,cwd:thread.cwd,name:thread.name,createdAt:thread.createdAt,updatedAt:thread.updatedAt},turns:records}));
  const raw={format:'flowrium-codex-source',version:1,observedAt:new Date().toISOString(),thread,turns:records},data=Buffer.from(JSON.stringify(raw,null,2));
- if(data.length>512*1024*1024)throw Error('대화 원문이 512MB를 넘었습니다. 원본은 그대로 보존됩니다.');
+ if(data.length>maxSourceBytes)throw Error('대화 원문이 512MB를 넘었습니다. 원본은 그대로 보존됩니다.');
  const sourceActive=forcedActive||active(thread)||turns.some(t=>t.status==='inProgress'||t.status==='in_progress');
  const lastComplete=[...turns].reverse().find(t=>['completed','interrupted','failed'].includes(t.status)||t.completedAt!=null);
- return{thread,messages,attachments,raw,data,sha256:hash(data),contentHash:hash(JSON.stringify({thread:{id:thread.id,cwd:thread.cwd,name:thread.name,createdAt:thread.createdAt,updatedAt:thread.updatedAt},turns:records})),items:itemCount,active:sourceActive,lastCompleteTurnId:lastComplete?.id,warnings:attachments.length?['첨부의 원래 정보와 파일 참조를 원문에 보존합니다. 로컬 이미지 원본은 확인 가능한 범위에서 추가로 보관합니다.']:[]};
+ return{thread,messages,attachments,raw,data,sha256:hash(data),contentHash,items:itemCount,active:sourceActive,lastCompleteTurnId:lastComplete?.id,warnings:attachments.length?['첨부의 원래 정보와 파일 참조를 원문에 보존합니다. 로컬 이미지 원본은 확인 가능한 범위에서 추가로 보관합니다.']:[]};
 }
 module.exports={hash,stable,at,id,isSubagent,active,canonical,snapshot,readThread,itemPages};

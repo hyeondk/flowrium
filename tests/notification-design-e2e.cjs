@@ -85,7 +85,9 @@ async function run(){
   await page.evaluate(id=>window.flowrium.send({sessionId:id,text:'광고 문서 두 번째 확인',mode:'plan'}),session.id);
   await page.locator('.flow-question-notice[data-tone=success][data-phase=idle]').waitFor();
   await page.locator('.header-decisions').click();
-  let popup=page.getByRole('dialog',{name:'알림',exact:true});
+  let popup=page.getByRole('region',{name:'알림',exact:true});
+  assert.equal(await popup.getAttribute('aria-modal'),null);
+  assert(await popup.evaluate(panel=>!panel.closest('.motion-overlay')));
   await popup.locator('.attention-item p').first().waitFor();
   assert((await popup.locator('.attention-item p').allTextContents()).every(text=>Array.from(text).length<=70));
   const total=await popup.locator('.attention-item').count();
@@ -110,6 +112,9 @@ async function run(){
    assert(footer.centerDelta<1&&footer.rightDelta<1,JSON.stringify({width,...footer}));
   }
   await page.setViewportSize({width:1440,height:900});
+  const anchor=await page.locator('.header-decisions').boundingBox(), drawer=await popup.boundingBox();
+  assert(Math.abs(drawer.y-anchor.y-anchor.height-8)<2,JSON.stringify({anchor,drawer}));
+  assert(Math.abs(drawer.x+drawer.width-anchor.x-anchor.width)<2,JSON.stringify({anchor,drawer}));
   const rows=popup.locator('.attention-item'),ids=(await rows.evaluateAll(items=>items.map(item=>item.dataset.notificationId))).slice(0,3);
   const row=id=>popup.locator(`[data-notification-id="${id}"]`);
   await row(ids[0]).locator('.attention-remove').click();
@@ -121,6 +126,11 @@ async function run(){
   assert((await page.evaluate(()=>window.flowrium.workflowState())).notifications.every(n=>!ids.includes(n.id)));
   await popup.getByRole('button',{name:'알림 닫기',exact:true}).click();
   await popup.waitFor({state:'hidden'});
+  await page.locator('.header-decisions').click();
+  await popup.waitFor();
+  await page.keyboard.press('Escape');
+  await popup.waitFor({state:'hidden'});
+  assert(await page.locator('.header-decisions').evaluate(button=>button===document.activeElement));
   await app.evaluate(({BrowserWindow},{root,currentVersion,nextVersion})=>{
     const require=process.getBuiltinModule('node:module').createRequire(root+'/package.json');
     const state={status:'available',currentVersion,latestVersion:nextVersion,message:'시험 새 버전을 설치할 수 있습니다.'};
@@ -132,7 +142,7 @@ async function run(){
   assert.equal(await update.getByRole('button',{name:'알림 닫기',exact:true}).count(),0);
   await update.waitFor({state:'detached',timeout:7000});
   await page.locator('.header-decisions').click();
-  popup=page.getByRole('dialog',{name:'알림',exact:true});
+  popup=page.getByRole('region',{name:'알림',exact:true});
   const updateItem=popup.locator('.attention-item').filter({hasText:'Flowrium '+nextVersion+' 업데이트가 나왔습니다.'});
   await updateItem.getByRole('button',{name:'업데이트 열기',exact:true}).click();
   await page.getByRole('dialog',{name:'설정',exact:true}).getByRole('region',{name:'프로그램 업데이트',exact:true}).waitFor();

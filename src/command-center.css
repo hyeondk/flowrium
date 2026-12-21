@@ -1,26 +1,59 @@
-.command-scrim>.motion-surface {max-inline-size:660px}
+.command-scrim.motion-overlay {
+  align-items:flex-start;
+  padding:24px;
+}
+.command-scrim.motion-overlay>.motion-surface {
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr);
+  gap:16px;
+  inline-size:min(660px,100%);
+  block-size:min(620px,calc(100dvh - 48px));
+  max-block-size:none;
+  padding:24px;
+  overflow:hidden;
+}
+.command-controls {min-inline-size:0}
 .command-scrim .command-dialog-heading {gap:16px;margin-block-end:16px}
 .command-dialog-heading h2 {font-size:20px;line-height:28px}
 .command-fields {display:grid;gap:8px}
-.command-input {position:relative;display:flex;align-items:center}
-.command-input svg {position:absolute;inset-inline-start:16px;color:var(--muted);pointer-events:none}
-.command-scrim .command-input input {inline-size:100%;min-inline-size:0;min-block-size:40px;padding:8px 16px 8px 40px}
+.command-input {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  align-items:center;
+  gap:8px;
+  padding-inline:16px;
+  border:1px solid var(--line);
+  border-radius:var(--radius-control);
+  background:var(--input);
+}
+.command-input svg {color:var(--muted);pointer-events:none}
+.command-scrim.motion-overlay .command-input>input {
+  inline-size:100%;
+  min-inline-size:0;
+  min-block-size:40px;
+  padding:8px 0;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+}
 .command-chips {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .command-chips button {border-radius:999px;min-block-size:32px;padding:0 8px;font-size:12px;word-break:keep-all;overflow-wrap:normal;max-width:100%}
 .command-chips button[aria-pressed="true"] {border-color:var(--accent);background:var(--accent-bg);color:var(--accent);font-weight:600}
-.command-suggestions {display:grid;gap:8px;margin-block-start:24px}
+.command-scroll {min-block-size:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.command-suggestions {display:grid;gap:8px;margin-block:0 16px}
 .command-suggestions h3 {display:flex;align-items:center;gap:8px;margin:0;color:var(--muted);font-size:12px}
-.command-scrim .command-results {display:grid;gap:8px;max-block-size:min(36dvh,320px);overflow:auto;margin:24px 0 0}
+.command-scrim .command-results {display:grid;gap:8px;margin:0}
 .command-scrim .command-results[hidden] {display:none}
 .command-scrim .command-results [role="option"] {display:flex;align-items:center;justify-content:space-between;gap:8px;min-block-size:40px;padding:8px;inline-size:100%;text-align:start;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--text)}
 .command-scrim .command-results [role="option"]:is([aria-selected="true"],:hover,:focus-visible) {background:var(--selected)}
 .command-result-copy {display:grid;gap:8px;min-inline-size:0;word-break:keep-all;overflow-wrap:normal;overflow-x:auto}
 .command-result-copy strong {font-size:14px}
 .command-result-copy small,.command-result-kind {font-size:12px;color:var(--muted)}
-.command-result-kind {flex:none}
+.command-result-kind {flex:none;text-align:end;max-inline-size:30%;word-break:keep-all}
 .command-result-copy mark {background:#ffe182;color:#352800;border-radius:3px}
 :root[data-theme="dark"] .command-result-copy mark {background:#684d23;color:#fff0b4}
-.command-empty {margin:24px 0 0;color:var(--muted);font-size:13px;word-break:keep-all;overflow-wrap:normal}
+.command-empty {margin:0 0 8px;color:var(--muted);font-size:13px;word-break:keep-all;overflow-wrap:normal}
+.command-results+.command-empty {margin-block:8px 0}
 .command-footer {margin-block-start:24px}
 .command-footer button {min-block-size:32px;padding:0 8px}
 .command-shortcuts {display:grid;gap:8px;margin-block-start:16px}
@@ -28,4 +61,10 @@
 .command-shortcuts label {display:flex;align-items:center;justify-content:space-between;gap:8px}
 .command-shortcuts input {max-inline-size:50%;min-inline-size:0}
 .command-shortcuts button {justify-self:end}
-@media (max-width:480px) {.command-scrim.motion-overlay {padding:16px}.command-scrim .motion-surface {padding:16px}}
+@media (max-width:600px), (max-height:540px) {
+  .command-scrim.motion-overlay {padding:16px}
+  .command-scrim.motion-overlay>.motion-surface {
+    block-size:calc(100dvh - 32px);
+    padding:16px;
+  }
+}

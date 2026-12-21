@@ -348,6 +348,11 @@ async function autoSaveWorkArtifact(store,id) {
   return artifact;
 }
 function registerWorkbench(register, store, { reveal, isRunning = () => false }) {
+  require('./command-locations.cjs').registerCommandLocations(register, store, {
+    reveal,
+    isArtifact: relative => documentRoots.includes(relative.split('/')[0]) && documents.has(path.extname(relative).toLowerCase()),
+    readArtifacts: async project => listArtifacts(await projectRoot(project)),
+  });
   const pending = new Map();
   function serialize(key, action) {
     const previous = pending.get(key) || Promise.resolve();

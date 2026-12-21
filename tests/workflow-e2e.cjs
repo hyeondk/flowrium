@@ -30,7 +30,7 @@ async function main(){
       await page.setViewportSize({width:1440,height:1000});
     }
     await entry.click();
-    const popup=page.getByRole('dialog',{name:'알림',exact:true});
+    const popup=page.getByRole('region',{name:'알림',exact:true});
     await popup.waitFor();return popup;
   }
   async function state(){return page.evaluate(()=>window.flowrium.workflowState());}

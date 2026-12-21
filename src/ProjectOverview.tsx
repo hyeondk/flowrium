@@ -1,6 +1,7 @@
 import {projectCategory} from "../shared/project-details";
 import LoadingProgress from './LoadingProgress';
 import { AnimatedCheckbox, MenuLines } from './ui-motion';
+import {categoryAppearance,useCategoryColors} from './ProjectCategoryColors';
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ProjectMemory } from "./ProjectMemory";
 import DashboardBack from "./DashboardBack";
@@ -403,6 +404,7 @@ export function ProjectOverview({
   categoryRevision,
   onDetailsChange,
 }: Props) {
+  const {colors}=useCategoryColors();
   const [data, setData] = useState<Details>(),
     [overview, setOverview] = useState<WorkOverview>();
   const [error, setError] = useState(""),
@@ -524,7 +526,7 @@ export function ProjectOverview({
       <div className="pf-content project-document-content" data-project-tab={tab}>
         <header className="project-document-heading">
           <div>
-            <div className="project-document-path"><Folder size={13}/><span>{[meta.category||'프로젝트',phase].join(' / ')}</span></div>
+            <div className="project-document-path" {...categoryAppearance(meta.category,colors)}><Folder size={13}/><span>{[meta.category||'프로젝트',phase].join(' / ')}</span></div>
             <h1>{name}</h1>
             {data?.goal&&<p>{data.goal}</p>}
           </div>

@@ -56,30 +56,47 @@ class DotsView {
  tick(){
   if(this.view&&this.owner!==this.identity()){this.destroy();return;}
   if(!this.view){this.prepareNotifications();return;}
-  if(this.requested&&!this.allowed()){this.hide();return;}
   if(!this.presentable()){if(this.visible)this.suspend();return;}
   if(!this.requested)return;
   if(this.loading&&!this.recovery&&Date.now()-this.loadStarted>=LOADING_GRACE_MS){
    this.recovery='slow';this.suspend();
   }
-  if(!this.visible&&!this.recovery)this.restore();
-  if((this.visible||this.recovery==='blank')&&Date.now()-this.lastReadiness>=1000)void this.inspectReadiness();
+  if((!this.visible||!this.isAttached())&&!this.recovery)this.restore();
+  if(this.focused()&&(this.visible||this.recovery==='blank')&&Date.now()-this.lastReadiness>=1000)void this.inspectReadiness();
  }
  identity(){const revision=this.options.accountRevision?.()??0,owner=this.options.ownerHash?.()||'signed-out';
   if(!Number.isSafeInteger(revision)||revision<0||typeof owner!=='string'||owner.length>200)throw Error('Dots 계정 구분을 확인해 주세요.');
   return createHash('sha256').update('flowrium-dots-v1:'+owner+'\0'+revision).digest('hex');
  }
- allowed(){const win=this.options.getWindow();return !this.closed&&this.options.canShow?.()!==false&&!!win&&!win.isDestroyed();}
- presentable(){const win=this.options.getWindow();return this.allowed()&&win.isVisible()&&!win.isMinimized?.()&&(!win.isFocused||win.isFocused())&&!this.sheet;}
- state(){return {available:!this.closed,visible:this.visible&&this.presentable(),suspended:!!this.requested&&this.allowed()&&!this.presentable(),loading:this.loading,recovery:this.recovery||undefined,error:this.error||undefined,externalHost:this.external?safeURL(this.external.url)?.hostname:undefined,noticeKey:this.identity(),loginReady:this.loginReady,notificationsEnabled:this.options.notificationsEnabled?.()===true};}
+ hasCurrentView(win){
+  return Boolean(this.view&&this.host===win&&!this.view.webContents.isDestroyed()&&this.owner===this.identity());
+ }
+ allowed(){
+  const win=this.options.getWindow();
+  return !this.closed&&!!win&&!win.isDestroyed()&&this.options.canShow?.()!==false&&
+   (this.options.canStart?.()!==false||this.hasCurrentView(win));
+ }
+ focused(){return this.options.getWindow()?.isFocused?.()!==false;}
+ presentable(){const win=this.options.getWindow();return this.allowed()&&win.isVisible()&&!win.isMinimized?.()&&!this.sheet;}
+ isAttached(){
+  if(!this.attached||!this.host||this.host.isDestroyed())return false;
+  const children=this.host.contentView.children;
+  return !Array.isArray(children)||children.includes(this.view);
+ }
+ state(){
+  const available=this.allowed(),presentable=available&&this.presentable();
+  return {available,visible:this.visible&&presentable&&this.isAttached(),suspended:!!this.requested&&available&&!presentable,
+   loading:this.loading,recovery:this.recovery||undefined,error:this.error||undefined,externalHost:this.external?safeURL(this.external.url)?.hostname:undefined,
+   noticeKey:this.identity(),loginReady:this.loginReady,notificationsEnabled:available&&this.options.notificationsEnabled?.()===true};
+ }
  async inspectReadiness(){
-  const view=this.view;if(!view||this.readinessFlight||(!this.visible&&this.recovery!=='blank')||!this.requested||!this.presentable()||view.webContents.isDestroyed())return;
+  const view=this.view;if(!view||this.readinessFlight||(!this.visible&&this.recovery!=='blank')||!this.requested||!this.focused()||!this.presentable()||view.webContents.isDestroyed())return;
   this.lastReadiness=Date.now();const url=view.webContents.getURL?.();
   if(!readinessURL(url)){this.loginReady=false;return;}
   const flight={view,owner:this.owner,url};this.readinessFlight=flight;let timer;
   try{
    const result=await Promise.race([view.webContents.executeJavaScript(READINESS_SCRIPT,false),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1200)})]);
-   if(this.readinessFlight!==flight||this.owner!==this.identity()||!this.requested||!this.presentable()||view.webContents.isDestroyed()||view.webContents.getURL()!==url||!result)return;
+   if(this.readinessFlight!==flight||this.owner!==this.identity()||!this.requested||!this.focused()||!this.presentable()||view.webContents.isDestroyed()||view.webContents.getURL()!==url||!result)return;
    this.loginReady=result.ready===true;
    if(result.content===true){
     this.blankSince=0;this.pageHadContent=true;
@@ -100,7 +117,7 @@ class DotsView {
   }
   this.recovery='blank';this.suspend();
  }
- guard(){if(!this.allowed())throw Error('잠금을 해제하고 연결 계정을 확인한 뒤 Dots를 열어 주세요.');}
+ guard(){if(!this.allowed())throw Error('Dots 연결을 확인하는 중입니다. 잠시 뒤 다시 시도해 주세요.');}
  listen(target,event,callback){target.on(event,callback);this.listeners.push(()=>target.removeListener(event,callback));}
  destroy(){
   const view=this.view;this.hide();this.view=null;this.host=null;this.owner='';this.backgroundOwner=null;this.sheet=false;this.loading=false;this.external=null;this.error='';this.loginReady=false;this.readinessFlight=null;this.recovery=null;this.blankSince=0;this.retriedBlankEntry=false;this.pageHadContent=false;for(const remove of this.listeners.splice(0))remove();
@@ -115,7 +132,11 @@ class DotsView {
   this.ensure(); // The account's existing view stays hidden until the user opens the panel.
  }
  suspend(){
-  if(this.view){this.view.setVisible(false);if(!this.view.webContents.isDestroyed())this.view.webContents.setAudioMuted(true);if(this.attached&&this.host&&!this.host.isDestroyed())this.host.contentView.removeChildView(this.view);}
+  if(this.view){
+   const {webContents}=this.view;
+   if(!webContents.isDestroyed()){this.view.setVisible(false);webContents.setAudioMuted(true);}
+   if(this.isAttached())this.host.contentView.removeChildView(this.view);
+  }
   this.attached=false;this.visible=false;return this.state();
  }
  hide(){this.requested=null;clearTimeout(this.resizeTimer);return this.suspend();}
@@ -144,7 +165,7 @@ class DotsView {
     void this.options.receiveNotification?.(key,current)?.catch(error=>this.options.onError?.(error));
   });
   this.listen(view.webContents,'before-input-event',(event,input)=>{
-   if(!own()||!this.visible||!this.presentable()||!internalURL(view.webContents.getURL()))return;
+   if(!own()||!this.visible||!this.focused()||!this.presentable()||!internalURL(view.webContents.getURL()))return;
    const modifier=process.platform==='darwin'?input.meta&&!input.control:input.control&&!input.meta;
    if(input.type!=='keyDown'||input.isAutoRepeat||input.isComposing||!modifier||input.alt||input.shift||(input.code!=='KeyK'&&input.key?.toLowerCase()!=='k'))return;
    event.preventDefault();
@@ -169,7 +190,10 @@ class DotsView {
   });
   this.listen(view.webContents,'render-process-gone',()=>fail('Dots 화면이 종료됐습니다.'));
   const restore=()=>this.restore();
-  for(const event of ['blur','hide','minimize'])this.listen(host,event,()=>this.suspend());
+  // A child view follows its parent window in the OS compositor. Changing
+  // apps can mute it without tearing down the visible Dots surface.
+  this.listen(host,'blur',()=>{if(!view.webContents.isDestroyed())view.webContents.setAudioMuted(true);});
+  for(const event of ['hide','minimize'])this.listen(host,event,()=>this.suspend());
   for(const event of ['focus','show','restore'])this.listen(host,event,restore);
   this.listen(host,'resize',()=>{this.suspend();clearTimeout(this.resizeTimer);this.resizeTimer=setTimeout(restore,120);});
   this.listen(host,'sheet-begin',()=>{this.sheet=true;this.suspend();});
@@ -188,11 +212,15 @@ class DotsView {
   const view=this.ensure();
   if(!this.presentable()||this.owner!==requested.owner)return this.suspend();
   if(view.webContents.getZoomFactor?.()!==DOTS_ZOOM)view.webContents.setZoomFactor(DOTS_ZOOM);
-  view.setBounds(bounds);if(!this.attached){this.host.contentView.addChildView(view);this.attached=true;}
-  view.setVisible(true);view.webContents.setAudioMuted(false);this.visible=true;return this.state();
+  view.setBounds(bounds);
+  const reattached=!this.isAttached();
+  if(reattached){this.host.contentView.addChildView(view);this.attached=true;}
+  if(reattached||!this.visible)view.setVisible(true);
+  view.webContents.setAudioMuted(!this.focused());this.visible=true;return this.state();
  }
  show(input){
-  this.guard();const host=this.options.getWindow(),owner=this.identity();checkedBounds(input,host);
+  if(!this.allowed())return this.state();
+  const host=this.options.getWindow(),owner=this.identity();checkedBounds(input,host);
   if(this.view&&(this.owner!==owner||this.host!==host||this.view.webContents.isDestroyed()))this.destroy();
   this.requested={host,owner,input:{...input}};
   if(!this.presentable())return this.suspend();

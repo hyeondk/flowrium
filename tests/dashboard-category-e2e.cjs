@@ -87,11 +87,14 @@ async function main() {
   try {
     const store = new Store(profile);
     await store.load();
+    const details={};
+    require('../electron/project-details.cjs').registerProjectDetails((name,handler)=>details[name]=handler,store);
     await store.saveSettings({codexPath:path.join(__dirname,'backend-fake-codex.cjs')});
     for (const name of ['산책 안내서','독서 모임','겨울 지도','계절의 기록']) {
       const folder = path.join(temp, name);
       await fs.mkdir(folder);
       const project = await store.addProject(folder);
+      if(name==='겨울 지도')await details.updateProjectDetails(project.id,null,{action:'category',category:'현장 조사'});
       await store.createSession(project.id,{title:name+' 초안'});
     }
     const env = {...process.env, FLOWRIUM_USER_DATA:profile, CODEX_HOME:path.join(temp,'codex')};
@@ -191,9 +194,21 @@ async function main() {
     const input = editor.getByRole('combobox',{name:'카테고리 이름',exact:true});
     assert.equal(await editor.getByRole('button',{name:'저장',exact:true}).count(),0);
     await input.fill('현장 조사');
+    await input.press('Enter');
+    const hex=editor.getByRole('textbox',{name:'카테고리 색상 코드'});
+    await hex.fill('#18354D');
+    await hex.press('Enter');
+    await editor.getByText('같은 카테고리의 프로젝트 색을 저장했습니다.').waitFor();
     await page.getByRole('button',{name:'설정 닫기',exact:true}).click();
     await card.locator('.pf-category').filter({hasText:'현장 조사'}).waitFor();
     await page.reload();await card.locator('.pf-category').filter({hasText:'현장 조사'}).waitFor();
+    for(const title of ['산책 안내서','겨울 지도']){
+      const tinted=entries.filter({hasText:title});
+      await page.waitForFunction(title=>[...document.querySelectorAll('.pf-project-card[data-project-category=custom]')]
+        .some(node=>node.textContent.includes(title)),title);
+      assert.equal(await tinted.evaluate(button=>getComputedStyle(button).backgroundColor),'rgb(24, 53, 77)');
+      assert.equal(await tinted.locator('.pf-project-name').evaluate(title=>getComputedStyle(title).color),'rgb(255, 255, 255)');
+    }
     const categoryGeometry = await card.evaluate(node=>{
       const category=node.querySelector('.pf-category'), title=node.querySelector('.pf-project-name');
       return {front:category.getBoundingClientRect().bottom<=title.getBoundingClientRect().top,font:parseFloat(getComputedStyle(category).fontSize),weight:Number(getComputedStyle(category).fontWeight),wrap:getComputedStyle(category).wordBreak};

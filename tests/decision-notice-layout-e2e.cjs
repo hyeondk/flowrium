@@ -18,7 +18,7 @@ async function main(){
    const dismiss=dockDismissButton(dock);
    dismissLabels.add(await dismiss.getAttribute('aria-label'));
    await dismiss.click({timeout:2000});await dock.waitFor({state:'detached'});
-   const popup=page.getByRole('dialog',{name:'알림',exact:true});
+   const popup=page.getByRole('region',{name:'알림',exact:true});
    if(width===390){assert.equal(await notice.getByRole('button',{name:'알림 닫기',exact:true}).count(),0);await notice.waitFor({state:'detached',timeout:7000});assert((await page.evaluate(()=>window.flowrium.securityPending())).some(event=>event.type==='approval'),'배너를 닫은 뒤에도 승인 요청 보존');await page.locator('.header-decisions').click();}
    else {await notice.getByRole('button',{name:'대화에서 확인하기',exact:true}).click();await page.locator('.conversation-dock .session-heading').getByRole('heading',{name:await page.evaluate(id=>window.flowrium.bootstrap().then(data=>data.sessions.find(row=>row.id===id).title),session.id),exact:true}).waitFor();}
    const card=(width===390?popup:page.locator('.conversation-dock')).getByRole('region',{name:'실행 승인 요청'});await card.waitFor();await card.getByRole('button',{name:'이번 작업 승인',exact:true}).click();await card.waitFor({state:'detached'});if(width===390)await popup.getByRole('button',{name:'알림 닫기',exact:true}).click();

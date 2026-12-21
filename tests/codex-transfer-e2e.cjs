@@ -22,7 +22,7 @@ async function main(){const root=path.resolve(__dirname,'..'),temp=await fs.real
   const env={...process.env,FLOWRIUM_USER_DATA:profile,FLOWRIUM_CODEX_TRANSFER_FIXTURE:fixture,CODEX_HOME:path.join(temp,'codex')};delete env.ELECTRON_RUN_AS_NODE;delete env.ELECTRON_RENDERER_URL;
   app=await _electron.launch({args:[root],env,timeout:45000});page=await app.firstWindow();await page.setViewportSize({width:1440,height:1000});page.setDefaultTimeout(16000);
   // 격리된 시험 폴더도 후보에 허용하되 프로젝트 목록, 원문 및 저장은 실제 IPC 흐름을 확인합니다.
-  await app.evaluate(({app})=>{const req=process.getBuiltinModule('node:module').createRequire(app.getAppPath()+'/package.json'),{CodexTransfer}=req('./electron/codex-transfer.cjs'),original=CodexTransfer.prototype.projects;CodexTransfer.prototype.projects=function(input){this.options.allowTemporaryProjects=true;return original.call(this,input);};});
+  await app.evaluate(({app})=>{const req=process.getBuiltinModule('node:module').createRequire(app.getAppPath()+'/package.json'),{CodexTransfer}=req('./electron/codex-transfer.cjs'),original=CodexTransfer.prototype.projects;CodexTransfer.prototype.projects=function(...args){this.options.allowTemporaryProjects=true;return original.apply(this,args);};});
   await waitForCodexConnection(page);
   await page.locator('.workspace-side').getByRole('button',{name:'설정',exact:true}).click();
   const settings=page.getByRole('dialog',{name:'설정',exact:true});

@@ -48,6 +48,19 @@ function registerPortfolioOperations(register,store,{chooseFolder,getRuntime}={}
       if(!input||typeof input!=='object')throw new Error('프로젝트 도구 요청을 확인해 주세요.');
       const s=await read();
       if(input.action==='read')return s;
+      if(input.action==='categoryColor'){
+        const name=typeof input.name==='string'?input.name.trim().normalize('NFC'):'';
+        const hex=input.hex;
+        if(!name||name.length>80||hex!==null&&(typeof hex!=='string'||!/^#[0-9a-f]{6}$/i.test(hex)))throw Error('카테고리 이름과 6자리 색상 코드를 확인해 주세요.');
+        const saved=Array.isArray(s.categoryColors)?s.categoryColors:[];
+        const categoryColors=saved.filter(row=>row.name!==name);
+        if(hex!==null)categoryColors.push({name,hex:hex.toUpperCase()});
+        if(categoryColors.length>1000)throw Error('저장된 카테고리 색을 먼저 정리해 주세요.');
+        s.categoryColors=categoryColors;
+        s.revision=randomUUID();
+        await atomic(file,s);
+        return s;
+      }
       if (input.action === 'navigation' || input.action === 'move') {
         await restoreNames();
         const source = input.sync === true ? await navigation.catalog(store,getRuntime) : undefined;

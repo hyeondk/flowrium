@@ -31,6 +31,21 @@ test('프로젝트를 휴지통에서 되돌리면 기존 카드 자리로 돌�
  await api.trashAction({action:'restore',id:deleted.entry.id});
  assert.deepEqual(await ids(),[middle,last,project.id]);
 });
+test('카테고리 색은 같은 이름에서 공통으로 쓰고 기본값으로 되돌릴 수 있다',async t=>{
+ const {api,project}=await setup(t);
+ const {categoryColor,categoryInk}=require('../electron/mobile/project-color.js');
+ const {dashboardFacts}=require('../electron/mobile/dashboard-facts.js');
+ const details=await api.updateProjectDetails(project.id,null,{action:'category',category:'디자인'});
+ const saved=await api.portfolioAction({action:'categoryColor',name:'디자인'.normalize('NFD'),hex:'#123456'});
+ assert.deepEqual(saved.categoryColors,[{name:'디자인',hex:'#123456'}]);
+ assert.equal(categoryInk('#123456'),'#FFFFFF');
+ assert.equal(categoryInk('#F4EAC4'),'#000000');
+ assert.equal(dashboardFacts([{project,details}],new Date(),saved.categoryColors).projects[project.id].categoryHex,'#123456');
+ await assert.rejects(api.portfolioAction({action:'categoryColor',name:'디자인',hex:'#123'}),/6자리/);
+ const cleared=await api.portfolioAction({action:'categoryColor',name:'디자인',hex:null});
+ assert.deepEqual(cleared.categoryColors,[]);
+ assert.match(categoryColor('디자인'),/^#[0-9A-F]{6}$/);
+});
 test('목표의 상위 연결과 수치 진척·이월·반복 일정, 여러 저장소를 개정 충돌 없이 저장한다',async t=>{
  const f=await setup(t),api=f.api,id=f.project.id;let d=await api.readProjectDetails(id);
  d=await api.updateProjectDetails(id,d.revision,{action:'goal-add',period:'month',key:'2026-11',text:'발간',target:10,due:'2026-11-30'});const monthly=d.periodGoals[0].id;

@@ -36,8 +36,8 @@
 .app-shell .template-card p{font-size:13px;line-height:22px;margin:0 0 16px;color:var(--muted)}
 .app-shell .template-card .template-use{margin-top:auto;font-size:12px;line-height:20px;color:var(--accent)}
 .app-shell .template-card:hover{box-shadow:var(--surface-shadow)}
-.app-shell .main-shell>:is(.pf-page,.page-scroll,.workbench) :is(.pf-heading,.wb-project-head,.page-heading)>:is(h1,div>h1){animation:ui-title-in 280ms var(--ease-enter) both}
-.app-shell .main-shell>:is(.pf-page,.page-scroll,.workbench) :is(.pf-heading,.wb-project-head,.page-heading)>:is(p,div>p){animation:ui-title-in 280ms var(--ease-enter) 60ms both}
-@keyframes surface-page-enter{from{opacity:0;translate:0 6px}to{opacity:1;translate:0 0}}
+.app-shell .main-shell>:is(.pf-page,.page-scroll,.workbench) :is(.pf-heading,.wb-project-head,.page-heading)>:is(h1,div>h1){animation:ui-fade-in 220ms var(--ease-enter) both}
+.app-shell .main-shell>:is(.pf-page,.page-scroll,.workbench) :is(.pf-heading,.wb-project-head,.page-heading)>:is(p,div>p){animation:ui-fade-in 220ms var(--ease-enter) both}
+@keyframes surface-page-enter{from{opacity:0}to{opacity:1}}
 @media(max-width:760px){.app-shell .page-inner{padding:16px}.app-shell .template-grid{gap:12px;margin-top:20px}.app-shell .template-grid .template-card{padding:16px}.app-shell .history-list{padding:0 12px}.app-shell .inbox-page>.approval-card{padding:16px}.app-shell .history-open{gap:8px}.app-shell .history-open strong{white-space:normal}.app-shell .main-shell>:is(.pf-page,.page-scroll,.workbench,.flow-activity){border-radius:12px}}
 @media(prefers-reduced-motion:reduce){.app-shell .main-shell>:is(.pf-page,.page-scroll,.workbench,.flow-activity),.app-shell .pf-card,.app-shell .pf-card::after{animation:none!important;transition:none!important;transform:none!important}:is(.app-shell,.motion-overlay,.modal-backdrop,dialog) button:active{scale:1!important}}

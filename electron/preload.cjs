@@ -97,6 +97,8 @@ contextBridge.exposeInMainWorld(
     },
     importWorkFiles: (projectId, files) => invoke("importWorkFiles", projectId, files),
     readWorkbench: (id) => invoke("readWorkbench", id),
+    listCommandLocations: () => invoke("listCommandLocations"),
+    revealCommandLocation: (projectId, relative) => invoke("revealCommandLocation", projectId, relative),
     startWork: (input) => invoke("startWork", input),
     updateWork: (id, change) => invoke("updateWork", id, change),
     saveWorkArtifact: (id, messageId, format) => invoke("saveWorkArtifact", id, messageId, format),

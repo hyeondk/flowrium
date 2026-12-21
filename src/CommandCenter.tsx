@@ -5,6 +5,7 @@ import { isImeKey } from './ime';
 import { projectCategory } from '../shared/project-details';
 import type { Project, Session } from '../shared/types';
 import type { PortfolioCard, PortfolioPreferences } from '../shared/portfolio';
+import type { CommandLocation } from '../shared/workbench';
 import { filterSearchDocuments, highlightSearch, searchCompletions, searchNeedle, searchResults, searchTags, searchText,
   type SearchDocument, type SearchKind, type SearchScope } from './command-search';
 import './command-center.css';
@@ -17,8 +18,8 @@ const pages = [
   ['outputs', '산출물'], ['music', '뮤직'], ['settings', '설정'],
   ['kickoff', '프로젝트 추가'], ['workflow', '업무 센터'], ['dictionary', '사전'],
 ];
-const kindLabels = { all: '전체', project: '프로젝트', conversation: '대화', screen: '화면' };
-const scopeLabels = { all: '전체 범위', title: '제목', body: '본문', tag: '태그' };
+const kindLabels = { all: '전체', project: '프로젝트', conversation: '대화', screen: '화면', artifact: '산출물', file: '파일', folder: '폴더' };
+const scopeLabels = { all: '전체 범위', title: '제목', body: '본문', tag: '태그', path: '경로' };
 const shortcutLabels = { search: '전체 검색', dashboard: '대시보드', newChat: '새 대화', history: '작업 기록', settings: '설정' };
 const recentLimit = 8;
 const queryLimit = 160;
@@ -68,6 +69,11 @@ export default function CommandCenter({ projects, sessions, accountRevision = 0,
   const [kind, setKind] = useState<SearchKind>('all');
   const [scope, setScope] = useState<SearchScope>('all');
   const [cards, setCards] = useState<PortfolioCard[]>([]);
+  const [locations, setLocations] = useState<CommandLocation[]>([]);
+  const [loadLocations, setLoadLocations] = useState(false);
+  const [loadingLocations, setLoadingLocations] = useState(false);
+  const [limitedLocations, setLimitedLocations] = useState(false);
+  const [locationFailure, setLocationFailure] = useState('');
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [prefs, setPrefs] = useState<PortfolioPreferences>();
   const [editing, setEditing] = useState(false);
@@ -76,6 +82,8 @@ export default function CommandCenter({ projects, sessions, accountRevision = 0,
   const [recent, setRecent] = useState(() => readRecent(historyKey));
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const scrolling = useRef<HTMLDivElement>(null);
+  const opening = useRef(false);
   const latest = useRef({ onProject, onSession, onView, onNew });
   latest.current = { onProject, onSession, onView, onNew };
   const keyboardOpen = useRef(open);
@@ -93,6 +101,8 @@ export default function CommandCenter({ projects, sessions, accountRevision = 0,
       setScope('all');
       setEditing(false);
       setError('');
+      setLocationFailure('');
+      setLoadLocations(false);
       setOpen(true);
     };
     window.addEventListener(eventName, show);
@@ -144,6 +154,35 @@ export default function CommandCenter({ projects, sessions, accountRevision = 0,
       .finally(() => { if (live) setLoadingDetails(false); });
     return () => { live = false; };
   }, [open, projectIds, categoryRevision, accountRevision]);
+  useEffect(() => {
+    const api = window.flowrium;
+    if (!open || !loadLocations || !api?.listCommandLocations || !projectIds) return;
+    let live = true;
+    setLoadingLocations(true);
+    setLimitedLocations(false);
+    setLocationFailure('');
+    void api.listCommandLocations().then(result => {
+      if (live) {
+        setLocations(result.entries);
+        setLimitedLocations(result.limited);
+      }
+    }).catch(() => {
+      if (live) setLocationFailure('파일 목록을 읽지 못했습니다. 검색을 다시 열어 주세요.');
+    }).finally(() => {
+      if (live) setLoadingLocations(false);
+    });
+    return () => { live = false; };
+  }, [open, loadLocations, projectIds, accountRevision]);
+  useEffect(() => {
+    if (!open) {
+      setLocations([]);
+      setLoadingLocations(false);
+      setLimitedLocations(false);
+    }
+  }, [open]);
+  useEffect(() => {
+    if (scrolling.current) scrolling.current.scrollTop = 0;
+  }, [query, kind, scope]);
 
   const documents = useMemo(() => {
     if (!open) return [];
@@ -155,6 +194,7 @@ export default function CommandCenter({ projects, sessions, accountRevision = 0,
         .filter((field): field is string => Boolean(field));
       return {
         id: 'p-' + project.id, title: project.name, kind: 'project', body,
+        path: project.path,
         tags: [projectCategory(details), ...body.flatMap(searchTags)].filter(Boolean),
         open: () => latest.current.onProject(project),
       };
@@ -171,33 +211,58 @@ export default function CommandCenter({ projects, sessions, accountRevision = 0,
     const screensForSearch = pages.map(([id, title]): SearchDocument => ({
       id, title, kind: 'screen', body: [], tags: [], open: () => latest.current.onView(id),
     }));
-    return [...projectsForSearch, ...sessionsForSearch, ...screensForSearch];
-  }, [open, projects, sessions, cards]);
+    const projectIndex = new Map(projects.map(project => [project.id, project]));
+    const locationsForSearch = locations.flatMap((location, index): SearchDocument[] => {
+      const project = projectIndex.get(location.projectId);
+      if (!project) return [];
+      const separator = project.path.includes('\\') ? '\\' : '/';
+      const fullPath = project.path.replace(/[\\/]$/u, '') + separator + location.path.replaceAll('/', separator);
+      return [{
+        id: 'location-' + index, title: location.path.split('/').at(-1) || location.path,
+        kind: location.kind, body: [], path: fullPath, relativePath: location.path,
+        tags: [projectCategory(byProject.get(project.id))].filter(Boolean),
+        open: async () => {
+          if (location.kind === 'artifact') await window.flowrium?.revealWorkArtifact(project.id, location.path);
+          else await window.flowrium?.revealCommandLocation(project.id, location.path);
+        },
+      }];
+    });
+    return [...projectsForSearch, ...sessionsForSearch, ...screensForSearch, ...locationsForSearch];
+  }, [open, projects, sessions, cards, locations]);
 
   const trimmed = searchText(query);
-  const hasMinimum = [...trimmed].length >= 2;
   const searchable = useMemo(() => filterSearchDocuments(documents, kind), [documents, kind]);
-  const results = useMemo(() => trimmed && !hasMinimum ? [] : searchResults(searchable, trimmed, scope),
-    [searchable, trimmed, scope, hasMinimum]);
-  const suggestions = useMemo(() => hasMinimum ? searchCompletions(searchable, trimmed, scope, results.length === 0) : [],
-    [searchable, trimmed, scope, hasMinimum, results.length]);
+  const results = useMemo(() => searchResults(searchable, trimmed, scope), [searchable, trimmed, scope]);
+  const onlyFuzzy = !results.some(result => !result.fuzzy);
+  const suggestions = useMemo(() => searchCompletions(searchable, trimmed, scope, onlyFuzzy),
+    [searchable, trimmed, scope, onlyFuzzy]);
 
   const selected = results[Math.min(active, results.length - 1)];
   const optionId = (documentId: string) => listId + '-' + documentId;
   const remember = () => {
-    if (!hasMinimum) return;
+    if (!trimmed) return;
     const next = [trimmed, ...recent.filter(prior => searchNeedle(prior) !== searchNeedle(trimmed))].slice(0, recentLimit);
     setRecent(next);
     try { localStorage.setItem(historyKey, JSON.stringify(next)); } catch { /* Keep recent searches in this window. */ }
   };
-  const pick = (document: SearchDocument) => {
-    remember();
-    setOpen(false);
-    document.open();
+  const pick = async (document: SearchDocument) => {
+    if (opening.current) return;
+    opening.current = true;
+    setLocationFailure('');
+    try {
+      await document.open();
+      remember();
+      setOpen(false);
+    } catch {
+      setLocationFailure('파일이나 폴더를 표시하지 못했습니다. 검색을 다시 열어 위치를 확인해 주세요.');
+    } finally {
+      opening.current = false;
+    }
   };
   const chooseQuery = (value: string) => {
     setQuery(value);
     setActive(0);
+    if (searchText(value)) setLoadLocations(true);
     input.current?.focus();
   };
   const onInputKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -210,7 +275,7 @@ export default function CommandCenter({ projects, sessions, accountRevision = 0,
       list.current?.querySelectorAll('[role="option"]')[next]?.scrollIntoView({ block: 'nearest' });
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      if (selected) pick(selected.document);
+      if (selected) void pick(selected.document);
       else remember();
     }
   };
@@ -227,40 +292,49 @@ export default function CommandCenter({ projects, sessions, accountRevision = 0,
 
   return <MotionOverlay open={open} onClose={() => setOpen(false)} label="프로젝트와 화면 찾기"
     className="command-scrim" initialFocus="input[aria-label='전체 검색어']">
-    <header className="command-dialog-heading"><h2>프로젝트와 대화 찾기</h2><CloseButton onClick={() => setOpen(false)}/></header>
-    <div className="command-fields">
+    <div className="command-controls">
+      <header className="command-dialog-heading"><h2>프로젝트와 대화 찾기</h2><CloseButton onClick={() => setOpen(false)}/></header>
+      <div className="command-fields">
       <div className="command-input">
         <Search size={16} aria-hidden="true"/>
         <input ref={input} type="text" role="textbox" aria-label="전체 검색어" aria-controls={listId}
           aria-autocomplete="list" aria-activedescendant={selected ? optionId(selected.document.id) : undefined}
-          value={query} maxLength={queryLimit} placeholder="프로젝트, 대화, 화면 찾기"
-          onChange={event => { setQuery(event.target.value); setActive(0); }} onKeyDown={onInputKey}/>
+          value={query} maxLength={queryLimit} placeholder="프로젝트, 대화, 파일, 경로 찾기"
+          onChange={event => chooseQuery(event.target.value)} onKeyDown={onInputKey}/>
       </div>
-      <SearchChips label="결과 유형" labels={kindLabels} value={kind} onChange={value => { setKind(value); setActive(0); }}/>
+      <SearchChips label="결과 유형" labels={kindLabels} value={kind} onChange={value => {
+        setKind(value);
+        setActive(0);
+        if (value === 'artifact' || value === 'file' || value === 'folder') setLoadLocations(true);
+      }}/>
       <SearchChips label="검색 범위" labels={scopeLabels} value={scope} onChange={value => { setScope(value); setActive(0); }}/>
+      </div>
     </div>
+    <div className="command-scroll" ref={scrolling}>
     {!trimmed && recent.length > 0 && <section aria-label="최근 검색어" className="command-suggestions">
       <h3><History size={14} aria-hidden="true"/>최근 검색어</h3>
       <div className="command-chips">{recent.map(value => <button type="button" key={value} onClick={() => chooseQuery(value)}>{value}</button>)}</div>
     </section>}
-    {suggestions.length > 0 && <section aria-label={results.length ? '자동완성' : '비슷한 검색어'} className="command-suggestions">
-      <h3>{results.length ? '자동완성' : '비슷한 검색어'}</h3>
+    {suggestions.length > 0 && <section aria-label={onlyFuzzy ? '비슷한 검색어' : '자동완성'} className="command-suggestions">
+      <h3>{onlyFuzzy ? '비슷한 검색어' : '자동완성'}</h3>
       <div className="command-chips">{suggestions.map(value => <button type="button" key={value} onClick={() => chooseQuery(value)}>{value}</button>)}</div>
     </section>}
-    {!!trimmed && !hasMinimum && <p className="command-empty" role="status">두 글자부터 검색할 수 있습니다.</p>}
-    {hasMinimum && !results.length && <p className="command-empty" role="status">{loadingDetails && scope !== 'title'
+    {locationFailure && <p className="command-empty" role="status">{locationFailure}</p>}
+    {loadingLocations && <p className="command-empty" role="status">프로젝트 파일과 폴더를 확인하는 중입니다.</p>}
+    {!!trimmed && !results.length && !loadingLocations && <p className="command-empty" role="status">{loadingDetails && scope !== 'title'
       ? '프로젝트 정보를 불러오는 중입니다.'
       : '검색 결과가 없습니다. 다른 검색어를 입력하거나 범위를 넓혀 보세요.'}</p>}
     <div ref={list} id={listId} role="listbox" aria-label="검색 결과" className="command-results" hidden={!results.length}>
-      {results.map(({ document, match }) => <button type="button" role="option" id={optionId(document.id)}
-        aria-selected={selected?.document.id === document.id} key={document.id} onClick={() => pick(document)}>
+      {results.map(({ document, match, fuzzy }) => <button type="button" role="option" id={optionId(document.id)}
+        aria-selected={selected?.document.id === document.id} key={document.id} onClick={() => void pick(document)}>
         <span className="command-result-copy">
           <strong><Highlight value={document.title} query={scope === 'all' || scope === 'title' ? trimmed : ''}/></strong>
-          {match && <small><Highlight value={match} query={trimmed}/></small>}
+          {(match || document.path && document.kind !== 'project') && <small><Highlight value={match || document.path || ''} query={scope === 'path' ? trimmed.replace(/[\\/]/gu, document.path?.includes('\\') ? '\\' : '/') : trimmed}/></small>}
         </span>
-        <small className="command-result-kind">{kindLabels[document.kind]}</small>
+        <small className="command-result-kind">{kindLabels[document.kind]}{fuzzy ? ' / 비슷한 결과' : ''}</small>
       </button>)}
     </div>
+    {limitedLocations && <p className="command-empty" role="status">일부 프로젝트나 큰 폴더의 파일 목록이 검색 범위에서 제외됐습니다.</p>}
     <footer className="command-footer">
       <button type="button" aria-expanded={editing} onClick={() => setEditing(value => !value)}>단축키 설정</button>
       {editing && prefs && <section className="command-shortcuts">
@@ -274,5 +348,6 @@ export default function CommandCenter({ projects, sessions, accountRevision = 0,
         {error && <p role="status">{error}</p>}
       </section>}
     </footer>
+    </div>
   </MotionOverlay>;
 }

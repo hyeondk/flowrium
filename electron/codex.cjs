@@ -4,6 +4,7 @@ const os = require("node:os");
 const { spawn } = require("node:child_process");
 const { EventEmitter } = require("node:events");
 const { randomUUID } = require("node:crypto");
+const { getHeapStatistics } = require("node:v8");
 const MAX_PROTOCOL_FRAME_BYTES = 128 * 1024 * 1024;
 
 async function isFile(file) {
@@ -167,14 +168,18 @@ class CodexClient extends EventEmitter {
         if (!skipping) {
           if (fragment.length) parts.push(fragment);
           size += fragment.length;
-          if (size > this.maxProtocolLineBytes) {
+          // Large history replies allocate a decoded string and a parsed object at the same time.
+          const heapConstrained=end>=0&&size>=1024*1024&&
+            size*8+32*1024*1024>getHeapStatistics().total_available_size;
+          if (size > this.maxProtocolLineBytes || heapConstrained) {
             // Native replies start with their numeric request id and result/error.
             // An oversized reply can be drained up to its newline independently.
             // Never treat an approval request or notification as a disposable reply.
             const header = Buffer.concat(parts, 512).toString("latin1");
             const match = /^\s*\{\s*(?:"jsonrpc"\s*:\s*"2\.0"\s*,\s*)?"id"\s*:\s*(\d+)\s*,\s*"(?:result|error)"\s*:/.exec(header);
             const limitMiB = this.maxProtocolLineBytes / (1024 * 1024);
-            const error = Object.assign(new Error(`Codex 응답 한 건이 수신 한도(${limitMiB}MiB)를 초과했습니다.`), {code:"PROTOCOL_FRAME_TOO_LARGE"});
+            const message=heapConstrained?'앱의 사용 가능한 메모리가 부족하여 큰 Codex 응답을 한 번에 읽을 수 없습니다.':`Codex 응답 한 건이 수신 한도(${limitMiB}MiB)를 초과했습니다.`;
+            const error = Object.assign(new Error(message), {code:"PROTOCOL_FRAME_TOO_LARGE",heapConstrained});
             parts = [];
             size = 0;
             if (!match || !Number.isSafeInteger(Number(match[1]))) {

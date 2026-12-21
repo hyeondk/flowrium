@@ -83,12 +83,15 @@ export interface WorkOverview {
   truncated: boolean;
   git: GitOverview;
 }
+export type CommandLocation = { projectId: string; path: string; kind: 'artifact' | 'file' | 'folder' };
 export type WorkUpdate =
   | { action: "status"; status: WorkStatus }
   | { action: "add"; text: string }
   | { action: "toggle"; id: string }
   | { action: "remove"; id: string };
 export interface WorkbenchAPI {
+  listCommandLocations(): Promise<{ entries: CommandLocation[]; limited: boolean }>;
+  revealCommandLocation(projectId: string, relative: string): Promise<void>;
   readWorkbench(projectId: string): Promise<WorkOverview>;
   startWork(input: WorkInput): Promise<Session>;
   updateWork(id: string, change: WorkUpdate): Promise<Session>;

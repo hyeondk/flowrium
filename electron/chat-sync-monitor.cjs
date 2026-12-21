@@ -23,7 +23,7 @@ async function catalog(runtime,context){
       return {rows:result.data,info:{nextCursor:result.nextCursor,params}};
     }catch(error){
       if(error.code!=='PROTOCOL_FRAME_TOO_LARGE'||params.limit===1)throw error;
-      await runtime.recover(context);
+      if(!error.connectionPreserved)await runtime.recover(context);
       params.limit=Math.max(1,Math.floor(params.limit/2));
     }
   }
@@ -112,7 +112,7 @@ async function poll(runtime,watch){
       watch.priority.delete(id);
       // Selected conversations expose the detailed error and manual retry.
       // Keep tracking the rest if one original is unavailable on this device.
-      if(error.code==='PROTOCOL_FRAME_TOO_LARGE')await runtime.recover(context);
+      if(error.code==='PROTOCOL_FRAME_TOO_LARGE'&&!error.connectionPreserved)await runtime.recover(context);
     }
   }
 }

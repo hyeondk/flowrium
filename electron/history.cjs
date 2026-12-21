@@ -52,7 +52,7 @@ function unsupported(error) {
     )
   );
 }
-async function pages(client, method, params) {
+async function pages(client, method, params, select) {
   const all = [];
   const cursors = new Set();
   let cursor, limit = params.limit;
@@ -69,7 +69,7 @@ async function pages(client, method, params) {
       throw new Error(
         "대화 목록 응답 형식이 올바르지 않습니다. 원본은 변경하지 않았습니다.",
       );
-    all.push(...result.data);
+    all.push(...(select ? result.data.flatMap(select) : result.data));
     const next = result.nextCursor;
     if (next != null && typeof next !== "string")
       throw new Error("대화 목록의 다음 페이지 정보가 올바르지 않습니다.");

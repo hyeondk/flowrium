@@ -19,6 +19,7 @@ import {QUESTION_DECISION_NOTICE} from './decision-notice.js';
 import {modelDisplayName,effortDisplayName,reasoningEffortOptions} from './model-display.js';
 import {createMobileLoading,updateMobileLoading} from './mobile-loading.js';
 import {addActionIcon,emphasizeAction} from './mobile-action.js';
+import {categoryColor,categoryInk,categoryKey} from './project-color.js';
 const content = document.querySelector("#content");
 const navigation = document.querySelector("#nav");
 const connection = document.querySelector("#status");
@@ -1075,6 +1076,7 @@ function projects(root) {
 function dashboardProjectCard(project,info,sessions) {
   const state=['decision','running','waiting'].find(key=>sessions.some(s=>s.executionState===key));
   const card=action('',()=>go('project',project.id),'row mobile-project-card');
+  applyProjectColor(card,info);
   const top=node('span',undefined,'mobile-project-card-top');
   const icon=node('span',undefined,'mobile-project-category-icon');icon.setAttribute('aria-hidden','true');
   top.append(icon,node('small',info?.category||'미분류','mobile-project-category'),node('small',info?.phase||'진행','mobile-project-phase'));
@@ -1087,6 +1089,14 @@ function dashboardProjectCard(project,info,sessions) {
   const description=info?.goal||info?.owner;
   if(description)card.append(node('small',description,'mobile-project-card-goal'));
   return card;
+}
+function applyProjectColor(element,info){
+  const key=categoryKey(info?.category),hex=categoryColor(key,info?.categoryHex);
+  if(hex){
+    element.dataset.projectCategory=info?.categoryHex?'custom':'automatic';
+    element.style.setProperty('--mobile-project-color',hex);
+    element.style.setProperty('--mobile-project-ink',categoryInk(hex));
+  }else if(key==='개인'||key==='업무')element.dataset.projectCategory=key==='개인'?'personal':'work';
 }
 function activityChart(phases){
   const chart=node('section',undefined,'activity-chart mobile-dashboard-panel'), days=[];
@@ -1248,7 +1258,9 @@ function projectPage(root) {
   const toolbar=node('div',undefined,'mobile-project-toolbar');
   toolbar.append(action('프로젝트 목록으로',()=>goBack('projects'),'mobile-project-back'),node('span','프로젝트'));
   const heading=node('div',undefined,'mobile-project-heading'),name=node('div');
-  name.append(node('p',[(info?.category||'프로젝트'),info?.phase].filter(Boolean).join(' / '),'mobile-project-path'),node('h1',p.name));
+  const location=node('p',[(info?.category||'프로젝트'),info?.phase].filter(Boolean).join(' / '),'mobile-project-path');
+  applyProjectColor(location,info);
+  name.append(location,node('h1',p.name));
   if(info?.goal)name.append(node('p',info.goal,'mobile-project-heading-goal'));
   if(info?.due)name.append(node('small','기한 '+info.due,'mobile-project-deadline'));
   heading.append(name,emphasizeAction(action('새 업무 대화',()=>go('new'),'main-action mobile-project-new'),'plus'));

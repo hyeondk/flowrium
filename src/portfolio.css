@@ -1034,7 +1034,7 @@
 .dashboard-heading-actions {display:flex;align-items:center;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .app-shell .pf-portfolio-dashboard .pf-content {
   padding: var(--space-24);
-  --dashboard-card-inset: var(--space-16);
+  --dashboard-card-inset: var(--space-8);
   --dashboard-gear-box: 32px;
 }
 .app-shell .pf-portfolio-dashboard .pf-content > .dashboard-heading,
@@ -1086,15 +1086,29 @@
   word-break: keep-all;
   overflow-wrap: break-word;
 }
-.pf-project-entries,.pf-recent-cards { gap: var(--space-16); }
+.pf-project-entries { gap: var(--space-8); }
+.pf-recent-cards { gap: var(--space-16); }
 .app-shell .pf-page .pf-content .pf-project-entry {
   --project-entry-fill: var(--panel);
+  min-height: 112px;
   gap: var(--space-8);
   padding: var(--dashboard-card-inset);
   background: var(--project-entry-fill);
 }
 .app-shell .pf-page .pf-content .pf-project-card[data-project-category] .pf-project-entry {
   --project-entry-fill: color-mix(in srgb,var(--project-category-fill) 36%,var(--panel));
+}
+.app-shell .pf-page .pf-content .pf-project-card[data-project-category=custom] .pf-project-entry {
+  --project-entry-fill: var(--project-category-fill);
+  color:var(--project-category-ink);
+}
+.pf-project-card[data-project-category=custom] :is(.pf-project-name,.pf-project-description,.pf-project-phase,.pf-project-card-foot,.pf-project-card-foot svg),
+.app-shell .pf-page .pf-content .pf-project-card[data-project-category=custom] .pf-project-settings {
+  color: var(--project-category-ink);
+}
+.project-document-path[data-project-category] svg {
+  color:var(--project-category-ink);
+  fill:var(--project-category-fill);
 }
 .app-shell .pf-page .pf-content .pf-project-entry:hover {
   background: color-mix(in srgb,var(--project-entry-fill) 87%,var(--card-subtle));
@@ -1123,16 +1137,10 @@
 .dashboard-create span {
   overflow: hidden;
   white-space: nowrap;
-  max-inline-size: 9em;
-  transition: max-inline-size 200ms var(--ease-enter),opacity 200ms var(--ease-enter);
 }
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
   .app-shell .pf-page .pf-content .pf-project-entry:hover {
     background: radial-gradient(112px circle at var(--pointer-x,50%) var(--pointer-y,10%),color-mix(in srgb,var(--project-category-fill,var(--accent-bg)) 70%,transparent),transparent),var(--project-entry-fill);
-  }
-  .app-shell .pf-portfolio-dashboard .dashboard-heading-actions .dashboard-create {
-    translate: var(--pointer-pull-x,0) var(--pointer-pull-y,0);
-    transition: translate 200ms var(--ease-enter),scale 240ms cubic-bezier(.2,1.55,.45,1);
   }
 }
 @container portfolio (max-width:530px) {
@@ -1143,10 +1151,7 @@
     gap: 0;
     padding-inline: var(--space-8);
   }
-  .dashboard-create:not(:is(:hover,:focus-visible)) span { max-inline-size: 0; opacity: 0; }
-  .app-shell .pf-portfolio-dashboard .pf-content .dashboard-create:is(:hover,:focus-visible) {
-    gap: var(--space-8);
-  }
+  .dashboard-create span { display:none; }
 }
 @media (hover:none) {
   .app-shell .pf-page .pf-content .pf-project-settings::after {

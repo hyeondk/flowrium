@@ -47,12 +47,10 @@ export function followPointer(event:PointerEvent<HTMLElement>) {
   const bounds = element.getBoundingClientRect();
   element.style.setProperty('--pointer-x', event.clientX - bounds.left + 'px');
   element.style.setProperty('--pointer-y', event.clientY - bounds.top + 'px');
-  element.style.setProperty('--pointer-pull-x', ((event.clientX - bounds.left) / bounds.width - 0.5) * 6 + 'px');
-  element.style.setProperty('--pointer-pull-y', ((event.clientY - bounds.top) / bounds.height - 0.5) * 4 + 'px');
 }
 
 export function resetPointer(event:PointerEvent<HTMLElement>) {
-  for (const key of ['--pointer-x', '--pointer-y', '--pointer-pull-x', '--pointer-pull-y']) {
+  for (const key of ['--pointer-x', '--pointer-y']) {
     event.currentTarget.style.removeProperty(key);
   }
 }

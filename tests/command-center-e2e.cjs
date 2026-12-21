@@ -6,7 +6,7 @@ const path = require('node:path');
 const { _electron } = require('playwright');
 const { expect } = require('playwright/test');
 const { Store } = require('../electron/store.cjs');
-const { addTrustedFixtureProject, backendFixtureAccount } = require('./project-trust-fixture.cjs');
+const { addTrustedFixtureProject, backendFixtureAccount, setFixtureAccountLinked } = require('./project-trust-fixture.cjs');
 
 async function run() {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'flowrium-command-'));
@@ -19,6 +19,11 @@ async function run() {
     await store.load();
     await store.saveSettings({ codexPath: path.join(__dirname, 'backend-fake-codex.cjs'), theme: 'light' });
     const project = await addTrustedFixtureProject(store, folder, { account: backendFixtureAccount });
+    await setFixtureAccountLinked(profile);
+    await fs.mkdir(path.join(folder, '참고도면'));
+    await fs.mkdir(path.join(folder, '산출물'));
+    await fs.writeFile(path.join(folder, '참고도면', '경로대조.svg'), '<svg/>');
+    await fs.writeFile(path.join(folder, '산출물', '하반기요약.md'), '검증 문서');
     await store.createSession(project.id, {
       title: '교대 회의 정리',
       messages: [{ id: randomUUID(), role: 'user', text: '정산실에서 교대로 원본을 확인합니다. #회계검토', createdAt: new Date().toISOString() }],
@@ -41,11 +46,22 @@ async function run() {
 
     await page.keyboard.press('ControlOrMeta+k');
     await expect(input).toBeFocused();
+    const metrics = () => dialog.evaluate(section => {
+      const box = node => node.getBoundingClientRect();
+      const frame = box(section), input = box(section.querySelector('.command-input input'));
+      const icon = box(section.querySelector('.command-input svg'));
+      return { top: frame.top, inputTop: input.top, inputLeft: input.left, iconRight: icon.right };
+    });
+    await expect.poll(async () => (await metrics()).inputLeft - (await metrics()).iconRight).toBeGreaterThan(5);
+    await dialog.evaluate(node => node.getAnimations().forEach(animation => animation.finish()));
+    const initial = await metrics();
     await input.fill('정');
-    await expect(options()).toHaveCount(0);
+    await expect(options().filter({ has: page.locator('strong', { hasText: '정산실 검증' }) })).toHaveCount(1);
     await input.fill('정산');
+    assert(Math.abs((await metrics()).top - initial.top) < 1);
+    assert(Math.abs((await metrics()).inputTop - initial.inputTop) < 1);
     await expect(dialog.getByRole('region', { name: '자동완성' }).getByRole('button', { name: '정산실 검증' })).toBeVisible();
-    await expect(options()).toHaveCount(2);
+    await expect(options().filter({ has: page.locator('strong', { hasText: /정산실 검증|교대 회의 정리/ }) })).toHaveCount(2);
     await expect(options().first().locator('mark')).toHaveText('정산');
     await scope('제목').click();
     await expect(options()).toHaveCount(1);
@@ -57,7 +73,8 @@ async function run() {
     await kind('대화').click();
     await scope('태그').click();
     await input.fill('회게검토');
-    await expect(options()).toHaveCount(0);
+    await expect(options()).toHaveCount(1);
+    await expect(options().first()).toContainText('비슷한 결과');
     await dialog.getByRole('region', { name: '비슷한 검색어' }).getByRole('button', { name: '#회계검토' }).click();
     await expect(options().first().locator('mark')).toHaveText('#회계검토');
     await input.press('Enter');
@@ -74,6 +91,18 @@ async function run() {
     await dialog.getByRole('region', { name: '최근 검색어' }).getByRole('button', { name: '#회계검토' }).click();
     await expect(input).toHaveValue('#회계검토');
     await expect(options()).toHaveCount(1);
+    await kind('산출물').click();
+    await input.fill('하반기');
+    await expect(options().first()).toContainText('하반기요약.md');
+    await kind('파일').click();
+    await scope('경로').click();
+    await input.fill('참고도면/경로');
+    await expect(options().first()).toContainText('경로대조.svg');
+    await input.fill('경로대조');
+    await expect(options().first()).toContainText('경로대조.svg');
+    await kind('폴더').click();
+    await input.fill('참고도면');
+    await expect(options().first()).toContainText('참고도면');
     await input.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
     assert.equal(await dialog.count(), 0);
@@ -96,7 +125,7 @@ async function run() {
     await expect(input).toBeFocused();
     await input.press('ControlOrMeta+k');
     await dialog.waitFor({ state: 'hidden' });
-    console.log('명령 팔레트 / Ctrl·Command + K / 두 글자 검색 / 범위·유형 / 강조 / 유사어 / 앱 재시작 후 최근 검색어 검증 통과');
+    console.log('명령 팔레트 / 상단 고정 / Ctrl·Command + K / 한 글자 검색 / 산출물·파일·폴더 / 경로 범위 / 실제 유사 결과 / 앱 재시작 후 최근 검색어 검증 통과');
   } finally {
     if (app) await app.close();
     await fs.rm(temp, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
