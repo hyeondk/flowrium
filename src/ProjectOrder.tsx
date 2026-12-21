@@ -125,6 +125,7 @@ function place(g:Grip,layout:Slot[],target:string,settling:boolean,axis:'list'|'
 
 export function useProjectGrip(projects:Project[], move:MoveProject, axis:'list'|'grid'='list') {
   const grip=useRef<Grip | undefined>(undefined), suppress=useRef('');
+  const keyboardLayout=useRef<{list:HTMLElement;boxes:Map<HTMLElement,DOMRect>}|undefined>(undefined);
   const [engaged,setEngaged]=useState(false);
   const [announcement,setAnnouncement]=useState('');
   const orderKey=projects.map(project=>project.id).join(',');
@@ -168,7 +169,19 @@ export function useProjectGrip(projects:Project[], move:MoveProject, axis:'list'
     }
     setEngaged(false);
   }
-  useLayoutEffect(()=>{stop();},[orderKey]);
+  useLayoutEffect(()=>{
+    stop();
+    const previous=keyboardLayout.current;
+    keyboardLayout.current=undefined;
+    if(!previous?.list.isConnected || matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    for(const [row,before] of previous.boxes){
+      if(!row.isConnected)continue;
+      const next=row.getBoundingClientRect(),x=before.x-next.x,y=before.y-next.y;
+      if(Math.abs(x)+Math.abs(y)<1)continue;
+      row.animate([{translate:`${x}px ${y}px`},{translate:'0 0'}],
+        {duration:motionDuration,easing:'cubic-bezier(.16,1,.3,1)'});
+    }
+  },[orderKey]);
   useEffect(()=>{
     const cancel=(event:KeyboardEvent)=>{if(event.key==='Escape' && grip.current){event.preventDefault();event.stopImmediatePropagation();stop();}};
     document.addEventListener('keydown',cancel,true);window.addEventListener('blur',stop);
@@ -252,7 +265,14 @@ export function useProjectGrip(projects:Project[], move:MoveProject, axis:'list'
         if(!e.altKey || !arrows.includes(e.key) || grip.current)return;
         e.preventDefault();
         const target=keyboardTarget(e.currentTarget,index,e.key);
-        if(target)void commit(id,target);
+        if(target){
+          const list=e.currentTarget.closest<HTMLElement>('.project-order-list');
+          if(list)keyboardLayout.current={list,boxes:new Map([...list.querySelectorAll<HTMLElement>(':scope > [data-project-sort-id]')].map(row=>[row,row.getBoundingClientRect()]))};
+          const currentLayout=keyboardLayout.current;
+          void commit(id,target).then(saved=>{
+            if(!saved&&keyboardLayout.current===currentLayout)keyboardLayout.current=undefined;
+          });
+        }
       },
       onPointerDown:e=>start(e,id),onPointerMove:e=>{
         const g=grip.current;if(!g || e.pointerId!==g.pointerId)return;g.x=e.clientX;g.y=e.clientY;

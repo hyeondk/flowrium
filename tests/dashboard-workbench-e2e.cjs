@@ -145,6 +145,9 @@ async function main() {
     await artifacts.getByText(walking.title,{exact:true}).waitFor();
     assert.equal(await artifacts.locator('.dashboard-work-count').textContent(), '5');
     assert.deepEqual(await artifacts.locator('li strong').allTextContents(), [walking.title, ...extraArtifacts.slice(0,2)]);
+    await review.evaluate(section=>Promise.allSettled(
+      section.closest('.dashboard-work-body').getAnimations().map(animation=>animation.finished),
+    ).then(()=>undefined));
     for (const width of [320, 390, 800, 1024, 1440]) {
       await page.setViewportSize({width,height:1000});
       const sizes = await review.locator('.dashboard-work-card').evaluateAll(cards => cards.map(card => ({
@@ -167,7 +170,10 @@ async function main() {
 
     await tool('완료 전 점검').click();
     await review.getByRole('button',{name:'검토 초안 작성',exact:true}).click();
-    await page.waitForFunction(()=>document.querySelector('[aria-label="Codex에 보낼 작업 요청"]')?.value.includes('아래 기록을 바탕으로 프로젝트를 검토해줘'));
+    await page.waitForFunction(()=>{
+      const editor=document.querySelector('[aria-label="Codex에 보낼 작업 요청"]');
+      return (editor?.value??editor?.textContent??'').includes('아래 기록을 바탕으로 프로젝트를 검토해줘');
+    });
     assert.match(await editorValue(composer(page)), /이전 조사 기록\.md/);
     assert.equal((await storedMessages(walking.id)).length,2);
 

@@ -1130,9 +1130,9 @@
   .app-shell .pf-page .pf-content .pf-project-entry:hover {
     background: radial-gradient(112px circle at var(--pointer-x,50%) var(--pointer-y,10%),color-mix(in srgb,var(--project-category-fill,var(--accent-bg)) 70%,transparent),transparent),var(--project-entry-fill);
   }
-  .dashboard-create svg {
+  .app-shell .pf-portfolio-dashboard .dashboard-heading-actions .dashboard-create {
     translate: var(--pointer-pull-x,0) var(--pointer-pull-y,0);
-    transition: translate 200ms var(--ease-enter);
+    transition: translate 200ms var(--ease-enter),scale 240ms cubic-bezier(.2,1.55,.45,1);
   }
 }
 @container portfolio (max-width:530px) {
