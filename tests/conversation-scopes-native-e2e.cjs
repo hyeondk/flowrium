@@ -33,7 +33,7 @@ function modelReadsRequest(body,itemId,probe){
  }
  const scope=(body.tools||[]).find(t=>t.type==='namespace'&&t.tools?.some(v=>v.name===readerName));
  const prefix='read_'+probe.scope+'_';
- const receipt=body.input.filter(v=>v.type==='function_call_output'&&v.call_id.startsWith(prefix)).at(-1);
+ const receipt=body.input.findLast(v=>v.type==='function_call_output'&&typeof v.call_id==='string'&&v.call_id.startsWith(prefix));
  const requested=(index)=>probe.probes?probe.probes[index].page:index+1;
  if(receipt){
   const page=toolPage(receipt.output);
