@@ -88,7 +88,8 @@ async function scopeClient(controller,session){
  const ready=(async()=>{
   const config=await controller.client.request('config/read',{includeLayers:false});
   const overrides=disabledConnections(config.config);
-  Object.assign(overrides,{'features.view_image':false,'features.computer_use':false,'features.browser_use':false,'features.image_generation':false,'features.hooks':false,'features.memories':false,'features.apps':false,'features.plugins':false,'features.workspace_dependencies':false,'features.skip_host_skill_discovery':true,'tools.view_image':false});
+  // Both supported runtimes honor the feature flag. Codex 0.179 rejects the old tools.view_image key at startup.
+  Object.assign(overrides,{'features.view_image':false,'features.computer_use':false,'features.browser_use':false,'features.image_generation':false,'features.hooks':false,'features.memories':false,'features.apps':false,'features.plugins':false,'features.workspace_dependencies':false,'features.skip_host_skill_discovery':true});
   const client=controller.options.scopeClientFactory?.(overrides)||new CodexClient({...controller.client.options,configOverrides:overrides});entry.client=client;
   client.on('notification',message=>controller.notification(message,client).catch(e=>{const run=controller.findRun(message.params?.threadId,message.params?.turnId);if(run)void controller.finish(run,'failed',e);}));
   client.on('approval',request=>client.decide(request.requestId,'decline'));
