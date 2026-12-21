@@ -4,16 +4,39 @@ const {expect}=require('playwright/test');
 async function main(){
  const root=path.resolve(__dirname,'..'),qa=path.join(root,'.flowrium-tmp/qa-261115_02');await fs.mkdir(qa,{recursive:true});const temp=await fs.realpath(await fs.mkdtemp(path.join(qa,'dots-native-'))),profile=path.join(temp,'profile');let app,page;const proof={passed:false,modalFrames:[]};
  const html='<!doctype html><html lang="ko" data-flowrium-dots-fixture><meta charset="utf-8"><title>Dots 모의 공식 화면</title><body><h1>Dots 모의 공식 화면</h1><p>실제 메시지를 전송하지 않는 읽기 전용 검증입니다.</p><input aria-label="모의 입력" readonly value="전송하지 않는 합성 문장"><textarea id="prompt-textarea" aria-label="메시지"></textarea><button data-testid="login-button" id="login-control">로그인</button><a id="external" href="https://example.com/dots-fixture">외부 자료</a><a id="login" href="https://auth.openai.com/login">모의 로그인</a></body></html>';
- async function mock(){await app.evaluate(({session,shell},html)=>{
+ function installDotsFixture(html){
+  const {session,shell}=require('electron');
   const original=session.fromPartition.bind(session),configured=new Set();session.fromPartition=(partition,...args)=>{const s=original(partition,...args);if(partition.startsWith('persist:flowrium-dots-')&&!configured.has(partition)){configured.add(partition);s.protocol.handle('https',request=>new URL(request.url).pathname==='/dots-test-worker.js'
     ?new Response('self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));',{headers:{'content-type':'application/javascript'}})
     :new Response(new URL(request.url).pathname==='/dots/blank'?'<!doctype html><html><body></body></html>':html,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store'}}));}return s;};
   shell.openExternal=async url=>{globalThis.dotsExternal=url;};
- },html);}
- async function launch(){const env={...process.env,FLOWRIUM_USER_DATA:profile,FLOWRIUM_TEST_PLAN:'plus',CODEX_HOME:path.join(temp,'codex')};delete env.ELECTRON_RUN_AS_NODE;delete env.ELECTRON_RENDERER_URL;app=await _electron.launch({args:[root],env,timeout:45000});page=await app.firstWindow();page.setDefaultTimeout(18000);await page.locator('.app-shell').waitFor();await mock();await page.evaluate(()=>window.flowrium.connect());await page.bringToFront();}
+ }
+ const entry=path.join(temp,'app');
+ async function writeLauncher(){
+  await fs.mkdir(entry);
+  await fs.writeFile(path.join(entry,'package.json'),JSON.stringify({name:'flowrium',version:require('../package.json').version,main:'main.cjs'}));
+  const launchMock =
+   'const {app}=require("electron");\n' +
+   'app.setAppPath('+JSON.stringify(root)+');\n' +
+   'const install='+installDotsFixture.toString()+';\n' +
+   'const fixture=()=>install('+JSON.stringify(html)+');\n' +
+   'if(app.isReady())fixture();else app.once("ready",fixture);\n' +
+   'require('+JSON.stringify(path.join(root,'electron','main.cjs'))+');\n';
+  // Register the isolated protocol before Flowrium can create its hidden Dots view at startup.
+  await fs.writeFile(path.join(entry,'main.cjs'),launchMock);
+ }
+ async function focusHost(){
+  await app.evaluate(({app,BrowserWindow})=>{
+   if(process.platform==='darwin')app.focus({steal:true});
+   const host=BrowserWindow.getAllWindows()[0];
+   if(!host.isFocused())host.focus();
+  });
+  await page.bringToFront();
+ }
+ async function launch(){const env={...process.env,FLOWRIUM_USER_DATA:profile,FLOWRIUM_TEST_PLAN:'plus',CODEX_HOME:path.join(temp,'codex')};delete env.ELECTRON_RUN_AS_NODE;delete env.ELECTRON_RENDERER_URL;app=await _electron.launch({args:[entry],env,timeout:45000});page=await app.firstWindow();page.setDefaultTimeout(18000);await page.locator('.app-shell').waitFor();await page.evaluate(()=>window.flowrium.connect());await focusHost();}
  const state=()=>page.evaluate(()=>window.flowrium.readDotsState());
  const waitForDots = state => expect.poll(()=>page.evaluate(()=>window.flowrium.readDotsState()),{timeout:18000}).toMatchObject(state);
- async function open(){if(!await page.locator('.conversation-dock').isVisible())await page.locator('.dock-reopen-tab').click();await page.locator('.dock-scope-tabs').getByRole('button',{name:'개인 비서 보기',exact:true}).click();await page.getByRole('region',{name:'Dots 공식 화면'}).waitFor();await waitForDots({visible:true,loading:false});await waitForNative();}
+ async function open(){await focusHost();if(!await page.locator('.conversation-dock').isVisible())await page.locator('.dock-reopen-tab').click();await page.locator('.dock-scope-tabs').getByRole('button',{name:'개인 비서 보기',exact:true}).click();await page.getByRole('region',{name:'Dots 공식 화면'}).waitFor();await waitForDots({visible:true,loading:false});await waitForNative();}
  async function waitForNative(){const until=Date.now()+18000;while(Date.now()<until){const ready=await app.evaluate(async({webContents})=>{const contents=webContents.getAllWebContents().find(w=>w.getURL()==='https://chatgpt.com/dots');if(!contents||contents.isLoading())return false;return contents.executeJavaScript('document.documentElement.hasAttribute("data-flowrium-dots-fixture")').catch(()=>false);});if(ready)return;await page.waitForTimeout(80);}throw Error('합성 Dots 문서의 실제 로드가 완료되지 않았습니다.');}
  async function native(code){return app.evaluate(async({webContents},code)=>{const contents=webContents.getAllWebContents().find(w=>w.getURL().startsWith('https://chatgpt.com/dots'));if(!contents)throw Error('모의 Dots 화면이 없습니다.');if(!await contents.executeJavaScript('document.documentElement.hasAttribute("data-flowrium-dots-fixture")'))throw Error('합성 페이지 이외에는 검사하지 않습니다.');return contents.executeJavaScript(code);},code);}
  const nativeCount=()=>app.evaluate(({BrowserWindow})=>{
@@ -31,6 +54,7 @@ async function main(){
   assert(detachedAt!==null&&detachedAt<=400,name+'는 400밀리초 이내에 네이티브 화면을 분리해야 합니다.');assert.equal(frames[1].attached,0,name+'는 두 프레임 뒤 네이티브 화면을 가려야 합니다.');assert.equal(frames[2].attached,0);
  }
  try{
+  await writeLauncher();
   const store=new Store(profile);await store.load();await store.saveSettings({codexPath:path.join(__dirname,'backend-fake-codex.cjs')});await launch();assert.equal((await page.evaluate(()=>window.flowrium.connectionStatus())).accountPlan,'plus');await open();
   assert.equal(await native('document.querySelector("h1").textContent'),'Dots 모의 공식 화면');assert.deepEqual(await native('({node:typeof require,bridge:typeof window.flowrium,preload:typeof process})'),{node:'undefined',bridge:'undefined',preload:'undefined'});await waitForAttached(1);
   await app.evaluate(({webContents})=>{
@@ -49,6 +73,7 @@ async function main(){
   const marker='preserved-'+Date.now();await native('document.cookie='+JSON.stringify('dots_fixture='+marker+'; path=/; SameSite=Lax; Secure'));
   const beforeDetached=await app.evaluate(({webContents})=>webContents.getAllWebContents().find(w=>w.getURL()==='https://chatgpt.com/dots').id);
   // A native dialog can detach the screen without changing the DOM bounds.
+  await focusHost();await waitForDots({visible:true,suspended:false});
   await page.evaluate(()=>window.flowrium.hideDotsView());
   await waitForDots({visible:true,suspended:false});await waitForAttached(1);
   assert.equal(await app.evaluate(({webContents})=>webContents.getAllWebContents().find(w=>w.getURL()==='https://chatgpt.com/dots').id),beforeDetached);

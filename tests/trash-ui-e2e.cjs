@@ -13,7 +13,7 @@ async function main(){
   const button=name=>page.getByRole('button',{name,exact:true}),snapshot=()=>page.evaluate(()=>window.flowrium.bootstrap());
   async function until(check){for(let i=0;i<150;i++){if(await check())return;await new Promise(resolve=>setTimeout(resolve,20));}throw Error('삭제·복원 화면 상태 대기 시간 초과');}
   async function projectMenu(name){await page.locator('.workspace-side').hover();const project=page.locator('.workspace-side .side-project').getByText(name,{exact:true});await project.click({button:'right'});await page.getByRole('menu',{name:'항목 메뉴'}).waitFor();}
-  async function openTrash(){await projectMenu(b.name);await page.getByRole('menuitem',{name:'휴지통 열기',exact:true}).click();await page.getByRole('dialog',{name:'휴지통',exact:true}).waitFor();}
+  async function openTrash(){await page.locator('.workspace-side').getByRole('button',{name:'휴지통',exact:true}).click();await page.getByRole('dialog',{name:'휴지통',exact:true}).waitFor();}
   async function closeTrash(){await button('휴지통 닫기').click();await page.getByRole('dialog',{name:'휴지통',exact:true}).waitFor({state:'hidden'});}
   await launch();console.log('합성 앱 시작');
   await page.evaluate(()=>window.flowrium.codexTransferAction({action:'receipts'}));
