@@ -156,6 +156,8 @@ async function main(){
   const peerReply={started:false,release:Promise.withResolvers()};
   const queuedWhileActive='다른 앱 작업 중에 보낸 시험 지시';
   const queuedWhileIdle='Flowrium에서 같은 일반 대화에 이어서 보낸 요청';
+  const saveGate=Promise.withResolvers();
+  const save=store.save.bind(store);
   let finished;
   try{
    holdPeerReply=peerReply;
@@ -167,18 +169,32 @@ async function main(){
    assert.equal(active.nativeQueueAvailable,undefined);
    assert(!messages(sharedSession).includes(queuedWhileActive));
    await controller.cancelQueuedMessage(shared.id,active.queueId);
+   let savingExternalReply=false;
+   store.save=async()=>{
+    if(!savingExternalReply && runtime.refreshDone && messages(sharedSession).includes(externalReply)){
+     savingExternalReply=true;
+     await saveGate.promise;
+    }
+    return save();
+   };
    peerReply.release.resolve();
    holdPeerReply=undefined;
-   await until(()=>sharedSession.messages.some(message=>message.role==='assistant'&&message.text===externalReply),'원본의 일반 대화 답변이 자동으로 반영되지 않았습니다.');
+   await until(()=>savingExternalReply,'원본의 일반 대화 답변을 자동으로 반영해 저장하지 않았습니다.');
    await until(async()=>!(await snapshot(desktop,sharedThreadId,scopeParams.cwd)).active,'원본 앱 작업이 종료되지 않았습니다.');
    assert.deepEqual(messages(sharedSession),['채팅 테스트',firstReply,externalRequest,externalReply]);
-   const idle=await controller.send({sessionId:shared.id,text:queuedWhileIdle,mode:'build'});
+   const sending=controller.send({sessionId:shared.id,text:queuedWhileIdle,mode:'build'});
+   const beforeSave=await Promise.race([sending,new Promise(resolve=>setImmediate(resolve,'saving'))]);
+   assert.equal(beforeSave,'saving','원본 답변의 저장과 겹친 새 지시는 저장 뒤 이어서 처리해야 합니다.');
+   saveGate.resolve();
+   const idle=await sending;
    assert(idle.queued&&idle.waitingForWriter);
    assert.equal(idle.nativeQueueAvailable,undefined);
    assert(!messages(sharedSession).includes(queuedWhileIdle));
    finished=done(controller,shared.id);
    finished.catch(()=>{});
   } finally {
+   saveGate.resolve();
+   store.save=save;
    peerReply.release.resolve();
    holdPeerReply=undefined;
    await monitor.stop(runtime);

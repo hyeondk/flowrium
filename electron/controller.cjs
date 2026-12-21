@@ -308,8 +308,17 @@ class Controller extends EventEmitter {
   }
   async sendOnce(input, internal = {}) {
     if(this.shuttingDown||this.options.canRun?.()===false)throw Error("잠금과 계정 전환 또는 업데이트를 마친 뒤 요청해 주세요.");
-    if(this.codexTransfer?.isBusy())throw Error('대화 연결 작업을 마친 뒤 보내 주세요.');
     const ownerRevision=this.options.queueOwner?.()??'local';
+    const transfer=this.codexTransfer;
+    if(transfer?.refreshDone){
+      // An automatic refresh can publish the merged transcript before its
+      // disk commit finishes. Wait for that commit before sending from any
+      // entry point, including queued messages and internal workflows.
+      do { await transfer.waitForRefresh(); } while(transfer.refreshDone);
+      if(this.shuttingDown||this.options.canRun?.()===false||ownerRevision!==(this.options.queueOwner?.()??'local'))
+        throw Error('계정이나 잠금 상태가 바뀌었습니다. 다시 보내 주세요.');
+    }
+    if(transfer?.isBusy())throw Error('대화 연결 작업을 마친 뒤 보내 주세요.');
     if (!input || typeof input !== "object")
       throw new Error("작업 요청 형식이 올바르지 않습니다.");
     const attachmentIds = input.attachments || [];
@@ -331,7 +340,6 @@ class Controller extends EventEmitter {
     const provider = providerFor(session, input.provider, settings);
     const parallel=()=>allowsParallel(session,this.store.state.settings);
     const active=()=>parallel()?this.runs.forProvider(session.id,provider):this.runs.get(session.id);
-    if (provider==='codex' && this.codexTransfer?.refreshDone) await this.codexTransfer.waitForRefresh();
     if (provider === 'claude') {
       if (!settings.claudeEnabled) throw Error('설정에서 Claude 사용을 켜 주세요.');
       if (!(await this.options.claude?.status())?.configured) throw Error('설정에서 Claude API 키를 연결해 주세요.');
