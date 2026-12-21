@@ -40,18 +40,24 @@ async function main() {
   const profile = path.join(root,'codex'), cwd = path.join(root,'project');
   let server, controller, runtime, desktop, primary, reader;
   let requests = 0, hold, imageRequestText;
+  let persistentSample;
   const imageDeliveries=[];
   try {
     await fs.mkdir(profile); await fs.mkdir(cwd);
     server = http.createServer(async (req,res) => {
       if (req.method !== 'POST' || !req.url.startsWith('/v1/responses')) {res.writeHead(404).end();return;}
-      if (imageRequestText) {
+      if (imageRequestText || persistentSample) {
         const chunks=[];
         for await (const chunk of req) chunks.push(chunk);
         const body=JSON.parse(Buffer.concat(chunks));
         const user=body.input?.filter(item=>item.role==='user').at(-1);
-        if (user?.content?.some(part=>part.type==='input_text' && part.text.includes(imageRequestText)))
+        if (imageRequestText && user?.content?.some(part=>part.type==='input_text' && part.text.includes(imageRequestText)))
           imageDeliveries.push(user.content.filter(part=>part.type==='input_image' && part.image_url?.startsWith('data:image/')).length);
+        if(persistentSample && user?.content?.some(part=>part.type==='input_text' && part.text.includes(persistentSample.text))) {
+          persistentSample.model=body.model;
+          persistentSample.instructions=body.input.some(item=>item.role==='developer' &&
+            Array.isArray(item.content) && item.content.some(part=>part.text?.includes('<persistent_mode>')));
+        }
       } else for await (const unused of req) {}
       if(hold){const gate=hold;hold=undefined;gate.started.resolve();await gate.release.promise;}
       const id='resp_sync_'+(++requests);
@@ -654,6 +660,17 @@ async function main() {
       assert.deepEqual(source.filter(message=>message.role!=='system').map(message=>message.text),[inboundText,inboundReply,continuation,'동기화 응답 '+requests]);
     } finally { await monitor.stop(runtime); }
     console.log('Codex에서 새 프로젝트 대화 생성 / 요청과 응답 자동 연결 / Flowrium에서 같은 원본에 이어 보내기 통과');
+
+    const {models}=await controller.connect();
+    assert.deepEqual(models.filter(model=>model.supportedReasoningEfforts?.some(row=>row.reasoningEffort==='persistent')).map(model=>model.id),['gpt-6.3-astra']);
+    const persistentChat=await store.createSession(project.id,{title:'Persistent 시험 대화'});
+    persistentSample={text:'Persistent 동작을 확인하는 합성 요청'};
+    const persistentDone=onceEvent(controller,'event',event=>event.type==='done' && event.sessionId===persistentChat.id);
+    await controller.send({sessionId:persistentChat.id,mode:'plan',text:persistentSample.text,model:'gpt-6.3-astra',effort:'persistent'});
+    assert.equal((await persistentDone).status,'completed');
+    assert.equal(persistentSample.model,'gpt-6.3-astra');
+    assert.equal(persistentSample.instructions,true);
+    console.log('실제 내장 Codex의 GPT-6.3 Astra 카탈로그와 합성 요청의 Persistent 실행 지시 확인');
 
     console.log('18MiB가 넘는 원본 / 기존 방식 응답 한도 초과 재현 / 원본 전체 보존과 같은 대화 답변 통과');
     console.log('서로 다른 앱 서버의 대화 제목 왕복 / 미열람 대화 제목 수신 / 프로젝트 이름 왕복과 순서 이동 / 관련 없는 카드 및 파일 경로 보존 / 재실행 복원 통과');

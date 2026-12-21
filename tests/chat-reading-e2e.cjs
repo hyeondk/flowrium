@@ -159,6 +159,8 @@ async function checkWorkProgress(page,input,popup,gate,title) {
   const readPercent=async()=>Number((await answer.innerText()).match(/([\d.]+)%/)?.[1]);
   const firstPercent=await readPercent();
   await expect.poll(readPercent).toBeGreaterThan(firstPercent);
+  assert(await readPercent()<100,'도구와 부분 답변 단계에서는 100% 미만이어야 합니다.');
+  await expect(answer).toContainText('예상 답변 시간 약');
   const gap=await page.locator('.composer-live-work-heading').evaluate(el=>parseFloat(getComputedStyle(el).gap));
   assert.equal(gap,6);
   assert(!(await live.innerText()).includes('표시하지 않을 에이전트 전문'));
@@ -189,8 +191,12 @@ async function checkWorkProgress(page,input,popup,gate,title) {
   assert.match(outgoing.date,/^\d{2}\.\d{2}\.\d{2}\.$/);
   assert(outgoing.dateTop<outgoing.clockTop&&outgoing.dateBottom<=outgoing.clockTop+1,'연속한 날짜와 시간의 줄 위치 / '+geometry);
   assert(outgoing.bubbleTop>=outgoing.transcriptTop-1&&outgoing.bubbleBottom<=outgoing.composerTop+1,'채팅 본문의 발신 말풍선과 입력창 위치 / '+geometry);
+  await fs.writeFile(gate+'.final','최종 답변 단계');
+  await expect(answer).toContainText('답변 작성 중입니다. (100.0%)');
+  await expect(answer).toContainText('예상 답변 시간 약');
+  await expect(page.getByText('답변 타이핑 첫 문장.',{exact:false})).toHaveCount(0);
   await fs.writeFile(gate+'.stream','응답');
-  const typed=page.locator('.chat-message-typing .message-prose p');
+  const typed=page.locator('.chat-message-typing .message-prose p').filter({hasText:'답변 타이핑 첫 문장.'});
   await typed.waitFor();
   const initialText=await typed.textContent();
   assert(initialText&&!initialText.endsWith('답변 타이핑 끝 문장.'));
@@ -202,7 +208,7 @@ async function checkWorkProgress(page,input,popup,gate,title) {
     window.firstCompletedAnswer=null;
     const watch=new MutationObserver(()=>{
       const row=history.querySelector('[data-message-id="'+CSS.escape(id)+'"]');
-      if(!row?.querySelector('.message-prose p')?.textContent.endsWith('답변 타이핑 끝 문장.') ||
+      if(![...(row?.querySelectorAll('.message-prose p')||[])].some(p=>p.textContent.endsWith('답변 타이핑 끝 문장.')) ||
           row.querySelector('.chat-message-typing'))return;
       window.firstCompletedAnswer=history.querySelector('.chat-live-response .answer-progress')?.textContent||'';
       watch.disconnect();
@@ -213,7 +219,7 @@ async function checkWorkProgress(page,input,popup,gate,title) {
   await expect(answer).toContainText('답변 작성 완료 (100.0%)');
   assert.match(await page.evaluate(()=>window.firstCompletedAnswer),/100\.0%/);
   await live.waitFor({state:'hidden'});
-  const finalAnswer=page.locator('[data-message-id="'+answerId+'"] .message-prose p');
+  const finalAnswer=page.locator('[data-message-id="'+answerId+'"] .message-prose p').filter({hasText:'답변 타이핑 첫 문장.'});
   assert.equal(await finalAnswer.count(),1);
   assert.deepEqual(await finalAnswer.evaluate(renderedSize),stableSize);
   await expect(finalAnswer).toContainText('답변 타이핑 끝 문장.');

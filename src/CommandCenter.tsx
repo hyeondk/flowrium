@@ -6,8 +6,9 @@ import { projectCategory } from '../shared/project-details';
 import type { Project, Session } from '../shared/types';
 import type { PortfolioCard, PortfolioPreferences } from '../shared/portfolio';
 import type { CommandLocation } from '../shared/workbench';
-import { filterSearchDocuments, highlightSearch, searchCompletions, searchNeedle, searchResults, searchTags, searchText,
+import { filterSearchDocuments, searchCompletions, searchNeedle, searchResults, searchTags, searchText,
   type SearchDocument, type SearchKind, type SearchScope } from './command-search';
+import SearchHighlight from './SearchHighlight';
 import './command-center.css';
 
 const eventName = 'flowrium:open-command-center';
@@ -42,10 +43,6 @@ function readRecent(key: string): string[] {
     if (Array.isArray(saved)) return saved.filter(item => typeof item === 'string' && item.length <= queryLimit).slice(0, recentLimit);
   } catch { /* Search works in profiles with local storage disabled. */ }
   return [];
-}
-
-function Highlight({ value, query }: { value: string; query: string }) {
-  return highlightSearch(value, query).map(({ text, match }, index) => match ? <mark key={index}>{text}</mark> : text);
 }
 
 function SearchChips<T extends string>({ label, labels, value, onChange }: {
@@ -328,8 +325,8 @@ export default function CommandCenter({ projects, sessions, accountRevision = 0,
       {results.map(({ document, match, fuzzy }) => <button type="button" role="option" id={optionId(document.id)}
         aria-selected={selected?.document.id === document.id} key={document.id} onClick={() => void pick(document)}>
         <span className="command-result-copy">
-          <strong><Highlight value={document.title} query={scope === 'all' || scope === 'title' ? trimmed : ''}/></strong>
-          {(match || document.path && document.kind !== 'project') && <small><Highlight value={match || document.path || ''} query={scope === 'path' ? trimmed.replace(/[\\/]/gu, document.path?.includes('\\') ? '\\' : '/') : trimmed}/></small>}
+          <strong><SearchHighlight value={document.title} query={scope === 'all' || scope === 'title' ? trimmed : ''}/></strong>
+          {(match || document.path && document.kind !== 'project') && <small><SearchHighlight value={match || document.path || ''} query={scope === 'path' ? trimmed.replace(/[\\/]/gu, document.path?.includes('\\') ? '\\' : '/') : trimmed}/></small>}
         </span>
         <small className="command-result-kind">{kindLabels[document.kind]}{fuzzy ? ' / 비슷한 결과' : ''}</small>
       </button>)}

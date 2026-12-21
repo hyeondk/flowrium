@@ -3,6 +3,7 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { validDetail } = require('./work-step.cjs');
 const { createOperationCache } = require('./operation-cache.cjs');
+const {sessionFromDisk,sessionForDisk}=require('./effort-storage.cjs');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const copy = (value) => structuredClone(value);
@@ -271,7 +272,10 @@ class ProjectStore {
       throw new Error(
         "프로젝트 기록 형식이 올바르지 않습니다. 원본은 보존됩니다.",
       );
-    if (!record.deleted) validateSession(record.session, this.id);
+    if (!record.deleted) {
+      if(record.session)record.session=sessionFromDisk(record.session);
+      validateSession(record.session, this.id);
+    }
     if (!record.deleted && record.session.id !== record.sessionId)
       throw new Error("대화 식별자가 일치하지 않습니다. 원본은 보존됩니다.");
     return record;
@@ -391,7 +395,7 @@ class ProjectStore {
         revision,
         parentRevision: this.heads.get(change.id) || null,
         deleted: !change.session,
-        ...(change.session ? { session: copy(change.session) } : {}),
+        ...(change.session ? { session: sessionForDisk(change.session) } : {}),
       };
       await createJSON(
         path.join(this.history, `${change.id}--${revision}.json`),

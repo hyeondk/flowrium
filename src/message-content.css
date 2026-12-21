@@ -27,13 +27,13 @@
 .message-detail-actions>.button{display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:4px 8px;font-size:10px;line-height:20px}
 .message-detail-text{display:block;max-width:100%;max-height:320px;margin:0;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;font:11px/1.7 'SFMono-Regular',Consolas,monospace;tab-size:2;color:var(--text);background:var(--bg);border:1px solid var(--line-soft);border-radius:6px;padding:10px}
 .message-detail-body .message-detail-text>code{font:inherit;white-space:inherit;word-break:inherit;overflow-wrap:inherit}
-.message-detail-text[data-message-original]{padding:10px 12px;font:inherit;font-size:13px;line-height:1.55;background:var(--panel);border-radius:10px}
+.message-detail-text[data-message-original]{padding:10px 12px;font:inherit;font-size:13px;line-height:1.55;overflow-wrap:break-word;background:var(--panel);border-radius:10px}
 .message-prose{min-width:0;max-width:100%}
 .message-prose p,.message-prose li,.message-prose blockquote{word-break:keep-all;overflow-wrap:break-word}
 .message-prose pre{overscroll-behavior:contain}
 .message-prose img{max-width:100%;height:auto}
 .message-file-link-error{display:block;font-size:12px;color:var(--danger,#aa503b)}
-.message-prose .message-web-link{overflow-wrap:anywhere}
+.message-prose .message-web-link{overflow-wrap:break-word}
 .message-web-link>svg{display:inline-block;margin-inline-end:.35em;vertical-align:-.13em}
 .message-table-wrap{min-width:0;max-width:100%;margin:12px 0;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line-soft);border-radius:8px}
 .message-prose .message-table-wrap>table,.conversation-dock .message-prose .message-table-wrap>table{display:table;width:max-content;min-width:100%;max-width:none;overflow:visible;border-collapse:collapse;font-size:12px;line-height:1.7}
@@ -53,5 +53,5 @@
 .chat-citation .citation-image{padding:0;overflow:hidden;max-width:100%}
 .citation-image img{display:block;max-width:100%;max-height:320px;object-fit:contain}
 .chat-citation .citation-open{display:inline-flex;align-items:center;gap:6px;padding:5px 8px;max-width:100%}
-.citation-open span{overflow-wrap:anywhere}
+.citation-open span{overflow-wrap:break-word}
 .chat-citation figcaption{color:var(--muted);font-size:12px}

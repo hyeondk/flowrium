@@ -1,6 +1,6 @@
 import {isImeKey} from './ime';
 import {useProjectGrip,type MoveProject} from './ProjectOrder';
-import {useEffect,useId,useMemo,useRef,useState,type ReactNode,type CSSProperties,type MouseEvent,type KeyboardEvent as ReactKeyboardEvent} from 'react';
+import {useEffect,useId,useMemo,useRef,useState,type ReactNode,type MouseEvent,type KeyboardEvent as ReactKeyboardEvent} from 'react';
 import {ArrowLeft,Bell,ChevronRight,Folder,Globe2,Maximize2,MoreHorizontal,SquarePen,MessageCircle,MessagesSquare,PanelRight,PanelRightClose,Plus,Search,ShieldCheck,X} from 'lucide-react';
 import type {AIProvider,FlowriumEvent,Project,Session} from '../shared/types';
 import type {WorkflowProposal} from '../shared/workflow';
@@ -99,7 +99,7 @@ export default function ConversationDock(props:Props){
      {(['codex','claude'] as const).map(value=><button key={value} type="button" aria-pressed={provider===value}
        onClick={()=>{if(value===provider)return;setQuery('');props.onLeaveChat();props.onProviderChange?.(value);}}>{providerNames[value]}</button>)}
    </div>}
-   <div className="dock-scope-tabs" aria-label="대화 종류"><span className="dock-scope-underline" aria-hidden="true" style={{'--scope-index': Math.max(0, scopeTabs.findIndex(([key]) => key === scope)), opacity: scopeTabs.some(([key]) => key === scope) ? 1 : 0} as CSSProperties}/>{scopeTabs.map(([key,label])=><button key={key} aria-label={key==='assistant'?'개인 비서 보기':undefined} aria-pressed={scope===key} title={key==='integrated'?'전체 프로젝트의 대화와 알림':label+' 대화'} onClick={()=>key==='assistant'?props.onAssistant():group(key)}>{label}{key==='integrated'&&Boolean(props.attentionCount)&&<small>{props.attentionCount}</small>}</button>)}</div>
+   <div className="dock-scope-tabs dock-conversation-scopes" aria-label="대화 종류">{scopeTabs.map(([key,label])=><button key={key} aria-label={key==='assistant'?'개인 비서 보기':undefined} aria-pressed={scope===key} title={key==='integrated'?'전체 프로젝트의 대화와 알림':label+' 대화'} onClick={()=>key==='assistant'?props.onAssistant():group(key)}>{label}{key==='integrated'&&Boolean(props.attentionCount)&&<small>{props.attentionCount}</small>}</button>)}</div>
    {tabs.length>0&&<ConversationTabs tabs={tabs} selected={chatActive?selectedChatId:undefined} browsing={!chatActive&&!dotsOpen}
      disabled={props.tabBusy} panelId={chatPanelId} tabId={tabId}
      onSelect={id=>{if(chatActive&&id===selectedChatId)return;const session=sessionIndex.get(id);if(session)props.onOpen(session);}}

@@ -56,6 +56,20 @@
 .workflow-hub :is(p,h2,h3,h4,strong) { overflow-wrap:normal; }
 .workflow-hub :is(a,code) { overflow-wrap:anywhere; }
 
+.workflow-hub .workflow-notice-tools>p {margin-inline-end:auto;color:var(--muted);font-size:12px}
+.workflow-hub > .workflow-notice-group {display:grid;gap:8px;min-width:0;padding:16px;border-radius:var(--radius-panel,12px)}
+.workflow-hub > .workflow-notice-group > h3 {margin:0;line-height:20px}
+.workflow-hub > .workflow-notice-group > .workflow-notice-card {min-height:0;gap:8px;padding:8px}
+.workflow-hub > .workflow-notice-group > .workflow-notice-card + .workflow-notice-card {margin-top:0}
+.workflow-hub .workflow-notice-card > p {max-width:none;margin:0;overflow-wrap:break-word}
+.workflow-notice-footer {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.workflow-notice-footer > .workflow-actions {margin-inline-start:auto;gap:8px}
+.workflow-hub .workflow-notice-footer > .workflow-actions > button {padding:4px 8px;min-height:30px;line-height:20px}
+@media(max-width:600px) {
+  .workflow-hub > .workflow-notice-group {padding:8px}
+  .workflow-hub .workflow-notice-tools>p {flex-basis:100%}
+}
+
 .workflow-hub > header .workflow-refresh {
  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:6px 12px;
  border:1px solid transparent;border-radius:9px;background:var(--primary-gradient);color:var(--on-primary);

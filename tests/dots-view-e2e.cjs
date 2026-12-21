@@ -44,6 +44,14 @@ async function main(){
    return host.contentView.children.filter(v=>v.webContents&&!v.webContents.isDestroyed()&&v.webContents.getURL().startsWith('https://chatgpt.com/dots')).length;
  });
  async function waitForAttached(expected){const until=Date.now()+10000;while(Date.now()<until){if(await nativeCount()===expected)return;await page.waitForTimeout(50);}assert.equal(await nativeCount(),expected,'실제 하위 Dots 화면의 부착 상태');}
+ async function checkDialogPosition(dialog){
+  const covered=await dialog.evaluate(async overlay=>{
+   await Promise.allSettled(overlay.getAnimations().map(animation=>animation.finished));
+   const bounds=overlay.getBoundingClientRect(),dots=document.querySelector('.dots-native-host').getBoundingClientRect();
+   return dots.left<bounds.right&&dots.right>bounds.left&&dots.top<bounds.bottom&&dots.bottom>bounds.top;
+  });
+  await waitForAttached(covered?0:1);
+ }
  async function modalDetached(name,start){
   const sample=async label=>({label,at:Date.now()-start,attached:await nativeCount()});
   const initial=await sample('즉시');
@@ -57,13 +65,19 @@ async function main(){
   await writeLauncher();
   const store=new Store(profile);await store.load();await store.saveSettings({codexPath:path.join(__dirname,'backend-fake-codex.cjs')});await launch();assert.equal((await page.evaluate(()=>window.flowrium.connectionStatus())).accountPlan,'plus');await open();
   assert.equal(await native('document.querySelector("h1").textContent'),'Dots 모의 공식 화면');assert.deepEqual(await native('({node:typeof require,bridge:typeof window.flowrium,preload:typeof process})'),{node:'undefined',bridge:'undefined',preload:'undefined'});await waitForAttached(1);
-  await app.evaluate(({webContents})=>{
-   const official=webContents.getAllWebContents().find(w=>w.getURL()==='https://chatgpt.com/dots');
-   official.focus();
-   official.sendInputEvent({type:'keyDown',keyCode:'K',modifiers:[process.platform==='darwin'?'meta':'control']});
-  });
   const command=page.getByRole('dialog',{name:'프로젝트와 화면 찾기',exact:true});
-  await expect(command).toBeVisible();await waitForAttached(0);
+  for(let attempt=0;attempt<2&&!await command.isVisible();attempt++){
+   await focusHost();
+   await app.evaluate(({webContents})=>{
+    const official=webContents.getAllWebContents().find(w=>w.getURL()==='https://chatgpt.com/dots');
+    const modifiers=[process.platform==='darwin'?'meta':'control'];
+    official.focus();
+    official.sendInputEvent({type:'keyDown',keyCode:'K',modifiers});
+    official.sendInputEvent({type:'keyUp',keyCode:'K',modifiers});
+   });
+   await command.waitFor({timeout:1200}).catch(()=>{});
+  }
+  await expect(command).toBeVisible();await checkDialogPosition(command);
   await page.keyboard.press('Escape');
   await expect(command).toBeHidden();await waitForAttached(1);
   proof.commandShortcutReturnsToDots=true;
@@ -77,11 +91,24 @@ async function main(){
   await page.evaluate(()=>window.flowrium.hideDotsView());
   await waitForDots({visible:true,suspended:false});await waitForAttached(1);
   assert.equal(await app.evaluate(({webContents})=>webContents.getAllWebContents().find(w=>w.getURL()==='https://chatgpt.com/dots').id),beforeDetached);
+  // The bell opens next to the dock in the desktop layout. It must not detach the web view.
+  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1440,900));
+  await waitForDots({visible:true,suspended:false});
+  await page.locator('.header-decisions').click();
+  const notifications=page.getByRole('region',{name:'알림',exact:true});
+  await notifications.waitFor();
+  assert(await notifications.evaluate(panel=>panel.getBoundingClientRect().right<=document.querySelector('.dots-native-host').getBoundingClientRect().left));
+  await waitForDots({visible:true});await waitForAttached(1);
+  await notifications.getByRole('button',{name:'알림 닫기',exact:true}).click();await notifications.waitFor({state:'detached'});
+  await waitForAttached(1);proof.adjacentNotificationsPreserveDots=true;
   // A successful HTTP navigation can still produce an empty native surface.
+  await focusHost();
   await app.evaluate(async({webContents})=>{
    const official=webContents.getAllWebContents().find(w=>w.getURL()==='https://chatgpt.com/dots');
    await official.loadURL('https://chatgpt.com/dots/blank');
   });
+  await expect.poll(()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isFocused())).toBe(true);
+  await waitForDots({recovery:'blank'});
   await page.getByText('Dots 화면에 내용이 표시되지 않았습니다.',{exact:true}).waitFor();
   await waitForAttached(0);
   await page.getByRole('button',{name:'Dots 다시 열기',exact:true}).click();
@@ -172,10 +199,29 @@ async function main(){
   assert((await native('document.cookie')).includes(marker));proof.restoredAfterWindowSwitch=true;
   for(const input of [{x:-1,y:0,width:200,height:200},{x:0,y:0,width:99999,height:200},{x:0,y:0,width:200,height:200,extra:'bad'}])assert.equal(await page.evaluate(async bounds=>{try{await window.flowrium.showDotsView(bounds);return false}catch{return true}},input),true);
   await native('document.getElementById("external").click()');await page.getByText('example.com에서 외부 페이지를 열려고 합니다.',{exact:true}).waitFor();assert.equal(await app.evaluate(()=>globalThis.dotsExternal),undefined);await page.getByRole('button',{name:'외부 브라우저에서 열기',exact:true}).click();await expect.poll(()=>app.evaluate(()=>globalThis.dotsExternal),{timeout:10000}).toBe('https://example.com/dots-fixture');assert.equal(await native('document.querySelector("h1").textContent'),'Dots 모의 공식 화면');
-  // root 상태에 없는 대화 상자와 메뉴도 MutationObserver가 가려야 한다.
-  const dialogStart=await page.evaluate(()=>{const start=Date.now(),dialog=document.createElement('div');dialog.id='dots-test-dialog';dialog.setAttribute('role','dialog');dialog.style.cssText='position:fixed;left:200px;top:120px;width:300px;height:200px;z-index:99999;background:white';dialog.innerHTML='<input aria-label="합성 모달 입력">';document.body.append(dialog);dialog.querySelector('input').focus();return start;});await modalDetached('대화 상자',dialogStart);await waitForDots({visible:false});await page.evaluate(()=>document.getElementById('dots-test-dialog').remove());await waitForDots({visible:true});await waitForAttached(1);
-  const menuStart=await page.evaluate(()=>{const start=Date.now(),menu=document.createElement('div');menu.className='flow-context-menu';menu.id='dots-test-menu';menu.style.cssText='position:fixed;width:180px;height:120px;left:200px;top:150px;background:white;z-index:99999';document.body.append(menu);return start;});await modalDetached('메뉴',menuStart);await waitForDots({visible:false});await page.evaluate(()=>document.getElementById('dots-test-menu').remove());await waitForDots({visible:true});
-  await page.locator('.settings-button').click();await page.getByRole('dialog',{name:'설정',exact:true}).waitFor();await waitForDots({visible:false});await waitForAttached(0);for(let i=0;i<8;i++){await page.keyboard.press('Tab');assert(await page.evaluate(()=>!!document.activeElement?.closest('[role="dialog"]')));}await page.getByRole('button',{name:'설정 닫기',exact:true}).click();await waitForDots({visible:true});assert((await native('document.cookie')).includes(marker));
+  // Only a surface sharing the host's rectangle may detach the view.
+  const dialogStart=await page.evaluate(()=>{
+   const start=Date.now(),dialog=document.createElement('div');dialog.id='dots-test-dialog';dialog.setAttribute('role','dialog');
+   dialog.style.cssText='position:fixed;left:104px;top:120px;width:200px;height:160px;z-index:99999;background:white';
+   dialog.innerHTML='<input aria-label="합성 모달 입력">';document.body.append(dialog);dialog.querySelector('input').focus();return start;
+  });
+  await page.waitForFunction(start=>Date.now()-start>300,dialogStart);await waitForAttached(1);
+  const overlapStart=await page.evaluate(()=>{
+   const bounds=document.querySelector('.dots-native-host').getBoundingClientRect(),style=document.getElementById('dots-test-dialog').style;
+   style.left=bounds.left+12+'px';style.top=bounds.top+12+'px';return Date.now();
+  });
+  await modalDetached('겹치는 대화 상자',overlapStart);await waitForDots({visible:false});await page.evaluate(()=>document.getElementById('dots-test-dialog').remove());await waitForDots({visible:true});await waitForAttached(1);
+  const menuStart=await page.evaluate(()=>{
+   const bounds=document.querySelector('.dots-native-host').getBoundingClientRect(),menu=document.createElement('div');menu.className='flow-context-menu';menu.id='dots-test-menu';
+   menu.style.cssText=`position:fixed;width:180px;height:120px;left:${bounds.left+12}px;top:${bounds.top+12}px;background:white;z-index:99999`;
+   document.body.append(menu);return Date.now();
+  });
+  await modalDetached('겹치는 메뉴',menuStart);await waitForDots({visible:false});await page.evaluate(()=>document.getElementById('dots-test-menu').remove());await waitForDots({visible:true});
+  await page.locator('.settings-button').click();
+  const settings=page.getByRole('dialog',{name:'설정',exact:true});
+  await settings.waitFor();await checkDialogPosition(settings);
+  for(let i=0;i<8;i++){await page.keyboard.press('Tab');assert(await page.evaluate(()=>!!document.activeElement?.closest('[role="dialog"]')));}
+  await settings.getByRole('button',{name:'설정 닫기',exact:true}).click();await waitForDots({visible:true});assert((await native('document.cookie')).includes(marker));
   await page.locator('.dock-scope-tabs').getByRole('button',{name:'일반',exact:true}).click();await waitForDots({visible:false});await waitForAttached(0);await open();assert((await native('document.cookie')).includes(marker));assert.equal(await page.locator('.dots-caption').count(),0);proof.introAcknowledgementPersists=true;
   const localId=await page.evaluate(()=>window.flowrium.openGeneralAssistant().then(s=>s.id));
   const initialSessions=await page.evaluate(()=>window.flowrium.bootstrap().then(s=>s.sessions.length));

@@ -12,7 +12,7 @@ function validateQueue(items=[]) {
       !['plan','build','review'].includes(q.mode)||!['queued','sending','sent','cancelled'].includes(q.status)||
       !Number.isFinite(Date.parse(q.createdAt))||typeof q.owner!=='string'||q.owner.length>200||
       (q.model!=null&&(typeof q.model!=='string'||q.model.length>300))||
-      (q.effort!==undefined&&!['none','minimal','low','medium','high','xhigh','max','ultra'].includes(q.effort))) throw Error('저장된 대기 지시 형식이 올바르지 않습니다.');
+      (q.effort!==undefined&&!require('./mobile/model-display.js').validReasoningEffort(q.effort))) throw Error('저장된 대기 지시 형식이 올바르지 않습니다.');
     if(q.requestSourceId!==undefined&&!UUID.test(q.requestSourceId))throw Error('대기 요청의 원문 식별자를 확인해 주세요.');
     if(q.branchSessionId!==undefined&&(!UUID.test(q.branchSessionId)||q.nativeDelivery||!q.waitingForWriter))
       throw Error('대기 요청이 이동한 분기 대화를 확인해 주세요.');

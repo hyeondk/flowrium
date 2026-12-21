@@ -8,6 +8,7 @@ const effortNames = Object.freeze({
   xhigh: '매우 깊이 있게 (XHigh)',
   max: '최대 깊이 (Max)',
   ultra: '가장 깊이 있게 (Ultra)',
+  persistent: '장시간 작업 (Persistent)',
 });
 
 function suffixName(value) {
@@ -35,9 +36,25 @@ export function effortDisplayName(effort) {
 
 export const effortLabels = effortNames;
 
+export function effortShortName(effort) {
+  if (!effort) return '';
+  if (Object.hasOwn(effortNames, effort)) return effortNames[effort].match(/\(([^()]+)\)$/)[1];
+  return effort[0].toUpperCase() + effort.slice(1);
+}
+
+export function validReasoningEffort(value) {
+  return typeof value === 'string' && value.length <= 48 && value.trim() === value &&
+    /^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$/.test(value) && value !== 'lowest-supported';
+}
+
 export function reasoningEffortOptions(model) {
-  // Missing capability metadata must not invent options for a model.
-  return Array.isArray(model?.supportedReasoningEfforts)
-    ? model.supportedReasoningEfforts.filter(row => typeof row?.reasoningEffort === 'string' && row.reasoningEffort).map(row => ({...row}))
-    : [];
+  if (!Array.isArray(model?.supportedReasoningEfforts)) return [];
+  const choices = new Map();
+  for (const row of model.supportedReasoningEfforts) {
+    if (!validReasoningEffort(row?.reasoningEffort) || choices.has(row.reasoningEffort)) continue;
+    const option = {reasoningEffort:row.reasoningEffort};
+    if (typeof row.description === 'string') option.description = row.description.slice(0, 500);
+    choices.set(row.reasoningEffort, option);
+  }
+  return [...choices.values()];
 }

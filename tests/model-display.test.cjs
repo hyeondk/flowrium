@@ -29,16 +29,24 @@ test('서버의 별도 모델 이름과 알 수 없는 식별자를 임의로 �
 });
 
 test('추론 강도는 한국어 설명과 대응하는 실제 영어 값으로 표시한다', () => {
-  const labels = {none: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max', ultra: 'Ultra'};
+  const labels = {none: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max', ultra: 'Ultra', persistent: 'Persistent'};
   for (const [id, english] of Object.entries(labels)) {
     assert.match(effortDisplayName(id), /[가-힣]/);
     assert.ok(effortDisplayName(id).endsWith(`(${english})`));
     assert.equal(effortLabels[id], effortDisplayName(id));
+    assert.equal(mobile.effortShortName(id), english);
     assert.doesNotMatch(effortDisplayName(id), /Instant|Pro/);
   }
   assert.equal(effortDisplayName('future-effort'), '서버 제공 값 (future-effort)');
   assert.equal(effortDisplayName('constructor'), '서버 제공 값 (constructor)');
   assert.equal(effortDisplayName(''), '');
+});
+
+test('새 수준의 런타임 값은 유지하고 손상된 값과 내부 요청 표식은 제외한다', () => {
+  const model={supportedReasoningEfforts:[{reasoningEffort:'persistent'}, {reasoningEffort:'future-effort'},
+    {reasoningEffort:'future-effort'}, {reasoningEffort:'lowest-supported'}, {reasoningEffort:'invalid\n'}, null]};
+  assert.deepEqual(effortOptions(model),[{reasoningEffort:'persistent'}, {reasoningEffort:'future-effort'}]);
+  assert.equal(mobile.effortShortName('future-effort'),'Future-effort');
 });
 
 test('추론 선택지는 모델이 실제 제공한 항목만 반환하고 원본을 보존한다', () => {

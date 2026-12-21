@@ -9,6 +9,7 @@ import {attachComposerMarkdown} from './composer-markdown.js';
 import {attachmentDisplayText} from './attachment-text.js';
 import {messageBody,groupMobileHistory,progressButton,clearProgressChoices} from './chat-reader.js';
 import {chatClock} from './chat-clock.js';
+import {codexDisplayName} from './codex-appearance.js';
 import {installDatePicker} from './date-picker.js';
 import {installKeyboardFocus} from './keyboard-focus.js';
 import {settingsGuides,isHomeScreenApp} from './install.js';
@@ -16,7 +17,7 @@ import {openPairingScanner} from './pairing-qr.js';
 import {mobileUpdateSection, resetUpdate, resumeUpdateSettings} from './mobile-update.js';
 import {confirmationButton, reconcileConfirmation} from './confirmation.js';
 import {QUESTION_DECISION_NOTICE} from './decision-notice.js';
-import {modelDisplayName,effortDisplayName,reasoningEffortOptions} from './model-display.js';
+import {modelDisplayName,effortDisplayName,effortShortName,reasoningEffortOptions} from './model-display.js';
 import {createMobileLoading,updateMobileLoading} from './mobile-loading.js';
 import {addActionIcon,emphasizeAction} from './mobile-action.js';
 import {categoryColor,categoryInk,categoryKey} from './project-color.js';
@@ -470,6 +471,11 @@ function clearPrivateState(nextGate) {
   }
   render();
 }
+function updateMobileAnswerProgress(element, progress) {
+  if (!element || !progress || !Number.isFinite(progress.percent)) return;
+  const label=progress.writing?'답변 작성 중':progress.paused?'확인 대기':'예상 진행률';
+  element.textContent=`${label} (${progress.percent.toFixed(1)}%) / ${progress.estimate}`;
+}
 async function poll() {
   if (polling || !key || document.hidden) return;
   polling = true;
@@ -490,7 +496,7 @@ async function poll() {
     );
     for (const id of questionDrafts.keys())
       if (!openQuestions.has(id)) questionDrafts.delete(id);
-    const fresh = JSON.stringify(next);
+    const fresh = JSON.stringify(next,(field,value)=>field==='answerProgress'&&value?{...value,percent:undefined}:value);
     const changed = gate || fresh !== signature;
     if (Boolean(next.settings?.claudeEnabled) !== Boolean(data?.settings?.claudeEnabled)) {
       chatCatalog=mobileSettings=undefined;
@@ -513,6 +519,7 @@ async function poll() {
       void loadChatModels();
       void loadQueue();
       const current = session(selectedSession);
+      if (!changed) updateMobileAnswerProgress(content.querySelector('.mobile-chat-answer-progress'),current?.answerProgress);
       if (!current) go("projects");
       else if (!historyError && !historyIsCurrent(current,historyPage))
         void loadMessages();
@@ -1491,12 +1498,11 @@ function chatModelPicker(s){
   if(effortSupported&&available.length){
     const preferred=claude?data.settings.claudeEffort:data.settings.effort;
     const inheritedEffort=available.some(row=>row.reasoningEffort===preferred)?preferred:selectedModel.defaultReasoningEffort;
-    const shortName=id=>effortDisplayName(id).match(/\(([^()]+)\)$/)?.[1]||id;
     const effort=select([['','Default'],
-      ...available.map(row=>[row.reasoningEffort,shortName(row.reasoningEffort)])],preferences?.effort||'');
+      ...available.map(row=>[row.reasoningEffort,effortShortName(row.reasoningEffort)])],preferences?.effort||'');
     effort.disabled=busy||Boolean(s.scope)||(claude&&!data.settings.claudeEnabled);
     effort.addEventListener('change',()=>change({provider,model:picker.value,effort:effort.value}));
-    addPicker('이 채팅의 추론 수준',effort,'effort',inheritedEffort?shortName(inheritedEffort):'');
+    addPicker('이 채팅의 추론 수준',effort,'effort',effortShortName(inheritedEffort));
   }
   return group;
 }
@@ -1632,8 +1638,20 @@ function chat(root) {
     if(m.role==='assistant'){
       const claude=m.provider==='claude';
       const author=node('div',undefined,'mobile-message-author');
+      const appearance=data.settings.codexAppearance;
       block.dataset.provider=claude?'claude':'codex';
-      author.append(node('strong',claude?'Claude':'Codex'));block.append(author);
+      const avatar=node('span',undefined,'mobile-author-avatar');
+      avatar.setAttribute('aria-hidden','true');
+      if(!claude&&appearance&&appearance.avatar!=='codex'&&appearance.avatar!=='image'){
+        const character=node('span',undefined,'codex-character');
+        character.dataset.character=appearance.avatar;avatar.append(character);
+      }else{
+        const icon=node('img'),customImage=!claude&&appearance?.avatar==='image'?appearance.image:undefined;
+        icon.src=claude?'/claude.svg':customImage||'/chatgpt.svg';icon.alt='';
+        if(customImage){icon.className='codex-avatar';icon.dataset.customImage='true';}
+        avatar.append(icon);
+      }
+      author.append(avatar,node('strong',claude?'Claude':codexDisplayName(appearance)));block.append(author);
     }else if(m.role==='user')block.setAttribute('aria-label','내 메시지');
     if(clock){
       const time=node('time');
@@ -1886,12 +1904,18 @@ function chat(root) {
   const toolbar=node('div',undefined,'mobile-chat-toolbar'),attach=attachmentComposer(layoutForm,form,s,listener);
   toolbar.append(attach,options);
   const otherStops=[...stopControls].filter(([engine])=>engine!==provider);
-  if(runningServices.length){
+  if(runningServices.length||s.answerProgress){
     const live=node('div',undefined,'mobile-chat-live'), status=node('p',undefined,'mobile-chat-live-copy');
     const names=runningServices.map(engine=>engine==='claude'?'Claude':engine==='codex'?'Codex':'').filter(Boolean);
     status.setAttribute('aria-live','polite');
-    status.append(node('strong',names.length?names.join(' / ')+' 작업 중':'작업 중'));
-    if(s.activity)status.append(node('span',s.activity));
+    status.append(node('strong',s.answerProgress?.paused?'확인 대기':names.length?names.join(' / ')+' 작업 중':'작업 중'));
+    if(s.activity&&!s.answerProgress?.writing)status.append(node('span',s.activity));
+    if(s.answerProgress){
+      const progress=node('small',undefined,'mobile-chat-answer-progress');
+      progress.setAttribute('aria-live','off');
+      updateMobileAnswerProgress(progress,s.answerProgress);
+      status.append(progress);
+    }
     live.append(status,...otherStops.map(([,button])=>button));dock.append(live);
   }
   if(waits){
@@ -2323,7 +2347,8 @@ function assistantPage(root){
     if(!visible.length)root.append(node('p','확인할 결정이 없습니다.','hint'));
     for(const p of visible){const card=node('section',undefined,'box');card.append(node('h2',p.title),node('p',p.body,'body'),node('small',p.status));if(p.preview)card.append(node('p',[p.preview.action,p.preview.calendarName,p.preview.event?.title,p.preview.event?.at].filter(Boolean).join(' / '),'hint'));
       if(p.status==='pending'){const check=node('input');check.type='checkbox';check.checked=selectedProposals.has(p.id);check.addEventListener('change',()=>{if(check.checked)selectedProposals.set(p.id,p.revision);else selectedProposals.delete(p.id);updateSelection();});card.append(label(p.title+' 선택',check));const buttons=node('div',undefined,'actions');for(const [title,act]of [['승인','approve'],['거절','reject'],['숨기기','hide']])buttons.append(action(title,()=>workflowDo({action:act,id:p.id,revision:p.revision})));buttons.append(action('한 시간 뒤 확인',()=>workflowDo({action:'snooze',id:p.id,revision:p.revision,minutes:60})));card.append(buttons)}if(p.result)card.append(node('p',p.result,'body'));root.append(card)}
-    const events=node('section',undefined,'box');events.append(node('h2','최근 알림'));
+    const events=node('section',undefined,'box');
+    events.append(node('h2','최근 알림'),node('p','받은 알림은 7일 후 자동으로 삭제됩니다.','hint'));
     for(const n of workflowData.notifications.slice(0,40)){
       const line=node('article',undefined,'mobile-notification-card'),buttons=node('div',undefined,'mobile-notification-actions');
       line.dataset.notificationKind=n.kind;

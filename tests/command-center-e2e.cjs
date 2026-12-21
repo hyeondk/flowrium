@@ -53,6 +53,27 @@ async function run() {
       return { top: frame.top, inputTop: input.top, inputLeft: input.left, iconRight: icon.right };
     });
     await expect.poll(async () => (await metrics()).inputLeft - (await metrics()).iconRight).toBeGreaterThan(5);
+    const appearance = () => input.evaluate(node => {
+      const field = getComputedStyle(node), frame = getComputedStyle(node.closest('.command-input'));
+      const scrim = getComputedStyle(node.closest('.command-scrim'));
+      return { border: parseFloat(field.borderTopWidth), frame: parseFloat(frame.borderTopWidth),
+        shadow: field.boxShadow, overlay: scrim.backgroundColor, blur: scrim.backdropFilter };
+    });
+    for (const focused of [true, false]) {
+      if (focused) await input.focus();
+      else await scope('전체 범위').focus();
+      const current = await appearance();
+      assert(current.border === 0 && current.frame > 0 && current.shadow === 'none', JSON.stringify(current));
+      assert(parseFloat(current.overlay.split(',').at(-1)) < .4 && current.blur === 'blur(6px)', JSON.stringify(current));
+    }
+    const priorTheme = await page.evaluate(() => {
+      const currentTheme = document.documentElement.dataset.theme;
+      document.documentElement.dataset.theme = 'dark';
+      return currentTheme;
+    });
+    const dark = await appearance();
+    assert(dark.border === 0 && dark.frame > 0 && parseFloat(dark.overlay.split(',').at(-1)) < .4, JSON.stringify(dark));
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, priorTheme);
     await dialog.evaluate(node => node.getAnimations().forEach(animation => animation.finish()));
     const initial = await metrics();
     await input.fill('정');

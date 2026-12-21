@@ -51,12 +51,16 @@
 }
 body {
   margin: 0;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 button,
 input,
 textarea,
 select {
   font: inherit;
+  word-break: inherit;
+  overflow-wrap: inherit;
 }
 button,
 a,
@@ -98,8 +102,6 @@ h1,
 h2,
 h3,
 h4 {
-  word-break: keep-all;
-  overflow-wrap: normal;
   margin: 0;
 }
 p {
@@ -562,7 +564,6 @@ kbd {
   margin-top: 3px;
 }
 .project-banner.ready p {
-  word-break: break-all;
   line-height: 1.5;
 }
 .project-banner .button {
@@ -1353,7 +1354,7 @@ kbd {
 .markdown a {
   color: var(--accent);
   text-underline-offset: 3px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .markdown blockquote {
   border-left: 2px solid var(--accent);
@@ -1427,8 +1428,7 @@ kbd {
   white-space: pre-wrap;
   max-height: 160px;
   overflow: auto;
-  overflow-wrap: anywhere;
-  word-break: normal;
+  overflow-wrap: break-word;
 }
 .approval-card > div:last-child {
   display: flex;
@@ -1569,7 +1569,7 @@ kbd {
 .path-note {
   font-size: 9px;
   color: var(--dim);
-  word-break: break-all;
+  overflow-wrap: anywhere;
   line-height: 1.7;
   margin-top: 10px;
 }
@@ -1581,7 +1581,7 @@ kbd {
   color: var(--danger) !important;
   font-size: 10px !important;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .appearance {
   display: flex;
@@ -2240,7 +2240,7 @@ kbd {
   text-align: right;
   margin: 0;
   color: var(--text);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   word-break: keep-all;
 }
 .project-facts dt {
@@ -2271,8 +2271,6 @@ kbd {
   font-size: 11px;
 }
 .approval-card p {
-  word-break: keep-all;
-  overflow-wrap: normal;
   overflow-x: auto;
 }
 .markdown {
@@ -2299,16 +2297,11 @@ kbd {
 .toast {
   background: var(--bg);
 }
-.project-banner.ready p,
-.path-note {
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
 .welcome-content + .composer-area {
   margin-top: 0;
 }
 .message-body {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 @media (max-width: 480px) {
   .workflow-cards {

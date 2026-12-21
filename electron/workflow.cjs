@@ -10,6 +10,7 @@ const {newer}=require('./version.cjs');
 const workClose=require('./work-close.cjs');
 const {pullWatchInterval,pullRequestUrl,savedPullWatch,watchSummary}=require('./pull-watch.cjs');
 const run = promisify(execFile);
+const notificationLifetime = 7 * 24 * 60 * 60 * 1000;
 const copy = value => structuredClone(value);
 const invalid = () => new Error("업무 연결과 알림 요청의 형식을 확인해 주세요.");
 const stale = () => new Error("업무 연결 기록이나 계정이 바뀌었습니다. 최신 목록을 열고 다시 시도해 주세요.");
@@ -20,6 +21,9 @@ function text(value, max = 12000, optional = false) {
 }
 function id(value){if(!UUID.test(value))throw invalid();return value;}
 function integer(value,min,max){if(!Number.isSafeInteger(value)||value<min||value>max)throw invalid();return value;}
+function dismissedKeys(removed,previous){
+  return [...new Set([...removed.flatMap(n=>n.eventKey?[n.eventKey]:[]),...(previous||[])])].slice(0,2000);
+}
 function preferences(input,current={}){
   const next={enabled:false,aiReports:true,github:false,mail:false,intervalMinutes:60,startHour:9,endHour:18,
     weekdays:[1,2,3,4,5],timezone:"Asia/Seoul",projectId:null,...current};
@@ -231,8 +235,20 @@ class WorkflowRuntime {
     try{await this.saveWorkClose(next);}catch(error){this.record.notifications=notifications;throw error;}
     return workClose.resumeView(next.current);
   }
+  async expireNotifications(now=this.now()){
+    const previous=this.record.notifications,cutoff=now-notificationLifetime;
+    const expired=previous.filter(n=>Date.parse(n.createdAt)<=cutoff);
+    if(!expired.length)return;
+    const ids=new Set(expired.map(n=>n.id)),dismissed=this.record.dismissedNotificationKeys;
+    this.record.notifications=previous.filter(n=>!ids.has(n.id));
+    this.record.dismissedNotificationKeys=dismissedKeys(expired,dismissed);
+    try{await this.save();}catch(error){
+      this.record.notifications=previous;this.record.dismissedNotificationKeys=dismissed;
+      throw error;
+    }
+  }
   async state(){
-    return this.serial(async()=>{this.ready();await this.syncUpdateNotice();const record=copy(this.record);delete record.dismissedNotificationKeys;delete record.latestUpdateNotified;delete record.workClose;delete record.pullWatch;
+    return this.serial(async()=>{this.ready();await this.expireNotifications();await this.syncUpdateNotice();const record=copy(this.record);delete record.dismissedNotificationKeys;delete record.latestUpdateNotified;delete record.workClose;delete record.pullWatch;
       const batch=this.record.workClose?.current;
       const resume=this.canReadWorkClose()?workClose.resumeView(batch):undefined;
       return{...record,...(resume&&{workClose:{...resume,returnPending:!batch.returnedAt}}),
@@ -553,7 +569,7 @@ class WorkflowRuntime {
           if(!removed.length)return true;
           const previous=this.record.notifications, dismissed=this.record.dismissedNotificationKeys;
           this.record.notifications=previous.filter(n=>!wanted.has(n.id));
-          this.record.dismissedNotificationKeys=[...new Set([...removed.flatMap(n=>n.eventKey?[n.eventKey]:[]),...(dismissed||[])])].slice(0,2000);
+          this.record.dismissedNotificationKeys=dismissedKeys(removed,dismissed);
           try{await this.save();}catch(error){
             this.record.notifications=previous;this.record.dismissedNotificationKeys=dismissed;
             throw error;
@@ -766,6 +782,7 @@ class WorkflowRuntime {
     this.tickRunning=true;
     try{await this.serial(async()=>{
       this.ready();const now=this.now();let changed=false;
+      await this.expireNotifications(now);
       for(const reminder of this.record.reminders){
         if(reminder.cancelled||reminder.nextAt>now||(!reminder.repeatDays&&reminder.firedAt))continue;
         this.notification("reminder","예약 알림",reminder.text,null,"예약");reminder.firedAt=this.stamp();

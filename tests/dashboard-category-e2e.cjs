@@ -95,6 +95,7 @@ async function main() {
       await fs.mkdir(folder);
       const project = await store.addProject(folder);
       if(name==='겨울 지도')await details.updateProjectDetails(project.id,null,{action:'category',category:'현장 조사'});
+      if(name==='독서 모임')await details.updateProjectDetails(project.id,null,{action:'details',owner:'이도윤',goal:'하반기 북클럽',dueDate:''});
       await store.createSession(project.id,{title:name+' 초안'});
     }
     const env = {...process.env, FLOWRIUM_USER_DATA:profile, CODEX_HOME:path.join(temp,'codex')};
@@ -134,10 +135,15 @@ async function main() {
     const headerGeometry = await cards.locator('.pf-project-card').evaluateAll(nodes=>nodes.map(card=>{
       const phase=card.querySelector('.pf-project-phase');
       const gear=card.querySelector('.pf-project-settings');
+      const folder=card.querySelector('.pf-project-symbol');
+      const arrow=card.querySelector('.pf-project-card-foot svg');
+      const bounds=card.getBoundingClientRect();
       const center=node=>{const box=node.getBoundingClientRect();return box.y+box.height/2;};
-      return [Math.abs(center(phase)-center(gear)),Number(getComputedStyle(phase).fontWeight)];
+      const centerX=node=>{const box=node.getBoundingClientRect();return box.x+box.width/2;};
+      return [Math.abs(center(phase)-center(gear)),Number(getComputedStyle(phase).fontWeight),
+        Math.abs(centerX(arrow)-centerX(gear)),Math.abs(centerX(folder)+centerX(gear)-bounds.left-bounds.right)];
     }));
-    assert(headerGeometry.every(([offset,weight])=>offset<.5&&weight>=700),JSON.stringify(headerGeometry));
+    assert(headerGeometry.every(([offset,weight,column,mirrored])=>offset<.5&&weight>=700&&column<1&&mirrored<1),JSON.stringify(headerGeometry));
     assert.deepEqual(await page.locator('.dashboard-heading-actions > button').evaluateAll(nodes=>
       [nodes.map(node=>node.offsetHeight), getComputedStyle(nodes[0].parentElement).columnGap]),
       [[36,36],'8px']);
@@ -158,6 +164,19 @@ async function main() {
     assert.equal(await search.evaluate(n=>getComputedStyle(n).boxShadow),'none');
     assert.equal(await search.evaluate(n=>getComputedStyle(n.parentElement).boxShadow),'none');
     await search.fill('산책');assert.equal(await entries.count(),1);
+    assert.equal(await entries.locator('mark').textContent(),'산책');
+    await search.fill('산챙 안내서');
+    assert.equal(await entries.count(),1);
+    assert.match(await entries.first().textContent(),/산책 안내서/);
+    await page.getByRole('region',{name:'비슷한 검색어'}).getByRole('button',{name:'산책 안내서',exact:true}).click();
+    assert.equal(await entries.locator('mark').textContent(),'산책 안내서');
+    await search.fill('이도윤');assert.equal(await entries.count(),1);
+    assert.equal(await entries.locator('mark').textContent(),'이도윤');
+    assert.match(await entries.first().textContent(),/하반기 북클럽/);
+    await search.fill('하반기');assert.equal(await entries.count(),1);
+    assert.equal(await entries.locator('mark').textContent(),'하반기');
+    await search.fill('아무말그대로');assert.equal(await entries.count(),0);
+    await page.getByText('검색 결과가 없습니다. 다른 검색어를 입력해 보세요.',{exact:true}).waitFor();
     await search.fill('');
     await page.getByRole('button',{name:'새 프로젝트',exact:true}).click();
     const scaffold=page.getByRole('checkbox',{name:'규칙과 디자인, 회의록 폴더 만들기'});

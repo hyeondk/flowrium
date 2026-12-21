@@ -1,13 +1,15 @@
 import {useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Ref} from 'react';
 import {Activity, ChevronDown, CircleHelp, FileText, Globe, Pencil, Search, ShieldCheck, Terminal, UsersRound} from 'lucide-react';
-import type {Message, WorkStep} from '../shared/types';
-import {estimateAnswer, expectedAnswerPercent, observeAnswerWork} from '../shared/answer-progress';
+import type {AIProvider, Message, WorkStep} from '../shared/types';
+import {answerEstimateLabel, estimateAnswer, expectedAnswerPercent, observeAnswerWork} from '../shared/answer-progress';
+import {codexDisplayName, type CodexAppearance} from '../electron/mobile/codex-appearance.js';
+import {CodexAvatar} from './CodexAppearance';
 import {workDuration} from '../electron/mobile/work-time.js';
 import {activityText, agentActivityText, describeActivity, sameWorkActivity} from '../electron/mobile/work-activity.js';
 import {ChatAttachmentList} from './ChatAttachments';
 import MessageContent from './MessageContent';
 import {messagePreview} from './message-content';
-import codexAvatar from '../electron/mobile/chatgpt.svg?no-inline';
+import claudeAvatar from '../electron/mobile/claude.svg?no-inline';
 
 type Record = {message:Message;step?:WorkStep} | {step:WorkStep;message?:Message};
 type Progress = {key:string; records:Record[]; turnId?:string; startedAt?:string; endedAt?:string};
@@ -257,8 +259,9 @@ export function LiveWorkTimeline({progress}:{progress?:Progress}) {
   </section>;
 }
 
-export function AnswerProgress({active,progress,finished,messages,streamedLength,paused}:{
-  active:boolean; progress?:Progress; finished:boolean; messages:Message[]; streamedLength?:number; paused:boolean;
+export function AnswerProgress({active,progress,finished,writing,messages,streamedLength,paused,appearance,provider='codex'}:{
+  active:boolean; progress?:Progress; finished:boolean; writing:boolean; messages:Message[]; streamedLength?:number; paused:boolean;
+  appearance?:CodexAppearance; provider?:AIProvider;
 }) {
   const [percent,setPercent]=useState(0);
   const [observed,setObserved]=useState(false);
@@ -270,6 +273,7 @@ export function AnswerProgress({active,progress,finished,messages,streamedLength
   useLayoutEffect(()=>{
     if(!active || finished)return;
     setObserved(true);
+    if(writing&&!paused)return;
     const time=clock.current, now=Date.now(), start=Date.parse(progress?.startedAt||'');
     time.started=Math.min(time.started||now,Number.isFinite(start)?start:now);
     if(paused){
@@ -290,23 +294,24 @@ export function AnswerProgress({active,progress,finished,messages,streamedLength
     update();
     const timer=window.setInterval(update,100);
     return ()=>window.clearInterval(timer);
-  },[active,progress?.startedAt,estimate,work,finished,paused,streamedLength]);
+  },[active,progress?.startedAt,estimate,work,finished,writing,paused,streamedLength]);
   useEffect(()=>{
     if(!completing)return;
     const timer=window.setTimeout(()=>setDismissed(true),850);
     return ()=>window.clearTimeout(timer);
   },[completing]);
   if ((!active || finished) && !completing) return null;
-  const shown=completing?100:percent;
+  const shown=completing||writing&&!paused?100:percent;
+  const label=completing?'답변 작성 완료':paused?'확인을 기다리고 있습니다.':writing?'답변 작성 중입니다.':'작업 중입니다.';
   return <article className="message assistant chat-live-response"><div className="message-body">
     {!completing && <div className="message-meta"><span className="message-avatar assistant">
-      <img className="codex-avatar" src={codexAvatar} width="24" height="24" alt="" draggable={false}/>
-    </span><strong>Codex</strong></div>}
+      {provider==='claude'?<img className="claude-avatar" src={claudeAvatar} width="24" height="24" alt="" draggable={false}/>:<CodexAvatar value={appearance}/>}
+    </span><strong>{provider==='claude'?'Claude':codexDisplayName(appearance)}</strong></div>}
     <div className="message-bubble">
-      <div className="answer-progress" aria-label={completing?'답변 작성 완료':'답변 작성 중 / 예상 진행률'} data-complete={completing}>
+      <div className="answer-progress" aria-label={label} data-complete={completing}>
         <span className="status-dot online" aria-hidden="true"/>
-        <span>{completing?'답변 작성 완료':paused?'확인을 기다리고 있습니다.':'답변 작성 중입니다.'} ({shown.toFixed(1)}%)</span>
-        {!completing && <small title="이 대화의 처리 시간과 작업 단계를 바탕으로 예상한 값입니다.">예상</small>}
+        <span>{label} ({shown.toFixed(1)}%)</span>
+        {!completing && <small title="이 대화의 처리 시간과 요청을 바탕으로 예상한 값입니다.">{answerEstimateLabel(estimate.duration)}</small>}
       </div>
     </div>
   </div></article>;

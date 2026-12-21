@@ -102,7 +102,18 @@ async function main(){
     await openConversation(page,integrated.title);assert.equal(await editorValue(composer(page)),draft);
     await page.getByLabel("처리한 기록",{exact:true}).check();await proposal.getByRole("button",{name:"목록에서 숨기기",exact:true}).click();await page.getByLabel("숨긴 항목과 미룬 항목",{exact:true}).check();
     await proposal.getByRole("button",{name:"목록에 복원",exact:true}).click();
-    await page.getByRole("button",{name:/^알림 \d+$/}).click();await button("모두 읽음").click();await wait(d=>d.notifications.every(n=>n.readAt));
+    await page.getByRole("button",{name:/^알림 \d+$/}).click();
+    const centerNotice=page.locator('.workflow-hub .workflow-card').filter({hasText:resultNotice.title}).filter({hasText:resultNotice.body}).first();
+    await centerNotice.waitFor();
+    const noticeLayout=await centerNotice.evaluate(card=>{
+      const group=card.parentElement,description=card.querySelector('p'),groupStyle=getComputedStyle(group),cardStyle=getComputedStyle(card);
+      const width=node=>node.getBoundingClientRect().width;
+      return {radius:parseFloat(groupStyle.borderRadius),groupInsets:[groupStyle.paddingLeft,groupStyle.paddingRight,groupStyle.paddingTop,groupStyle.paddingBottom],cardInsets:[cardStyle.paddingLeft,cardStyle.paddingRight,cardStyle.paddingTop,cardStyle.paddingBottom],descriptionRatio:width(description)/width(card),height:card.getBoundingClientRect().height};
+    });
+    assert(noticeLayout.radius>=10&&new Set(noticeLayout.groupInsets).size===1&&parseFloat(noticeLayout.groupInsets[0])>=8,JSON.stringify(noticeLayout));
+    assert(new Set(noticeLayout.cardInsets).size===1&&parseFloat(noticeLayout.cardInsets[0])<=16&&noticeLayout.descriptionRatio>.8&&noticeLayout.height<140,JSON.stringify(noticeLayout));
+    await page.getByText('받은 알림은 7일 후 자동으로 삭제됩니다.',{exact:true}).waitFor();
+    await button("모두 읽음").click();await wait(d=>d.notifications.every(n=>n.readAt));
     popup=await integratedNotifications();
     await popup.getByRole('button',{name:'읽지 않은 알림',exact:true}).click();
     await popup.getByText('읽지 않은 알림이 없습니다.',{exact:true}).waitFor();
@@ -125,7 +136,7 @@ async function main(){
     exported.notes[0].body="가져오기 후 메모 본문";
     await page.getByLabel("기억 묶음 선택",{exact:true}).setInputFiles({name:"가져오기.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(exported))});
     await page.getByRole("heading",{name:"적용할 메모 선택",exact:true}).waitFor();await button("선택한 메모 가져오기").click();await page.getByRole("status").filter({hasText:"메모 1개를 적용"}).waitFor();
-    await page.locator(".memory-list button").filter({hasText:"보관할 기준"}).click();assert.equal(await page.getByLabel("지시와 메모",{exact:true}).inputValue(),"가져오기 후 메모 본문");
+    await page.locator(".memory-list button").filter({hasText:"보관할 기준"}).click();assert.equal(await editorValue(page.getByLabel("지시와 메모",{exact:true})),"가져오기 후 메모 본문");
     await button("기기 전체로 옮기기").click();await page.locator(".memory-list button").filter({hasText:"이 기기 전체"}).waitFor();
     await button("업무 센터").click();
     for(const width of [390,768,1280]){

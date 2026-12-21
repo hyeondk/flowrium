@@ -143,6 +143,7 @@
   word-break:keep-all;
 }
 .mobile-project-card-foot {flex:none;line-height:1.35}
+#content .mobile-project-card-foot > small {font-size:.8125rem;font-weight:700}
 .mobile-project-card-foot::after {
   content:"";
   width:7px;

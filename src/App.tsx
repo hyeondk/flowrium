@@ -6,8 +6,9 @@ import {isPendingQueuedInput, maxChatInput, nativeQueueNotice, writerWaitNotice}
 import {projectMode} from '../electron/mobile/project-mode.js';
 import {focusComposer} from '../electron/mobile/composer-markdown.js';
 import {useModelCatalog} from './useModelCatalog';
-import codexAvatar from "../electron/mobile/chatgpt.svg?no-inline";
 import claudeAvatar from "../electron/mobile/claude.svg?no-inline";
+import {CodexAppearanceSettings,CodexAvatar} from './CodexAppearance';
+import {codexDisplayName,type CodexAppearance} from '../electron/mobile/codex-appearance.js';
 import WorkflowHub from "./WorkflowHub";
 import CommandCenter, {openCommandCenter} from "./CommandCenter";
 import {isImeKey} from "./ime";
@@ -34,8 +35,8 @@ import MusicPanel from "./MusicPanel";
 import IntegrationPanel from "./IntegrationPanel";
 import RemotePanel from "./RemotePanel";
 import { VoiceSettings, VoiceComposer, SpeakMessageButton } from "./VoiceTools";
-import {effortOptions,effortLabels,effectiveEffort,supportedEffort} from "../shared/model-options";
-import {modelDisplayName} from '../shared/model-display';
+import {effortOptions,effectiveEffort,supportedEffort} from "../shared/model-options";
+import {effortDisplayName,modelDisplayName} from '../shared/model-display';
 import { ProjectCategorySettings } from "./ProjectCategorySettings";
 import { ProjectCategoryColors } from "./ProjectCategoryColors";
 import SettingsLayout,{SettingsGroup} from "./SettingsLayout";
@@ -233,17 +234,18 @@ export default function App() {
     {lockPresence.present&&<div ref={lockLayer} className="security-lock-layer" data-phase={lockPresence.phase} inert={!security.state.locked} aria-hidden={!security.state.locked}><LockScreen security={security} releasing={!security.state.locked}/></div>}
   </div>;
 }
-function externalActivity(state:'running'|'pending'):ExecutionActivity {
+function externalActivity(state:'running'|'pending', writingTurn?:string):ConversationActivity {
   return state==='running'
-    ? {source:'external',text:'',status:'Codex 앱에서 작업하고 있습니다.'}
+    ? {source:'external',text:'',status:'Codex 앱에서 작업하고 있습니다.',externalWritingTurn:writingTurn}
     : {unsettled:true,text:'',status:'Codex 앱의 작업 상태를 확인하고 있습니다.'};
 }
 
-type ProviderStream=Pick<ExecutionActivity,'text'|'status'|'streamingMessage'>;
+type ProviderStream=Pick<ExecutionActivity,'text'|'status'|'streamingMessage'> & {writingTurn?:string};
 type ConversationActivity=ExecutionActivity & {
   runningProviders?:AIProvider[];
   streams?:Partial<Record<AIProvider,ProviderStream>>;
   externalStatus?:'running'|'pending';
+  externalWritingTurn?:string;
 };
 
 function activityProvider(event:FlowriumEvent):AIProvider {
@@ -254,10 +256,12 @@ function recordProviderActivity(current:ConversationActivity|undefined,event:Flo
   const provider=activityProvider(event);
   const previous=current?.streams?.[provider];
   const stream:ProviderStream=event.type==='delta' ? {
+    ...previous,
     streamingMessage:event.streamingMessage,
     text:((previous?.streamingMessage?.id===event.streamingMessage?.id?previous?.text||'':'')+(event.text||'')).slice(0,2_000_000),
     status:'답변을 작성하고 있습니다',
-  } : { ...previous,text:previous?.text||'',status:event.text||'작업 중입니다' };
+  } : { ...previous,text:previous?.text||'',status:event.text||'작업 중입니다',
+    ...(event.answerWriting&&event.turnId&&{writingTurn:event.turnId}) };
   const externalStatus=current?.source==='external'?(current.unsettled?'pending':'running'):current?.externalStatus;
   const runningProviders=event.runningProviders??[...new Set([...(current?.runningProviders??[]),provider])];
   return { ...current,...stream, source:'local', unsettled:undefined, externalStatus, runningProviders,
@@ -428,7 +432,6 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
   const [deletionTarget,setDeletionTarget]=useState<DeleteTarget|null>(null),[trashOpen,setTrashOpen]=useState(false);
   const [itemMenu,setItemMenu]=useState<{x:number;y:number;target:DeleteTarget;trigger?:HTMLButtonElement}|null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [commandOpen, setCommandOpen] = useState(false);
   const [historyProject, setHistoryProject] = useState<Project>();
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historySaving, setHistorySaving] = useState(false);
@@ -530,6 +533,8 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
   const externalTypingId=!answerCompleted&&activity?.source==='external'&&workProgress?.turnId
     ? findLatestMessage(session?.messages,message=>message.role==='assistant'&&message.turnId===workProgress.turnId)?.id : undefined;
   const streams=useMemo(()=>activity?.source==='local'?Object.values(activity.streams??{}):[],[activity]);
+  const answerWriting=Boolean(workProgress?.turnId && (activity?.externalWritingTurn===workProgress.turnId ||
+    streams.some(stream=>stream.writingTurn===workProgress.turnId)));
   const typingIds=new Set(streams.flatMap(stream=>stream.streamingMessage?[stream.streamingMessage.id]:[]));
   if(externalTypingId)typingIds.add(externalTypingId);
   const displayMessages=useMemo(()=>{
@@ -679,7 +684,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
         if(value.externalActivity)setActivities(previous=>{
           const next={...previous};
           for(const [id,state] of Object.entries(value.externalActivity!)){
-            if(!changedActivity.has(id))next[id]=externalActivity(state);
+            if(!changedActivity.has(id))next[id]=externalActivity(state,value.externalAnswerWriting?.[id]);
           }
           return next;
         });
@@ -721,11 +726,14 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
         }:s)}));
         const id=event.sessionId;
         setActivities(previous=>{
+          const externalWritingTurn=event.answerWriting&&event.status==='running'?event.turnId:undefined;
           if(previous[id]?.source==='local'){
             const externalStatus=event.status==='running'||event.status==='pending'?event.status:undefined;
-            return previous[id].externalStatus===externalStatus?previous:{...previous,[id]:{...previous[id],externalStatus}};
+            const current=previous[id];
+            return current.externalStatus===externalStatus&&current.externalWritingTurn===externalWritingTurn
+              ?previous:{...previous,[id]:{...current,externalStatus,externalWritingTurn}};
           }
-          if(event.status==='running'||event.status==='pending')return {...previous,[id]:externalActivity(event.status)};
+          if(event.status==='running'||event.status==='pending')return {...previous,[id]:externalActivity(event.status,externalWritingTurn)};
           if(previous[id]?.source!=='external'&&!previous[id]?.unsettled)return previous;
           const next={...previous};delete next[id];return next;
         });
@@ -881,7 +889,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
             const streams={...previous.streams};delete streams[provider];
             const active=streams[remaining[0]];
             next[id]={...previous,text:active?.text||'',status:active?.status||'작업 중입니다',streamingMessage:active?.streamingMessage,runningProviders:remaining,streams};
-          } else if(previous?.externalStatus) next[id]=externalActivity(previous.externalStatus);
+          } else if(previous?.externalStatus) next[id]=externalActivity(previous.externalStatus,previous.externalWritingTurn);
           else delete next[id];
           return next;
         });
@@ -1509,6 +1517,15 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
     const clearEffort=metadata&&defaultEffort&&!supportedEffort(metadata,defaultEffort);
     void saveSettings({claudeModel:model,...(clearEffort&&{claudeEffort:undefined})});
   }
+  async function saveCodexAppearance(value:CodexAppearance) {
+    const request=++nextSettingsRequest.current;
+    settingsRequests.current.codexAppearance=request;
+    try {
+      const saved=api?await api.saveCodexAppearance(value):value;
+      if(settingsRequests.current.codexAppearance===request)
+        setData(previous=>({...previous,settings:{...previous.settings,codexAppearance:saved}}));
+    } catch(error) {fail(error);}
+  }
   async function saveSettings(patch: Partial<Bootstrap["settings"]>) {
     const request = ++nextSettingsRequest.current;
     const keys = Object.keys(patch) as (keyof Bootstrap["settings"])[];
@@ -1760,8 +1777,9 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
                           {(message.role!=="user"||message.delegated)&&<div className="message-meta">
                         <span className={`message-avatar ${message.role}`}>
                           {message.role === "assistant" ? (
-                            <img className={message.provider==='claude'?'claude-avatar':'codex-avatar'}
-                              src={message.provider==='claude'?claudeAvatar:codexAvatar} width="24" height="24" alt="" draggable={false}/>
+                            message.provider==='claude'
+                              ? <img className="claude-avatar" src={claudeAvatar} width="24" height="24" alt="" draggable={false}/>
+                              : <CodexAvatar value={data.settings.codexAppearance}/>
                           ) : message.role === "user" ? (
                             <UserRound size={16} aria-hidden="true" />
                           ) : (
@@ -1770,7 +1788,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
                         </span>
                             <strong>
                               {message.role === "assistant"
-                                ? providerNames[message.provider??'codex']
+                                ? message.provider==='claude'?providerNames.claude:codexDisplayName(data.settings.codexAppearance)
                                 : message.role === "user"
                                   ? (message.delegated ? "전달된 요청" : "나")
                                   : "작업 상태"}
@@ -1831,7 +1849,8 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
                       </article>
                     )}/>
                     <AnswerProgress key={session.id+':'+(workProgress?.key||'')} active={workActive} progress={workProgress}
-                      finished={answerCompleted} messages={session.messages} streamedLength={streamedLength} paused={sessionApprovals.length>0}/>
+                      finished={answerCompleted} writing={answerWriting} messages={session.messages} streamedLength={streamedLength} paused={sessionApprovals.length>0}
+                      appearance={data.settings.codexAppearance} provider={session.messages.find(message=>message.id===workProgress?.key)?.provider??runningProviders[0]}/>
                     {activity?.error && (
                       <div className="inline-error">{activity.error}</div>
                     )}
@@ -2080,7 +2099,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
         />
       )}
       <CommandCenter projects={data.projects} sessions={data.sessions} accountRevision={security.state.accountRevision}
-        categoryRevision={categoryRevision} onOpenChange={setCommandOpen} onProject={selectProject} onSession={selectSession}
+        categoryRevision={categoryRevision} onProject={selectProject} onSession={selectSession}
         onView={value=>{if(value==="settings")setSettingsOpen(true);else if(value==="music")setMusicOpen(true);else setView(value as View);}} onNew={()=>{void newSession();}}/>
       <WorkspaceSidebar categories={categories} current={reportDialog||view} mobileOpen={sidebarOpen} onClose={()=>setSidebarOpen(false)} projects={panelProjects} onProjectMove={navigation.move}
         selected={["overview","home","workspace","terminal"].includes(view)?projectId:undefined}
@@ -2348,7 +2367,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
         onClick={() => setDockOpen(true)}>
         <PanelRight size={16} aria-hidden="true"/><span>대화</span>
       </button>}
-      <ConversationDock provider={dockProvider} claudeEnabled={claudeEnabled} onProviderChange={setDockProviderOverride} revealQuestion={Boolean(focusQuestion)} canOpenDots={canOpenDots} onAssistant={()=>void openPersonalAssistant()} assistantNavigation={assistantNavigation} assistantContent={<DotsPanel onOpenLocalAssistant={()=>void openPersonalAssistant(false)} active={dockOpen} blocked={commandOpen||settingsOpen||historyOpen||musicOpen||attentionOpen||Boolean(workPopup)||Boolean(deletionTarget)||trashOpen||Boolean(reportDialog)||sidebarOpen||logoutOpen}/>} projectNavigation={projectNavigation} open={dockOpen} chatActive={chatActive} expanded={chatExpanded} onExpand={()=>setChatExpanded(v=>!v)} onClose={()=>setDockOpen(false)} onLeaveChat={()=>setChatActive(false)} projects={panelProjects} categories={categories} onProjectMove={navigation.move} sessions={data.sessions} projectId={projectId} sessionId={sessionId} tabIds={tabIds} onCloseTab={closeConversationTab} tabBusy={creatingConversation||submitting} activities={activities} requests={approvals} proposals={proposals} counts={activeCounts} filter={dockFilter} onFilter={setDockFilter} onOpen={selectSession} onProject={()=>{}} onCreate={(scope,id)=>void startDockConversation(scope,id)} onCreateProject={()=>setView('kickoff')} onSessionMenu={(event,s)=>itemContext(event,{kind:"session",id:s.id,name:s.title})} onProjectMenu={(event,p)=>itemContext(event,{kind:"project",id:p.id,name:p.name})} attentionCount={attentionState?.notifications.filter(n=>!n.readAt).length||0} onDecisions={openDecisions} busy={creatingConversation}>{renderChat()}</ConversationDock>
+      <ConversationDock provider={dockProvider} claudeEnabled={claudeEnabled} onProviderChange={setDockProviderOverride} revealQuestion={Boolean(focusQuestion)} canOpenDots={canOpenDots} onAssistant={()=>void openPersonalAssistant()} assistantNavigation={assistantNavigation} assistantContent={<DotsPanel onOpenLocalAssistant={()=>void openPersonalAssistant(false)} active={dockOpen} blocked={security.state.locked}/>} projectNavigation={projectNavigation} open={dockOpen} chatActive={chatActive} expanded={chatExpanded} onExpand={()=>setChatExpanded(v=>!v)} onClose={()=>setDockOpen(false)} onLeaveChat={()=>setChatActive(false)} projects={panelProjects} categories={categories} onProjectMove={navigation.move} sessions={data.sessions} projectId={projectId} sessionId={sessionId} tabIds={tabIds} onCloseTab={closeConversationTab} tabBusy={creatingConversation||submitting} activities={activities} requests={approvals} proposals={proposals} counts={activeCounts} filter={dockFilter} onFilter={setDockFilter} onOpen={selectSession} onProject={()=>{}} onCreate={(scope,id)=>void startDockConversation(scope,id)} onCreateProject={()=>setView('kickoff')} onSessionMenu={(event,s)=>itemContext(event,{kind:"session",id:s.id,name:s.title})} onProjectMenu={(event,p)=>itemContext(event,{kind:"project",id:p.id,name:p.name})} attentionCount={attentionState?.notifications.filter(n=>!n.readAt).length||0} onDecisions={openDecisions} busy={creatingConversation}>{renderChat()}</ConversationDock>
       <WorkActionPopup kind={workPopup} projects={data.projects.filter(p=>!archived[p.id])} initialProject={view==="overview"?projectId:undefined} onClose={()=>setWorkPopup(null)} onStart={async(record,text,options)=>{await sendWorkRequest(record,text,record.workflow?.kind?workKinds[record.workflow.kind].mode:"plan",options)}} onOpen={selectSession}/>
       <MotionOverlay open={Boolean(reportDialog)} onClose={()=>setReportDialog(undefined)} label={reportDialog==='pause'?'업무 마감':'주간업무보고'} className="report-overlay">
         {reportDialog&&<PortfolioReports key={reportDialog} kind={reportDialog} projects={data.projects.filter(p=>!archived[p.id])} sessions={projectOnlySessions} authenticated={connection.authenticated}
@@ -2710,7 +2729,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
                     }
                   >
                     <option value="" disabled={editedService==='codex'}>모델 기본값</option>
-                    {effortOptions(defaultMetadata).map(row=><option key={row.reasoningEffort} value={row.reasoningEffort}>{effortLabels[row.reasoningEffort]}</option>)}
+                    {effortOptions(defaultMetadata).map(row=><option key={row.reasoningEffort} value={row.reasoningEffort}>{effortDisplayName(row.reasoningEffort)}</option>)}
                   </select>
                 </label>
                 <div className="settings-compact-field">
@@ -2756,6 +2775,8 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
                   {([['blue','파랑'],['green','초록'],['purple','보라']] as const).map(([key,label])=><button type="button" key={key} aria-pressed={visibleAccent===key} className={visibleAccent===key?'selected':''} onClick={()=>saveSettings({accentColor:key})}><i data-swatch={key}/>{label}</button>)}
                 </div>
               </div>
+              <CodexAppearanceSettings value={data.settings.codexAppearance} onSave={saveCodexAppearance}
+                onOpenDots={()=>void api?.openExternal('dots-official').catch(fail)}/>
               <div className="settings-note">
                 <ShieldCheck size={17} />
                 <p>

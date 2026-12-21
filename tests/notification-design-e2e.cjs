@@ -88,6 +88,7 @@ async function run(){
   let popup=page.getByRole('region',{name:'알림',exact:true});
   assert.equal(await popup.getAttribute('aria-modal'),null);
   assert(await popup.evaluate(panel=>!panel.closest('.motion-overlay')));
+  await popup.getByText('받은 알림은 7일 후 자동으로 삭제됩니다.',{exact:true}).waitFor();
   await popup.locator('.attention-item p').first().waitFor();
   assert((await popup.locator('.attention-item p').allTextContents()).every(text=>Array.from(text).length<=70));
   const total=await popup.locator('.attention-item').count();
@@ -124,8 +125,35 @@ async function run(){
   await popup.getByRole('button',{name:'선택 삭제 (2)',exact:true}).click();
   for(const id of ids.slice(1))await row(id).waitFor({state:'detached'});
   assert((await page.evaluate(()=>window.flowrium.workflowState())).notifications.every(n=>!ids.includes(n.id)));
+  const fold=await popup.evaluate(panel=>new Promise(resolve=>{
+   const points=[],height=panel.getBoundingClientRect().height,start=performance.now();
+   panel.querySelector('button[aria-label="알림 닫기"]').click();
+   function sample(){
+    if(!panel.isConnected||performance.now()-start>800){resolve({height,points,removed:!panel.isConnected});return;}
+    const clip=getComputedStyle(panel).clipPath.match(/^inset\(\S+\s+\S+\s+(.+)\)$/)?.[1];
+    if(clip){
+     let bottom=0;
+     for(const [,sign,n,unit] of clip.matchAll(/([-+]?)\s*(\d+(?:\.\d+)?)(%|px)/g)){
+      bottom+=(sign==='-'?-1:1)*Number(n)*(unit==='%'?height/100:1);
+     }
+     points.push({top:panel.getBoundingClientRect().top,revealed:height-bottom});
+    }
+    requestAnimationFrame(sample);
+   }
+   requestAnimationFrame(sample);
+  }));
+  const intermediate=fold.points.filter(point=>point.revealed>3&&point.revealed<fold.height-3);
+  assert(fold.removed&&intermediate.length>=2&&intermediate[0].revealed>intermediate.at(-1).revealed,JSON.stringify(fold));
+  assert(fold.points.every(point=>Math.abs(point.top-fold.points[0].top)<.5),JSON.stringify(fold));
+  assert(fold.points.at(-1).revealed<fold.height*.3,JSON.stringify(fold));
+  await page.locator('.header-decisions').click();
+  await page.locator('.attention-drawer[data-phase="idle"]').waitFor();
   await popup.getByRole('button',{name:'알림 닫기',exact:true}).click();
-  await popup.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>document.querySelector('.attention-drawer')?.getAnimations().some(animation=>animation.playState==='running'));
+  await page.locator('.header-decisions').evaluate(button=>button.click());
+  await page.locator('.attention-drawer[data-phase="idle"]').waitFor();
+  await page.keyboard.press('Escape');
+  await popup.waitFor({state:'detached'});
   await page.locator('.header-decisions').click();
   await popup.waitFor();
   await page.keyboard.press('Escape');

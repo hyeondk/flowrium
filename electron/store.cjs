@@ -3,6 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { randomUUID, createHash } = require("node:crypto");
 const { publicMessage } = require("./errors.cjs");
+const {registryFromDisk,registryForDisk}=require('./effort-storage.cjs');
 const {
   ProjectStore,
   portableSession,
@@ -39,7 +40,7 @@ function settings(input, current = DEFAULT_SETTINGS) {
     if (key === 'providerSetupPending' && value!==true) throw Error('대화 구성 안내 상태를 확인해 주세요.');
     if (key === 'claudeEnabled' && typeof value !== 'boolean') throw Error('Claude 사용 설정을 확인해 주세요.');
     if (key === 'claudeEffort' && (value === '' || value == null)) { delete next.claudeEffort; continue; }
-    if ((key === "effort" || key === 'claudeEffort') && !["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"].includes(value))
+    if ((key === "effort" || key === 'claudeEffort') && !require('./mobile/model-display.js').validReasoningEffort(value))
       throw new Error("추론 강도를 확인해 주세요.");
     if (key === "speed") {
       if (value === "" || value == null) { delete next.speed; continue; }
@@ -107,6 +108,7 @@ class Store {
     this.projectTrust = new (require('./project-trust.cjs').ProjectTrust)(directory,
       id => this.state.projects.find(project => project.id === id), projectTrustOwner);
     this.conversations = new (require('./conversation-store.cjs').ConversationStore)(directory);
+    this.codexAppearance = new (require('./codex-appearance.cjs').CodexAppearanceStore)(directory);
   }
   requestProjectTrust(id, confirm) { return this.projectTrust.request(id, confirm); }
   requireProjectTrust(id) { return this.projectTrust.require(id); }
@@ -115,6 +117,7 @@ class Store {
     catch { return false; }
   }
   async load() {
+    await this.codexAppearance.load();
     try {
       let raw;
       let legacy = false;
@@ -259,7 +262,7 @@ class Store {
   async readRegistry(file) {
     if ((await fs.stat(file)).size > 32 * 1024 * 1024)
       throw new Error("저장된 작업 공간이 허용 크기를 초과했습니다.");
-    return JSON.parse(await fs.readFile(file, "utf8"));
+    return registryFromDisk(JSON.parse(await fs.readFile(file, "utf8")));
   }
   snapshot() {
     return structuredClone({...this.state,conversationProjects:this.conversations.projects(),sessions:this.visibleSessions()});
@@ -271,7 +274,7 @@ class Store {
   writeRegistry(update, { applySettings = false } = {}) {
     const write = this.registryQueue.then(async () => {
       const registry = await update();
-      const data = JSON.stringify(registry, null, 2);
+      const data = JSON.stringify(registryForDisk(registry), null, 2);
       await fs.mkdir(path.dirname(this.file), { recursive: true });
       const temp = `${this.file}.${randomUUID()}.tmp`;
       try {

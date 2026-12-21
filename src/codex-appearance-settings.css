@@ -1,0 +1,14 @@
+.settings-section.codex-appearance-settings {display:grid;gap:8px}
+.codex-appearance-heading,.codex-appearance-actions {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.codex-appearance-preview,.codex-appearance-icons button>span {display:grid;place-items:center;width:24px;height:24px;flex:none}
+.codex-appearance-heading h3,.codex-appearance-settings > p {margin:0}
+.codex-appearance-settings > p {color:var(--muted);font-size:12px;word-break:keep-all}
+.codex-appearance-settings > label {display:grid;gap:8px}
+.codex-appearance-icons {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.codex-appearance-icons button {display:flex;align-items:center;gap:4px;min-height:32px;padding:4px 8px;border:1px solid var(--line-soft);border-radius:8px;background:var(--panel);color:var(--text);font:inherit}
+.codex-appearance-icons button[aria-pressed=true] {background:var(--accent-bg);color:var(--accent-ink);border-color:transparent;font-weight:700}
+.codex-appearance-actions {justify-content:flex-start}
+.codex-appearance-actions label {position:relative;cursor:pointer}
+.codex-appearance-actions input {position:absolute;inset:0;width:100%;height:100%;min-height:0;opacity:0;cursor:pointer}
+.codex-appearance-actions label:focus-within {background:var(--accent-bg);text-decoration:underline}
+.message-avatar.assistant:has(.codex-character) {background:transparent;border:0}

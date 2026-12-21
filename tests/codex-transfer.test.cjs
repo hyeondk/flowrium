@@ -344,7 +344,7 @@ test('다른 앱의 진행 설명과 도구 상태를 공개 범위에서 표시
  const s=f.store.state.sessions[0],thread=f.client.threads.get(s.threadId);
  const active={id:'진행중인원본',startedAt:Math.floor(Date.now()/1000)-300,status:'interrupted',items:[
   {id:'원래요청',type:'userMessage',content:[{type:'text',text:'원래 앱의 추가 요청'}]},
-  {id:'원래답변',type:'agentMessage',text:'첫 부분'},
+  {id:'원래답변',type:'agentMessage',phase:'partial_answer',text:'첫 부분'},
   {id:'진행설명',type:'agentMessage',phase:'commentary',text:'자료를 확인하고 있어요.'},
   {id:'명령',type:'commandExecution',status:'inProgress',command:'원래 명령',aggregatedOutput:'원래 출력'},
   {id:'도구',type:'mcpToolCall',status:'completed',arguments:{test:'원래 입력'}},
@@ -366,6 +366,7 @@ test('다른 앱의 진행 설명과 도구 상태를 공개 범위에서 표시
  await Promise.all([check(),check()]);
  assert.deepEqual(current(),['원래 앱의 추가 요청','첫 부분']);
  assert.equal(events.at(-1).status,'running');
+ assert.equal(events.at(-1).answerWriting,false);
  assert.equal(f.runtime.liveTurn(s).running,true);
  const progress=events.at(-1).turnMessages.filter(message=>message.role==='system');
  assert.deepEqual(progress.map(message=>message.text),['자료를 확인하고 있어요.','실행 도구 / 명령\n진행 중','도구 실행 기록\n완료','파일 변경 기록\n완료']);
@@ -374,6 +375,9 @@ test('다른 앱의 진행 설명과 도구 상태를 공개 범위에서 표시
  assert.deepEqual(s.messages.map(m=>m.id),before);
  active.items[1].text='첫 부분과 다음 부분';
  await check();assert.deepEqual(current(),['원래 앱의 추가 요청','첫 부분과 다음 부분']);
+ active.items[1].phase='final_answer';
+ await check();assert.equal(events.at(-1).answerWriting,true);
+ assert.deepEqual(current(),['원래 앱의 추가 요청','첫 부분과 다음 부분']);
  await f.store.save();
  assert.equal(repository.heads.get(s.id),savedRevision);
  assert.deepEqual(s.messages.map(m=>m.id),before);

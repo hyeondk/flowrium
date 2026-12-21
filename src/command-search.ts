@@ -25,7 +25,6 @@ export function searchTags(value: string) {
 
 const includes = (value: string, needle: string) => searchNeedle(value).includes(needle);
 const pathNeedle = (value: string) => searchNeedle(value).replaceAll('\\', '/');
-const resultLimit = 60;
 
 export function filterSearchDocuments(documents: SearchDocument[], kind: SearchKind) {
   return kind === 'all' ? documents : documents.filter(document => document.kind === kind);
@@ -38,7 +37,7 @@ function searchablePath(document: SearchDocument, scope: SearchScope, needle: st
   if (scope === 'all') return document.relativePath ?? document.path;
 }
 
-export function searchResults(documents: SearchDocument[], query: string, scope: SearchScope): SearchResult[] {
+export function searchResults(documents: SearchDocument[], query: string, scope: SearchScope, resultLimit = 60): SearchResult[] {
   const needle = searchNeedle(query);
   if (!needle) return documents.slice(0, 20).map(document => ({ document, match: '', rank: 0 }));
   const results: SearchResult[] = [];

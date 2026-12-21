@@ -10,6 +10,7 @@ const { HistoryImporter } = require("./history.cjs");
 const currentRequest = require("./scoped-request.cjs");
 const { projectWorkStep } = require('./work-step.cjs');
 const { activityText } = require('./mobile/work-activity.js');
+const {reasoningEffortOptions, validReasoningEffort} = require('./mobile/model-display.js');
 
 const MODE_INSTRUCTIONS = {
   plan: "계획을 세우고 설명해 주세요. 사용자가 수정을 요청하면 프로젝트 범위에서 반영하세요.",
@@ -209,15 +210,18 @@ class Controller extends EventEmitter {
     return {
       status: { ...this.status },
       modelAccount:authenticated ? this.options.modelAccount?.() : undefined,
-      models: models.map((model) => ({
-        id: model.model || model.id,
-        displayName: model.displayName || model.id,
-        description: model.description || undefined,
-        supportedSpeeds: require('./model-speed.cjs').supportedSpeeds(model),
-        supportedReasoningEfforts:Array.isArray(model.supportedReasoningEfforts)?model.supportedReasoningEfforts.filter(row=>row&&['none','minimal','low','medium','high','xhigh','max','ultra'].includes(row.reasoningEffort)).map(row=>({reasoningEffort:row.reasoningEffort,description:row.description})):undefined,
-        defaultReasoningEffort:model.defaultReasoningEffort,
-        isDefault:model.isDefault===true,
-      })),
+      models: models.map((model) => {
+        const efforts=reasoningEffortOptions(model);
+        return {
+          id: model.model || model.id,
+          displayName: model.displayName || model.id,
+          description: model.description || undefined,
+          supportedSpeeds: require('./model-speed.cjs').supportedSpeeds(model),
+          supportedReasoningEfforts:Array.isArray(model.supportedReasoningEfforts)?efforts:undefined,
+          defaultReasoningEffort:efforts.find(row=>row.reasoningEffort===model.defaultReasoningEffort)?.reasoningEffort,
+          isDefault:model.isDefault===true,
+        };
+      }),
       accountLabel,
     };
   }
@@ -300,7 +304,7 @@ class Controller extends EventEmitter {
     }
     if (!Object.hasOwn(MODE_INSTRUCTIONS, input.mode))
       throw new Error("작업 방식을 선택해 주세요.");
-    if (input.effort && !["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"].includes(input.effort))
+    if (input.effort && !validReasoningEffort(input.effort))
       throw new Error("추론 강도를 확인해 주세요.");
     require('./model-speed.cjs').serviceTier(input.speed);
     if (input.model) text(input.model, "모델", 300);
@@ -785,6 +789,12 @@ class Controller extends EventEmitter {
     // Stream in memory and persist at the end of a turn (including interruption
     // and process failure). Token deltas never create project revision files.
   }
+  beginAnswer(run) {
+    if (run.answerWriting || run.finalized || run.cancelled) return;
+    run.answerWriting=true;
+    this.emitEvent({type:'status',sessionId:run.sessionId,provider:run.provider||'codex',turnId:run.turnId,
+      status:'running',text:'답변을 작성하고 있습니다.',answerWriting:true});
+  }
   async notification({ method, params = {} }, client=this.client) {
     if (method === "account/login/completed") {
       if (client !== this.client || !this.loginPending || (this.loginId && params.loginId && this.loginId !== params.loginId)) return;
@@ -878,6 +888,8 @@ class Controller extends EventEmitter {
     // Only explicitly public commentary belongs in the progress timeline.
     // Reasoning items are never projected into a conversation.
     const itemId = params.item?.id || params.itemId;
+    if (['item/started','item/completed'].includes(method) && params.item?.type === 'agentMessage' && params.item.phase === 'final_answer')
+      this.beginAnswer(run);
     if (params.item?.type === 'agentMessage' && params.item.phase === 'commentary') {
       run.commentaryItems ||= new Map();
       if (!run.commentaryItems.has(itemId)) {

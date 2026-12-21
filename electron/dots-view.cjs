@@ -62,7 +62,7 @@ class DotsView {
    this.recovery='slow';this.suspend();
   }
   if((!this.visible||!this.isAttached())&&!this.recovery)this.restore();
-  if(this.focused()&&(this.visible||this.recovery==='blank')&&Date.now()-this.lastReadiness>=1000)void this.inspectReadiness();
+  if((this.visible||this.recovery==='blank')&&Date.now()-this.lastReadiness>=1000)void this.inspectReadiness();
  }
  identity(){const revision=this.options.accountRevision?.()??0,owner=this.options.ownerHash?.()||'signed-out';
   if(!Number.isSafeInteger(revision)||revision<0||typeof owner!=='string'||owner.length>200)throw Error('Dots 계정 구분을 확인해 주세요.');
@@ -90,13 +90,13 @@ class DotsView {
    noticeKey:this.identity(),loginReady:this.loginReady,notificationsEnabled:available&&this.options.notificationsEnabled?.()===true};
  }
  async inspectReadiness(){
-  const view=this.view;if(!view||this.readinessFlight||(!this.visible&&this.recovery!=='blank')||!this.requested||!this.focused()||!this.presentable()||view.webContents.isDestroyed())return;
+  const view=this.view;if(!view||this.readinessFlight||(!this.visible&&this.recovery!=='blank')||!this.requested||!this.presentable()||view.webContents.isDestroyed())return;
   this.lastReadiness=Date.now();const url=view.webContents.getURL?.();
   if(!readinessURL(url)){this.loginReady=false;return;}
   const flight={view,owner:this.owner,url};this.readinessFlight=flight;let timer;
   try{
    const result=await Promise.race([view.webContents.executeJavaScript(READINESS_SCRIPT,false),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1200)})]);
-   if(this.readinessFlight!==flight||this.owner!==this.identity()||!this.requested||!this.focused()||!this.presentable()||view.webContents.isDestroyed()||view.webContents.getURL()!==url||!result)return;
+   if(this.readinessFlight!==flight||this.owner!==this.identity()||!this.requested||!this.presentable()||view.webContents.isDestroyed()||view.webContents.getURL()!==url||!result)return;
    this.loginReady=result.ready===true;
    if(result.content===true){
     this.blankSince=0;this.pageHadContent=true;

@@ -56,25 +56,10 @@
   --scope-selection:color-mix(in srgb,var(--accent-ink) 20%,var(--panel));
 }
 .conversation-dock .dock-scope-tabs>button[aria-pressed=true]{background:var(--scope-selection);color:var(--accent-ink);box-shadow:none}
-.conversation-dock .dock-scope-tabs:has(.dock-scope-underline) {
-  position:relative;
+.conversation-dock .dock-conversation-scopes {
   display:grid;
   grid-template-columns:repeat(4,minmax(0,1fr));
-  gap:0;
 }
-.dock-scope-underline {
-  position:absolute;
-  inset-inline-start:8px;
-  inset-block-end:2px;
-  width:calc((100% - 4px)/4 - 12px);
-  height:2px;
-  translate:calc(var(--scope-index) * (100% + 12px)) 0;
-  border-radius:2px;
-  background:var(--accent);
-  transition:translate 220ms var(--ease-enter),opacity 160ms var(--ease-enter);
-  pointer-events:none;
-}
-@media(prefers-reduced-motion:reduce) {.dock-scope-underline {transition:none;}}
 .conversation-dock .dock-scope-tabs small{font-size:10px;line-height:15px;padding:0 3px;border-radius:4px;color:var(--accent);background:var(--selected)}
 .conversation-dock .dock-provider-tabs + .dock-scope-tabs {margin-block-start:5px}
 .dock-navigation-row {
@@ -269,7 +254,7 @@
 .conversation-dock .message-prose pre{padding:12px;border-radius:7px;font-size:12px;line-height:20px;white-space:pre}
 .conversation-dock .message-prose pre code{white-space:pre;overflow-wrap:normal;word-break:normal}
 .conversation-dock .markdown img{max-width:100%;height:auto}
-.conversation-dock .markdown :is(a,code){overflow-wrap:anywhere;word-break:normal}
+.conversation-dock .markdown :not(pre)>code{overflow-wrap:anywhere;word-break:normal}
 .conversation-dock .message-meta-actions{display:flex;align-items:center;gap:2px;margin:3px 3px 0}
 .conversation-dock .message-meta-actions>.message-time{margin-inline-start:6px}
 .conversation-dock .message.user .message-meta-actions{justify-content:flex-end;margin-top:3px;margin-inline:0}
@@ -309,7 +294,7 @@
   color:var(--text);
   font-size:12px;
 }
-.composer-web-fallback p {margin:0;word-break:keep-all;overflow-wrap:anywhere;}
+.composer-web-fallback p {margin:0;word-break:keep-all;overflow-wrap:break-word;}
 .composer-web-fallback>div {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;}
 .composer-web-fallback .button {min-height:27px;gap:5px;}
 .composer-web-options {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:4px 8px;padding-inline:4px;}

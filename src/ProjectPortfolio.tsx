@@ -37,6 +37,8 @@ import DashboardInsights from "./DashboardInsights";
 import DashboardWorkbench,{type DashboardWorkContext} from "./DashboardWorkbench";
 import ChoicePicker from "./ChoicePicker";
 import { RichTextNoteField } from './RichTextNote';
+import SearchHighlight from './SearchHighlight';
+import { searchCompletions, searchNeedle, searchResults, searchText, type SearchDocument } from './command-search';
 
 const api = window.flowrium;
 export const errorText = (error: unknown) =>
@@ -582,7 +584,23 @@ export function ProjectPortfolio({
         c.details?.kickoff?.members,
       ),
     );
-  const dashboardCards = view === "dashboard" ? filtered(activeCards) : [];
+  const dashboardQuery = view === "dashboard" ? searchText(q) : "";
+  const dashboardDocuments: SearchDocument[] = dashboardQuery ? activeCards.map(card => ({
+    id: card.project.id,
+    kind: "project",
+    title: cardName(card),
+    body: [card.project.name, card.details?.owner, card.details?.goal, card.details?.kickoff?.owner,
+      card.details?.kickoff?.goal, card.details?.kickoff?.members]
+      .filter((value): value is string => !!value && value !== cardName(card)),
+    tags: [projectCategory(card.details)].filter(Boolean),
+    open: () => onProject(card.project, "home"),
+  })) : [];
+  const dashboardResults = dashboardQuery ? searchResults(dashboardDocuments, dashboardQuery, "all", activeCards.length) : [];
+  const dashboardMatches = new Map(dashboardResults.map(result => [result.document.id, result]));
+  const dashboardCards = view === "dashboard"
+    ? activeCards.filter(card => !dashboardQuery || dashboardMatches.has(card.project.id)) : [];
+  const suggestedProjectQueries = dashboardQuery && !dashboardResults.some(result => !result.fuzzy)
+    ? searchCompletions(dashboardDocuments, dashboardQuery, "all", true) : [];
   const grip = useProjectGrip(dashboardCards.map((c) => c.project), onProjectMove, "grid");
   const history = useMemo(() => {
     if (view !== "timeline") return [];
@@ -756,10 +774,20 @@ export function ProjectPortfolio({
                 />
               </label>
             </div>
+            {suggestedProjectQueries.length > 0 && <section className="command-suggestions pf-search-suggestions" aria-label="비슷한 검색어">
+              <h3>비슷한 검색어</h3>
+              <div className="command-chips">{suggestedProjectQueries.map(value =>
+                <button key={value} type="button" onClick={() => setQ(value)}>{value}</button>)}</div>
+            </section>}
             <div className="pf-project-entries project-order-list">
               {dashboardCards.map((c) => {
                 const own = records.filter((s) => s.projectId === c.project.id);
                 const category = projectCategory(c.details);
+                const name = cardName(c);
+                const description = c.error || c.details?.goal || c.details?.owner || "등록한 목표 없음";
+                const result = dashboardMatches.get(c.project.id);
+                const match = result?.match;
+                const extra = match && ![name, category, description].some(value => searchNeedle(value).includes(searchNeedle(match))) ? match : "";
                 const { 'data-project-sort-id': sortId, ...dragHandle } = grip.props(c.project.id);
                 return (
                   <div className="pf-project-card" key={sortId} data-project-sort-id={sortId}
@@ -773,17 +801,22 @@ export function ProjectPortfolio({
                     >
                       <span className="pf-project-card-top">
                         <span className="pf-project-card-heading">
-                          <span className="pf-project-symbol"><FolderOpen size={17}/></span>
-                          <span className="pf-category">{category || "미분류"}</span>
+                          <span className="pf-project-symbol"><FolderOpen size={16} aria-hidden="true"/></span>
+                          <span className="pf-category" title={category || undefined}><SearchHighlight value={category || "미분류"} query={dashboardQuery}/></span>
                         </span>
                         <small className="pf-project-phase" data-phase={c.details?.kickoff?.phase||"진행"}>{c.details?.kickoff?.phase||"진행"}</small>
                       </span>
-                      <span className="pf-project-name"><strong>{cardName(c)}</strong></span>
-                      <span className="pf-project-description">{c.error || c.details?.goal || c.details?.owner || "등록한 목표 없음"}</span>
-                      <span className="pf-project-card-foot"><small>업무 {own.length}개</small><ArrowRight size={14}/></span>
+                      <span className="pf-project-name"><strong><SearchHighlight value={name} query={dashboardQuery}/></strong>
+                        {result?.fuzzy && <small className="pf-project-match-kind">비슷한 결과</small>}
+                      </span>
+                      <span className="pf-project-description"><SearchHighlight value={description} query={dashboardQuery}/></span>
+                      {extra && <span className="pf-project-description"><SearchHighlight value={extra} query={dashboardQuery}/></span>}
+                      <span className="pf-project-card-foot"><small>업무 {own.length}개</small>
+                        <span className="pf-project-open-arrow"><ArrowRight size={16} aria-hidden="true"/></span>
+                      </span>
                     </button>
                     <button type="button" className="pf-project-settings"
-                      aria-label={cardName(c) + ' 프로젝트 설정'} title="프로젝트 설정"
+                      aria-label={name + ' 프로젝트 설정'} title="프로젝트 설정"
                       aria-haspopup="menu" aria-expanded={openProjectMenuId === c.project.id}
                       onClick={event => onProjectMenu(event.currentTarget, c.project)}>
                       <Settings size={15} aria-hidden="true"/>
@@ -805,7 +838,7 @@ export function ProjectPortfolio({
               </section>
             )}
             {!!activeCards.length && !dashboardCards.length && (
-              <p className="pf-empty">조건에 맞는 프로젝트가 없습니다.</p>
+              <p className="pf-empty" role="status">검색 결과가 없습니다. 다른 검색어를 입력해 보세요.</p>
             )}
             </section>
             <section className="dashboard-recent" aria-label="최근 업무">

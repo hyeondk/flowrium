@@ -2,12 +2,22 @@ import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Bell,BellOff,CircleHelp,ExternalLink,LoaderCircle,MessageSquare,RefreshCw} from 'lucide-react';
 import type {DotsState} from '../shared/dots';
 import './dots-panel.css';
+
+// Electron child views sit above the renderer. Leave an adjacent surface alone
+// and detach the child while a renderer window actually crosses its bounds.
+const coveringSurfaces='[role="dialog"],dialog[open],.flow-context-menu,.attention-drawer,.workspace-side.is-open';
+function visibleOverlap(box:DOMRect,element:HTMLElement){
+ const side=element.getBoundingClientRect();
+ if(side.right<=box.left||side.left>=box.right||side.bottom<=box.top||side.top>=box.bottom||!side.width||!side.height)return false;
+ const style=getComputedStyle(element);
+ return style.visibility!=='hidden'&&style.display!=='none';
+}
 export default function DotsPanel({active=true,blocked=false,onOpenLocalAssistant}:{active?:boolean;blocked?:boolean;onOpenLocalAssistant():void}){
  const host=useRef<HTMLDivElement>(null),generation=useRef(0),[state,setState]=useState<DotsState>(),[error,setError]=useState('');
  const [seenKey,setSeenKey]=useState(''),[showHelp,setShowHelp]=useState(false);
  const noticeKey=state?.noticeKey;
  const [changingNotifications,setChangingNotifications]=useState(false);
- const [compact,setCompact]=useState(false);
+ const [compact,setCompact]=useState(false),[occluded,setOccluded]=useState(false);
  useEffect(()=>{setShowHelp(false);if(!noticeKey){setSeenKey('');return;}try{setSeenKey(localStorage.getItem('flowrium.dots.intro.v1:'+noticeKey)==='seen'?noticeKey:'')}catch{setSeenKey('')}},[noticeKey]);
  function acknowledge(){if(noticeKey){try{localStorage.setItem('flowrium.dots.intro.v1:'+noticeKey,'seen')}catch{/* 화면 안내 확인은 저장 실패 시에도 현재 방문에서 유지한다. */}setSeenKey(noticeKey)}setShowHelp(false)}
  useEffect(()=>{if(noticeKey&&state?.loginReady)acknowledge()},[noticeKey,state?.loginReady]);
@@ -18,18 +28,20 @@ export default function DotsPanel({active=true,blocked=false,onOpenLocalAssistan
   if(!api)return;
   if(!active||blocked){void api.hideDotsView().catch(()=>{});return;}
   let stopped=false,frame=0,last='',suspended=false;
-  const modalOpen=()=>[...document.querySelectorAll<HTMLElement>('[role="dialog"],dialog[open],.flow-context-menu')].some(el=>{
-   const rect=el.getBoundingClientRect(),style=getComputedStyle(el);return rect.width>0&&rect.height>0&&style.display!=='none'&&style.visibility!=='hidden';
-  });
   const update=()=>{if(frame)return;frame=requestAnimationFrame(()=>{
    frame=0;
    const el=host.current;if(stopped||epoch!==generation.current||!el)return;
-   if(document.documentElement.dataset.dockResizing==='true'||modalOpen()||el.closest('[inert],[data-phase="exit"],[hidden],[aria-hidden="true"]')){
+   const rect=el.getBoundingClientRect(),surfaces=[...document.querySelectorAll<HTMLElement>(coveringSurfaces)];
+   // Measure moving surfaces until they settle so a transition cannot pass above a native view.
+   if(surfaces.some(surface=>surface.getAnimations().some(animation=>animation.playState==='running')))update();
+   const covered=surfaces.some(surface=>!surface.contains(el)&&visibleOverlap(rect,surface));
+   setOccluded(covered);
+   if(document.documentElement.dataset.dockResizing==='true'||covered||el.closest('[inert],[data-phase="exit"],[hidden],[aria-hidden="true"]')){
     last='';if(!suspended){suspended=true;void api.hideDotsView().catch(()=>{});}return;
    }
    if(document.hidden)return;
    suspended=false;
-   const rect=el.getBoundingClientRect(),bounds={x:rect.x,y:rect.y,width:rect.width,height:rect.height};
+   const bounds={x:rect.x,y:rect.y,width:rect.width,height:rect.height};
    const tooSmall=rect.width<120||rect.height<120;
    setCompact(tooSmall);
    if(tooSmall){if(last){last='';void api.hideDotsView().catch(()=>{});}return;}
@@ -68,7 +80,7 @@ export default function DotsPanel({active=true,blocked=false,onOpenLocalAssistan
  }
  const reload=()=>void perform(()=>api!.reloadDotsView(),true);
  const openExternal=()=>void perform(()=>api!.openDotsExternal());
- const unavailable=blocked||!active||!api||state?.available===false;
+ const unavailable=blocked||occluded||!active||!api||state?.available===false;
  const recoveryText=state?.recovery==='blank'?'Dots 화면에 내용이 표시되지 않았습니다.'
   :state?.recovery==='slow'?'Dots 화면을 불러오는 데 시간이 걸리고 있습니다.'
   :state?.error;
@@ -80,7 +92,7 @@ export default function DotsPanel({active=true,blocked=false,onOpenLocalAssistan
   {guideVisible&&<div className="dots-caption"><p>Flowrium에 연결한 ChatGPT 계정으로 로그인하세요. Dots 이용 여부는 해당 계정과 워크스페이스에 따라 결정됩니다.</p><p>Dots를 사용할 수 없으면 위의 기본 비서에서 기존 Flowrium 대화를 이어가세요.</p><p>종 버튼을 켜면 이 화면에서 보낸 웹 알림을 Flowrium 알림함에서도 받습니다.</p><button type="button" onClick={acknowledge}>확인했어요</button></div>}
   {state?.externalHost&&<div className="dots-external-request"><span>{state.externalHost}에서 외부 페이지를 열려고 합니다.</span><button type="button" className="button subtle" disabled={blocked||!active} onClick={()=>void perform(()=>api!.openDotsExternal())}>외부 브라우저에서 열기</button></div>}
   {error&&<p className="dots-error" role="status">{error}</p>}
-  <div className="dots-native-host" ref={host}>{blocked||!active?<p>다른 창을 닫은 뒤 Dots를 이어서 확인하세요.</p>
+  <div className="dots-native-host" ref={host}>{blocked||occluded||!active?null
     :state?.suspended?<p>Flowrium 창으로 돌아오면 Dots가 다시 표시됩니다.</p>
     :state?.available===false?<p role="status">Dots에 연결되면 화면이 자동으로 표시됩니다.</p>
     :compact?<p>대화 패널을 넓히면 Dots가 표시됩니다.</p>

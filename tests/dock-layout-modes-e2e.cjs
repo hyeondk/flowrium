@@ -13,6 +13,10 @@ async function main(){
   const dock=page.locator('.conversation-dock'),main=page.locator('.main-shell'),input=page.getByLabel('Codex에 보낼 작업 요청',{exact:true}),menuButton=()=>page.getByRole('button',{name:'대화 패널 보기 방식',exact:true});
   async function choose(name){await menuButton().click();await page.getByRole('menu',{name:'대화 패널 보기',exact:true}).getByRole('menuitemradio',{name,exact:true}).click();await settledLayout(dock)}
   await dock.locator('.dock-scope-tabs').getByRole('button',{name:'프로젝트',exact:true}).click();
+  const projectScope=dock.getByRole('button',{name:'프로젝트',exact:true,pressed:true});
+  await projectScope.waitFor();
+  assert.equal(await dock.locator('.dock-scope-underline').count(),0);
+  assert.notEqual(await projectScope.evaluate(button=>getComputedStyle(button).backgroundColor),'rgba(0, 0, 0, 0)');
   assert.equal(await dock.locator('.dock-heading').getByRole('button',{name:'대화 화면 메뉴 열기'}).count(),0);
   const dimensions=await dock.evaluate(el=>{
     const bounds=selector=>el.querySelector(selector).getBoundingClientRect();

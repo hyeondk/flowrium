@@ -62,7 +62,7 @@ async function snapshot(client,threadId,cwd,forcedActive=false,options={}){
  let turns=options.turns;
  if(!turns)try{turns=await pages(client,'thread/turns/list',{threadId,limit:25,sortDirection:'asc',itemsView:'notLoaded'});}
  catch(error){if(!unsupported(error))throw error;const legacy=await client.request('thread/read',{threadId,includeTurns:true});if(!legacy.thread||legacy.thread.id!==threadId||!samePath(legacy.thread.cwd,cwd)||!Array.isArray(legacy.thread.turns))throw Error('전체 대화 본문을 읽지 못했습니다.');turns=legacy.thread.turns;}
- const records=[],messages=[],attachments=[],seen=new Set();let itemCount=0,sourceBytes=0;
+ const records=[],messages=[],attachments=[],seen=new Set();let itemCount=0,sourceBytes=0,answerWriting=false;
  const countPage=entries=>{
   for(const entry of entries)sourceBytes+=Buffer.byteLength(JSON.stringify(entry));
   checkHistoryMemory(sourceBytes);
@@ -75,6 +75,7 @@ async function snapshot(client,threadId,cwd,forcedActive=false,options={}){
   records.push({...turn,items:entries});
   for(const [index,entry]of entries.entries()){
    const item=entry.item||entry,forwarded=delegatedInput(item);if(options.textOnly&&!forwarded&&!['userMessage','agentMessage','plan','exitedReviewMode'].includes(item?.type))continue;if(!item||typeof item!=='object')throw Error('대화 항목 형식을 확인하지 못했습니다.');const key=String(turn.id)+':'+(item.id||index);if(seen.has(key))continue;seen.add(key);itemCount++;
+   if(options.liveProgress&&item.type==='agentMessage'&&item.phase==='final_answer')answerWriting=true;
    const started=entry.startedAtMs??item.startedAtMs??turn.startedAt;
    const finished=entry.completedAtMs??item.completedAtMs??turn.completedAt;
    const step=projectWorkStep(item, {
@@ -108,7 +109,7 @@ async function snapshot(client,threadId,cwd,forcedActive=false,options={}){
    for(let offset=0;offset<body.length;offset+=1_900_000){messages.push({id:stable('codex-message:'+threadId+':'+key+':'+offset),role,text:body.slice(offset,offset+1_900_000),createdAt:stamp,...(offset===0&&timing),...(forwarded&&{delegated:true}),...(turn.id&&{turnId:String(turn.id)})});}
   }
  }
- if(options.turns)return {thread,messages,attachments};
+ if(options.turns)return {thread,messages,attachments,...(options.liveProgress&&{answerWriting})};
  checkHistoryMemory(sourceBytes);
  const contentHash=hash(JSON.stringify({thread:{id:thread.id,cwd:thread.cwd,name:thread.name,createdAt:thread.createdAt,updatedAt:thread.updatedAt},turns:records}));
  const raw={format:'flowrium-codex-source',version:1,observedAt:new Date().toISOString(),thread,turns:records},data=Buffer.from(JSON.stringify(raw,null,2));

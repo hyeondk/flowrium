@@ -20,7 +20,7 @@
   overflow:auto;
   resize:vertical;
   word-break:keep-all;
-  overflow-wrap:normal;
+  overflow-wrap:break-word;
 }
 .rich-note-field .rich-note-editor[aria-disabled=true] {resize:none;cursor:default}
 .rich-note-toolbar {display:none}
@@ -43,7 +43,7 @@
   min-width:0;
   overflow-x:auto;
   word-break:keep-all;
-  overflow-wrap:normal;
+  overflow-wrap:break-word;
 }
 .rich-note-body :is(p,ul,ol,pre,blockquote,h1,h2,h3,h4,h5,h6) {margin:0}
 .rich-note-body p {white-space:pre-wrap;color:inherit}

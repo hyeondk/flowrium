@@ -60,7 +60,8 @@ export interface UpdateState {
   progress?: number;
   message: string;
 }
-export type Effort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
+/** Codex provides each model's available effort identifiers in its catalog. */
+export type Effort = string;
 export type AIProvider = "codex" | "claude";
 export type ProviderMode = "sync" | "mixed";
 export type Speed = "standard" | "fast" | "ultrafast";
@@ -151,6 +152,7 @@ export interface Settings {
   chatDefaults?: ChatPreferences;
   aiFollowups?: boolean;
   codexPath?: string;
+  codexAppearance?: import('../electron/mobile/codex-appearance.js').CodexAppearance;
   model?: string;
   effort: Effort;
   speed?: Speed;
@@ -187,6 +189,7 @@ export interface InputQuestion {
 export type InputAnswers = Record<string, { answers: string[] }>;
 export interface FlowriumEvent {
   provider?: AIProvider;
+  answerWriting?: boolean;
   runningProviders?: AIProvider[];
   streamingMessage?: Pick<Message,'id'|'createdAt'|'turnId'|'provider'>;
   contextUsage?: Session['context'];
@@ -215,6 +218,7 @@ export interface FlowriumEvent {
 export interface Bootstrap {
   providerSetupRequired?: boolean;
   externalActivity?: Record<string,'running'|'pending'>;
+  externalAnswerWriting?: Record<string,string>;
   conversationProjects?: Project[];
   projects: Project[];
   sessions: Session[];
@@ -282,6 +286,7 @@ export interface FlowriumAPI
   createSession(projectId: string, model?: string, provider?:AIProvider): Promise<Session>;
   deleteSession(id: string): Promise<void>;
   saveSettings(settings: Partial<Settings>): Promise<Settings>;
+  saveCodexAppearance(input:import('../electron/mobile/codex-appearance.js').CodexAppearance):Promise<import('../electron/mobile/codex-appearance.js').CodexAppearance>;
   connectionStatus(): Promise<ConnectionStatus>;
   readClaudeConnection(): Promise<ClaudeConnection>;
   checkClaudeConnection(): Promise<ClaudeConnection>;
@@ -316,7 +321,7 @@ export interface FlowriumAPI
     decision: "accept" | "decline";
   }): Promise<void>;
   openExternal(
-    target: "chatgpt" | "chatgpt-desktop" | "codex-docs" | "claude-console" | "claude-code-docs" | "download-docs" | "downloads",
+    target: "chatgpt" | "chatgpt-desktop" | "codex-docs" | "dots-official" | "claude-console" | "claude-code-docs" | "download-docs" | "downloads",
   ): Promise<void>;
   openChatWebLink(url: string): Promise<void>;
   copyText(text: string): Promise<void>;

@@ -122,7 +122,7 @@ async function generate(controller,run,session,input,messages,system,toolDefinit
     const result=await controller.options.claude.generate({
       model:input.model,effort:input.effort,messages,system,signal:run.abortController.signal,
       tools:toolDefinitions.map(({name,description,inputSchema})=>({name,description,input_schema:inputSchema})),
-      onDelta:delta=>{guard();renderedText+=delta;controller.updateText(run,item,delta,true);},
+      onDelta:delta=>{guard();if(!toolDefinitions.length&&delta.trim())controller.beginAnswer?.(run);renderedText+=delta;controller.updateText(run,item,delta,true);},
     });
     guard();
     if (result.text && result.text !== renderedText) controller.updateText(run,item,result.text,false);
@@ -133,6 +133,7 @@ async function generate(controller,run,session,input,messages,system,toolDefinit
     }
     if (!result.toolCalls?.length) {
       if(!rendered)throw Error('Claude가 표시할 답변을 보내지 않았습니다.');
+      controller.beginAnswer?.(run);
       return;
     }
     messages.push({role:'assistant',content:result.content});

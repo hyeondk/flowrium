@@ -1,6 +1,30 @@
 const test=require('node:test'),assert=require('node:assert/strict'),{CodexClient}=require('../electron/codex.cjs'),{supportedEffort}=require('../electron/model-effort.cjs');
 const catalog=[{model:'model-none',supportedReasoningEfforts:[{reasoningEffort:'none'}],defaultReasoningEffort:'none'},{model:'model-deep',isDefault:true,supportedReasoningEfforts:[{reasoningEffort:'low'},{reasoningEffort:'high'}],defaultReasoningEffort:'low'},{model:'model-empty',supportedReasoningEfforts:[]},{model:'model-missing'}];
 test('서버 model과 id가 다르면 어느 식별자로 요청해도 같은 지원 정보를 찾는다',()=>{const rows=[null,{model:'runtime-name',id:'catalog-id',supportedReasoningEfforts:[{reasoningEffort:'none'}],defaultReasoningEffort:'none'}];assert.equal(supportedEffort('high','runtime-name',rows),'none');assert.equal(supportedEffort('high','catalog-id',rows),'none');});
+test('Persistent와 추가 수준을 해당 모델의 실제 선택지에서만 전달한다',async()=>{
+ const {c,wire}=client();
+ const astra={model:'gpt-6.3-astra',defaultReasoningEffort:'high',supportedReasoningEfforts:['low','high','persistent','new-level'].map(reasoningEffort=>({reasoningEffort}))};
+ await c.prepareAnalysisCatalog({modelCatalog:{owner:'local',at:Date.now(),data:[...catalog,astra]}});
+ for(const [model,effort] of [['gpt-6.3-astra','persistent'],['gpt-6.3-astra','new-level'],['model-deep','persistent'],['gpt-6.3-astra','lowest-supported']]) {
+  await c.request('turn/start',{model,threadId:'test',effort});
+ }
+ assert.deepEqual(wire.map(row=>row.params.effort),['persistent','new-level','low','low']);
+});
+test('새 수준은 구버전이 검사하는 기록 필드를 건드리지 않고 다시 열 때 복구한다',()=>{
+ const {registryForDisk,registryFromDisk,sessionForDisk,sessionFromDisk}=require('../electron/effort-storage.cjs');
+ const registry={version:2,projects:[],settings:{effort:'persistent',chatDefaults:{effort:'future-effort',answerLength:'short'}}};
+ const stored=registryForDisk(registry);
+ assert.equal(stored.settings.effort,undefined);
+ assert.equal(stored.settings.chatDefaults.effort,undefined);
+ assert.deepEqual(registryFromDisk(stored),registry);
+ const session={messages:[{text:'대화 원문'}],preferences:{effort:'persistent',model:'gpt-6.3-astra'},
+  queuedMessages:[{effort:'new-level',text:'후속 지시'},{effort:'high',text:'기존 지시'}]};
+ const portable=sessionForDisk(session);
+ assert.equal(portable.preferences.effort,undefined);
+ assert.equal(portable.queuedMessages[0].effort,undefined);
+ assert.equal(portable.queuedMessages[1].effort,'high');
+ assert.deepEqual(sessionFromDisk(portable),session);
+});
 test('Codex가 광고한 속도만 새 턴에 전달하고 대화 전체의 속도에는 손대지 않는다', async () => {
  const {serviceTier,supportedSpeeds}=require('../electron/model-speed.cjs');
  const {c,wire}=client();

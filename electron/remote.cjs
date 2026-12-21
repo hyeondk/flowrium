@@ -9,6 +9,7 @@ const {attachmentDisplayText}=require('./mobile/attachment-text.js');
 const {MobileUpdater} = require('./mobile-updater.cjs');
 const {MobileRequestUploads,chunkBytes,singleUploadBytes} = require('./mobile-request-uploads.cjs');
 const {boundProvider, providerFor} = require('./ai-provider.cjs');
+const {answerEstimateLabel,estimateAnswer,expectedAnswerPercent,observeAnswerWork}=require('./answer-progress.js');
 const allowed = new Set([
   "startWork",
   "send",
@@ -26,7 +27,29 @@ const allowed = new Set([
   "checkMobileUpdate", "applyMobileUpdate",
 ]);
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-function mobileSummary(s, runs, deciding, revision, activity, external, settings) {
+const mobileAnswerSamples=new WeakMap();
+function mobileAnswerProgress(session,run,external,paused) {
+  if (!run && !external?.running) return;
+  const active=run||external;
+  const request=session.messages.findLast(message=>message.role==='user' && (run?message.id===run.userMessageId:message.turnId===external.turnId));
+  if (!request) return;
+  const now=Date.now(),start=Date.parse(request.workStartedAt||request.createdAt);
+  const estimate=estimateAnswer(session.messages,request.id);
+  const work=observeAnswerWork(request.workSteps||[]);
+  const sample=mobileAnswerSamples.get(active)||{percent:0,pauseAt:0,pausedMs:0};
+  if(paused)sample.pauseAt||=now;
+  else{
+    if(sample.pauseAt)sample.pausedMs+=now-sample.pauseAt;
+    sample.pauseAt=0;
+    const age=Number.isFinite(start)?now-start-sample.pausedMs:0;
+    sample.percent=Math.max(sample.percent,expectedAnswerPercent(estimate,age,work,undefined,now));
+  }
+  mobileAnswerSamples.set(active,sample);
+  const writing=active.answerWriting===true&&!paused;
+  return {percent:writing?100:sample.percent,writing,paused,estimate:answerEstimateLabel(estimate.duration)};
+}
+
+function mobileSummary(s, runs, deciding, revision, activity, external, settings, paused) {
   const { id, projectId, title, createdAt, updatedAt } = s;
   const executionState=executionFor(s,Boolean(runs.length||external?.running),deciding,Boolean(external));
   const bound=boundProvider(s);
@@ -49,6 +72,7 @@ function mobileSummary(s, runs, deciding, revision, activity, external, settings
     continuationMessageId: executionState==='waiting' ? continuationAnswer(s)?.id : undefined,
     revision,
     activity,
+    answerProgress:mobileAnswerProgress(s,runs.at(-1),external,paused),
     messageCount: s.messages.length,
     lastMessageId: s.messages.at(-1)?.id,
     recommendationMessageId: s.claudeCode?null:latestFollowupAnswer(s)?.id ?? null,
@@ -551,7 +575,8 @@ function registerRemote(
               connection = await controller.connectionStatus();
             const [pending,links] = await Promise.all([readPending(),readDecisionLinks()]);
             const requests = pending.filter(e=>e.type==='approval'||(e.type==='input'&&!answeredInputs.has(e.requestId)));
-            const deciding = new Set([...requests.map(e=>e.sessionId),...links.flatMap(p=>[p.sourceId,p.targetId])]);
+            const awaitingInput=new Set(requests.map(e=>e.sessionId));
+            const deciding = new Set([...awaitingInput,...links.flatMap(p=>[p.sourceId,p.targetId])]);
             const running = new Map();
             for(const run of controller.runs.values()){
               if(run.claimingWriter||run.finalized)continue;
@@ -567,7 +592,7 @@ function registerRemote(
               }))),
               sessions: snapshot.sessions.map(s=>{
                 const runs=running.get(s.id)||[];
-                return mobileSummary(display(s),runs,deciding.has(s.id),revisionOf(s.id),runLabels.get(runs[0]),externalPreview(s),snapshot.settings);
+                return mobileSummary(display(s),runs,deciding.has(s.id),revisionOf(s.id),runLabels.get(runs[0]),externalPreview(s),snapshot.settings,awaitingInput.has(s.id));
               }),
               settings: {
                 theme: snapshot.settings.theme === 'dark' ? 'dark' : 'light',
@@ -576,6 +601,7 @@ function registerRemote(
                 model: snapshot.settings.chatDefaults?.model || snapshot.settings.model,
                 effort: snapshot.settings.chatDefaults?.effort || snapshot.settings.effort,
                 aiFollowups: canUseFollowupModel(),
+                ...(store.codexAppearance?.current&&{codexAppearance:store.codexAppearance.current}),
                 ...(snapshot.settings.claudeEnabled && {claudeEnabled:true,provider:snapshot.settings.provider,providerMode:snapshot.settings.providerMode,claudeModel:snapshot.settings.claudeModel,claudeEffort:snapshot.settings.claudeEffort}),
               },
               version,
@@ -749,6 +775,8 @@ function registerRemote(
       "/decision-notice.js": "decision-notice.js",
       "/chatgpt.svg": "chatgpt.svg",
       "/claude.svg": "claude.svg",
+      "/codex-appearance.js": "codex-appearance.js",
+      "/codex-appearance.css": "codex-appearance.css",
       "/mobile-shell.css": "mobile-shell.css",
       "/mobile-conversations.css": "mobile-conversations.css",
       "/mobile-dashboard.css": "mobile-dashboard.css",

@@ -239,6 +239,36 @@ test('알림 다중 삭제는 재실행 뒤에도 유지되고 같은 완료 이
   assert.equal(s.store.session(s.a.id).messages.at(-1).text,'첫 번째 작업 완료');
 });
 
+test('받은 알림만 7일 경계에서 자동 만료되고 미확인 건수와 재실행 기록이 일치한다',async t=>{
+  const sent=[],s=await setup(t,{notify:n=>sent.push(n)});
+  const week=7*24*60*60*1000;
+  await s.controller.finish(s.a.id,'대화에 보존할 답변');
+  await s.wait(d=>d.notifications.length===1);
+  await s.workflow.action({action:'preferences',value:{aiReports:false}});
+  const report=await s.workflow.action({action:'reportNow'});
+  const request=await s.workflow.action({action:'request',sourceId:s.a.id,targetId:s.b.id,title:'미해결 제안',text:'추가 확인'});
+  const before=await s.workflow.state();
+  await s.workflow.action({action:'read',ids:[before.notifications.find(n=>n.kind==='done').id]});
+  s.advance(week-1);
+  assert.equal((await s.workflow.state()).notifications.filter(n=>!n.readAt).length,2);
+  await s.controller.finish(s.b.id,'하루도 지나지 않은 답변');
+  const recent=(await s.wait(d=>d.notifications.length===4)).notifications[0];
+  s.advance(1);
+  await s.workflow.tick();
+  // Inspect the saved result before a state read can also clean up expired rows.
+  const saved=JSON.parse(await fs.readFile(s.workflow.file(),'utf8'));
+  assert.deepEqual(saved.notifications.map(n=>n.id),[recent.id]);
+  assert.equal(saved.proposals.find(p=>p.id===request.id).status,'pending');
+  assert.equal(saved.reports.find(r=>r.id===report.id).body,report.body);
+  assert.equal(s.store.session(s.a.id).messages.at(-1).text,'대화에 보존할 답변');
+  const restarted=await s.reload();
+  assert.equal(restarted.notifications.filter(n=>!n.readAt).length,1);
+  await s.workflow.serial(()=>s.workflow.onEvent({type:'done',sessionId:s.a.id,status:'completed'}));
+  assert.equal(sent.length,4,'만료된 원래 사건은 재알림하지 않습니다.');
+  s.advance(week);
+  assert.equal((await s.reload()).notifications.length,0,'닫힌 동안 지나간 알림은 재시작 시 만료됩니다.');
+});
+
 test('신규 앱 버전 알림은 계정 기록에 한 번만 추가되고 설치 뒤 정리된다',async t=>{
   let update={status:'idle',currentVersion:'261119_13'};
   const s=await setup(t,{updateState:()=>update});

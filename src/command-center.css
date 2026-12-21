@@ -1,7 +1,9 @@
 .command-scrim.motion-overlay {
   align-items:flex-start;
   padding:24px;
+  background:rgba(8,13,26,.24);
 }
+:root[data-theme="dark"] .command-scrim.motion-overlay {background:rgba(8,13,26,.32)}
 .command-scrim.motion-overlay>.motion-surface {
   display:grid;
   grid-template-rows:auto minmax(0,1fr);
@@ -27,13 +29,14 @@
   background:var(--input);
 }
 .command-input svg {color:var(--muted);pointer-events:none}
-.command-scrim.motion-overlay .command-input>input {
+.command-scrim.motion-overlay .command-controls .command-fields .command-input > input {
   inline-size:100%;
   min-inline-size:0;
   min-block-size:40px;
   padding:8px 0;
   border:0;
   background:transparent;
+  outline:none;
   box-shadow:none;
 }
 .command-chips {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
@@ -50,8 +53,8 @@
 .command-result-copy strong {font-size:14px}
 .command-result-copy small,.command-result-kind {font-size:12px;color:var(--muted)}
 .command-result-kind {flex:none;text-align:end;max-inline-size:30%;word-break:keep-all}
-.command-result-copy mark {background:#ffe182;color:#352800;border-radius:3px}
-:root[data-theme="dark"] .command-result-copy mark {background:#684d23;color:#fff0b4}
+.search-highlight {background:#ffe182;color:#352800;border-radius:3px}
+:root[data-theme="dark"] .search-highlight {background:#684d23;color:#fff0b4}
 .command-empty {margin:0 0 8px;color:var(--muted);font-size:13px;word-break:keep-all;overflow-wrap:normal}
 .command-results+.command-empty {margin-block:8px 0}
 .command-footer {margin-block-start:24px}

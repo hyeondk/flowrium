@@ -24,10 +24,11 @@ test('잠금이나 창 숨김이 풀리면 같은 화면을 열고 종료하면 
  assert.equal(f.runtime.show(f.bounds).available,false);
 });
 
-test('다른 앱을 써도 같은 Dots 화면이 붙어 있으며 잠금·탭 닫기는 계속 차단한다',t=>{
+test('다른 앱을 써도 같은 Dots 화면이 붙어 있으며 잠금·탭 닫기는 계속 차단한다',async t=>{
  const f=fixture(t);f.runtime.show(f.bounds);const original=f.views[0];
  f.focus(false);assert.equal(f.attached.size,1);assert.equal(original.muted,true);
  const background=f.runtime.show(f.bounds);assert.equal(background.visible,true);assert.equal(background.error,undefined);
+ original.ready=true;await f.runtime.inspectReadiness();assert.equal(f.runtime.state().loginReady,true);
  f.focus(true);assert.equal(f.runtime.state().visible,true);assert.equal(f.views.length,1);
  assert(f.attached.has(original));assert.equal(original.muted,false);
  f.host.emit('sheet-begin');assert.equal(f.runtime.show(f.bounds).suspended,true);assert.equal(f.attached.size,0);

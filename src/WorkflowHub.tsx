@@ -4,7 +4,7 @@ import { noticePreview } from './AttentionCenter';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import DecisionRequestPanel from "./DecisionRequestPanel";
 import type {FlowriumAPI,Session} from "../shared/types";
-import type {WorkflowAction,WorkflowAPI,WorkflowPreferences,WorkflowProposal,WorkflowState} from "../shared/workflow";
+import type {WorkflowAction,WorkflowAPI,WorkflowNotification,WorkflowPreferences,WorkflowProposal,WorkflowState} from "../shared/workflow";
 import "./workflow.css";
 
 const proposalState={pending:"결정 대기",running:"진행 중",completed:"완료",rejected:"거절",failed:"실패",held:"확인 후 재시도"};
@@ -132,6 +132,13 @@ export default function WorkflowHub({onOpen,onOpenInbox}:{onOpen?:(session:Sessi
   if(!api)return <p>데스크톱 앱에서 작업 공간을 열어 주세요.</p>;
   const pending=(data?.proposals||[]).filter(p=>(showHidden||!p.hidden)&&(showHistory||p.status==="pending"||p.status==="running"||p.status==="held")&&(showHidden||!p.snoozedUntil||p.snoozedUntil<=Date.now()));
   const unread=data?.notifications.filter(n=>!n.readAt).length||0;
+  const notificationGroups=new Map<string,WorkflowNotification[]>();
+  if(tab==='notifications')for(const notification of data?.notifications||[]){
+    if(unreadOnly&&notification.readAt)continue;
+    const group=notificationGroups.get(notification.group);
+    if(group)group.push(notification);
+    else notificationGroups.set(notification.group,[notification]);
+  }
   return <section className="workflow-hub" aria-label="업무 센터">
     <header><div className="ui-title-stagger"><h2>업무 센터</h2><p>대화 사이의 요청과 결과, 필요한 결정과 알림을 한곳에서 확인합니다.</p></div>
       <button type="button" className="button primary workflow-refresh" title="결정, 알림, 전달, 보고 상태 다시 불러오기" disabled={busy||refreshing} aria-busy={refreshing} onClick={()=>void refreshWorkflow()}><RefreshCw size={15} className={refreshing?'spin':undefined} aria-hidden="true"/>새로고침</button></header>
@@ -167,19 +174,20 @@ export default function WorkflowHub({onOpen,onOpenInbox}:{onOpen?:(session:Sessi
         {r.body&&<pre>{r.body}</pre>}{r.artifactPath&&<p>저장한 산출물: {r.artifactPath}</p>}{r.error&&<p>{r.error}</p>}{r.sessionId&&<button onClick={()=>void open(r.sessionId||null)}>보고 대화 열기</button>}</article>)}</details>}
     </>}
     {data&&tab==="notifications"&&<>
-      <div className="workflow-actions"><label><AnimatedSwitch checked={unreadOnly} onChange={e=>setUnreadOnly(e.target.checked)}/>미확인 알림만</label>
+      <div className="workflow-actions workflow-notice-tools"><p>받은 알림은 7일 후 자동으로 삭제됩니다.</p><label><AnimatedSwitch checked={unreadOnly} onChange={e=>setUnreadOnly(e.target.checked)}/>미확인 알림만</label>
         <button disabled={busy||!unread} onClick={()=>void act({action:"read",ids:data.notifications.filter(n=>!n.readAt).map(n=>n.id)})}>모두 읽음</button>
         <button disabled={busy} onClick={()=>void act({action:"clearNotifications",readOnly:true})}>읽은 알림 정리</button></div>
-      {[...new Set(data.notifications.map(n=>n.group))].map(group=><section key={group}><h3>{data.sessions.find(s=>s.id===group)?.title||(/^[a-f0-9-]{36}$/i.test(group)?"팀 업무 보고":group)}</h3>
-        {data.notifications.filter(n=>n.group===group&&(!unreadOnly||!n.readAt)).map(n=><article className="workflow-card" key={n.id}>
-          <h4>{n.title}{!n.readAt&&" (미확인)"}</h4><time>{new Date(n.createdAt).toLocaleString("ko-KR")}</time><p>{noticePreview(n)}</p>
+      {[...notificationGroups].map(([group,notifications])=><section className="workflow-notice-group" key={group}><h3>{data.sessions.find(s=>s.id===group)?.title||(/^[a-f0-9-]{36}$/i.test(group)?"팀 업무 보고":group)}</h3>
+        {notifications.map(n=><article className="workflow-card workflow-notice-card" key={n.id}>
+          <h4>{n.title}{!n.readAt&&" (미확인)"}</h4><p>{noticePreview(n)}</p>
+          <footer className="workflow-notice-footer"><time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString("ko-KR")}</time>
           <div className="workflow-actions">{!n.readAt&&<button onClick={()=>void act({action:"read",ids:[n.id]})}>읽음 표시</button>}{n.sessionId&&<button onClick={()=>void open(n.sessionId)}>대화 열기</button>}
             {n.kind==='github-pr'&&n.pullRequest&&<button disabled={busy} onClick={()=>void act({action:'pullWatchOpen',notificationId:n.id}).then(opened=>{
               if(opened&&!n.readAt)void act({action:'read',ids:[n.id]});
             })}>깃허브에서 열기</button>}
-            <button disabled={busy} onClick={()=>void act({action:"deleteNotifications",ids:[n.id]})}>삭제</button></div>
+            <button disabled={busy} onClick={()=>void act({action:"deleteNotifications",ids:[n.id]})}>삭제</button></div></footer>
         </article>)}</section>)}
-      {!data.notifications.length&&<p>도착한 알림이 없습니다.</p>}
+      {!notificationGroups.size&&<p>{unreadOnly?'미확인 알림이 없습니다.':'도착한 알림이 없습니다.'}</p>}
     </>}
     {data&&tab==="messages"&&<>
       <form onSubmit={event=>void send(event,false)} className="workflow-form"><h3>대화에 메시지 또는 조사 요청 전달</h3>

@@ -162,6 +162,7 @@ async function verifyProjectNavigation(page){
   await navigation.getByRole('button',{name:'프로젝트 설정',exact:true}).click();
   const back=page.getByRole('button',{name:'대시보드로 돌아가기',exact:true});
   await back.waitFor();
+  assert.equal(await back.locator('span').evaluate(label=>Number(getComputedStyle(label).fontWeight)),700,'Home을 Bold로 표시합니다.');
   await back.click();
   await page.locator('.main-shell[data-view=dashboard]').waitFor();
   await page.locator('.pf-project-entry').filter({hasText:'도시 산책 안내서'}).click();

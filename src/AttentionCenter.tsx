@@ -51,8 +51,8 @@ export function noticePreview(notification:WorkflowNotification){
 }
 
 export default function AttentionCenter({open,anchor,onClose,data,sessions,requests,onOpen,onQuestion,onDecisions,onUpdate,onResume,onDots,onPullRequest,onRefresh}:{open:boolean;anchor:RefObject<HTMLButtonElement|null>;onClose():void;data?:WorkflowState;sessions:Session[];requests:FlowriumEvent[];onOpen(s:Session):void;onQuestion?:(event:FlowriumEvent)=>void;onDecisions():void;onUpdate():void;onResume():void;onDots?:()=>void;onPullRequest(notification:WorkflowNotification):void;onRefresh():Promise<void>}){
- const {present,phase}=usePresence(open,220);
  const panel=useRef<HTMLElement>(null);
+ const {present,phase}=usePresence(open,240,panel);
  const close=useRef(onClose);close.current=onClose;
  useLayoutEffect(()=>{
   if(!present||!open)return;
@@ -126,6 +126,7 @@ export default function AttentionCenter({open,anchor,onClose,data,sessions,reque
  return createPortal(<section ref={panel} id="attention-center" className="attention-popup attention-drawer"
    aria-label="알림" role="region" tabIndex={-1} inert={!open} data-phase={phase}>
   <header className="utility-popup-heading"><div><Bell size={19}/><h2>알림</h2><span>{unread.length>0?`읽지 않음 ${unread.length}건`:'모두 확인했습니다'}</span></div><CloseButton aria-label="알림 닫기" onClick={()=>{onClose();anchor.current?.focus({preventScroll:true});}}/></header>
+  <p className="attention-retention">받은 알림은 7일 후 자동으로 삭제됩니다.</p>
   {requests.length>0&&<div className="attention-decision-cards" aria-label="지금 응답할 요청">{requests.map(event=><DecisionRequestPanel key={event.requestId} event={event} title={sessions.find(s=>s.id===event.sessionId)?.title} onResolved={()=>void onRefresh().catch(()=>{})} onOpen={()=>openRequest(event)}/>)}</div>}
   <div className="attention-toolbar">
    <button aria-pressed={unreadOnly} onClick={()=>{setUnreadOnly(!unreadOnly);setSelected([]);}}>{unreadOnly?'전체 알림 보기':'읽지 않은 알림'}</button>

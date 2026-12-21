@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {estimateAnswer,expectedAnswerPercent,observeAnswerWork} = require('../shared/answer-progress.ts');
+const {answerEstimateLabel,estimateAnswer,expectedAnswerPercent,observeAnswerWork} = require('../shared/answer-progress.ts');
 
 const now = Date.UTC(2026,10,23);
 const request = (id,text,times={}) => ({id,role:'user',text,createdAt:new Date(now).toISOString(),...times});
@@ -38,4 +38,6 @@ test('완료된 도구와 스트리밍을 구분하며 최종 이벤트 전에�
   assert(progress(task,1_000,[],1)>progress(task,3_000,[completed]));
   assert(progress(task,1_000,[],325)>progress(task,1_000,[],20));
   assert.equal(progress(task,1_000_000,[],10_000),99.9);
+  assert.equal(answerEstimateLabel(task.duration),'예상 답변 시간 약 1분 25초');
+  assert.equal(answerEstimateLabel(1500),'예상 답변 시간 약 2초');
 });

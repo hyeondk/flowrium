@@ -203,6 +203,7 @@ contextBridge.exposeInMainWorld(
     createSession: (projectId, model, provider) => invoke("createSession", projectId, model,provider),
     deleteSession: (id) => invoke("deleteSession", id),
     saveSettings: (input) => invoke("saveSettings", input),
+    saveCodexAppearance: input=>invoke('saveCodexAppearance',input),
     connectionStatus: () => invoke("connectionStatus"),
     readClaudeConnection: () => invoke('readClaudeConnection'),
     checkClaudeConnection: () => invoke('checkClaudeConnection'),

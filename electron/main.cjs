@@ -94,7 +94,7 @@ async function invokeRegistered(name,handler,args){
   const query=args[0];
   // 실행 파일과 프로젝트를 바꾸는 작업은 기존 동기화를 기다린다.
   const settingsOnly=(name==='saveSettings'&&!Object.hasOwn(query??{},'codexPath')) ||
-    name==='setSecurityPreferences' || name==='configureVoicePreferences' || name==='dictionaryAction' ||
+    name==='setSecurityPreferences' || name==='configureVoicePreferences' || name==='dictionaryAction' || name==='saveCodexAppearance' ||
     name==='configureClaude' || name==='checkClaudeConnection' ||
     (name==='webPushAction'&&query?.action==='preferences');
   const passiveTransfer=name==='codexTransferAction'&&(query?.action==='sync'&&!query.force||['status','preview','receipts','readOriginal'].includes(query?.action)||query?.background===true);
@@ -410,7 +410,7 @@ async function launch() {
   await followupPreference.load();
   const followupAccount=()=>security.accountRevision+':'+security.data.accountOwner;
   const canUseFollowupModel=()=>followupPreference.enabled(followupAccount());
-  const visibleChatSettings=({providerSetupPending,...value})=>({...value,aiFollowups:canUseFollowupModel()});
+  const visibleChatSettings=({providerSetupPending,...value})=>({...value,aiFollowups:canUseFollowupModel(),codexAppearance:store.codexAppearance.current});
   followupGenerator=require('./followup-generator.cjs').createFollowupGenerator(controller,{
     accountRevision:()=>security.accountRevision,stateEpoch:()=>security.epoch,
     canRun:()=>canUseFollowupModel()&&!quitting&&!migrationTransition&&!importRestartRequired&&
@@ -651,7 +651,7 @@ async function launch() {
   });
   register("bootstrap", async () => {
     await store.syncConversationOwner?.();
-    const snapshot = { ...store.snapshot(), version: displayVersion(app.getVersion()), platform: process.platform, externalActivity:{} };
+    const snapshot = { ...store.snapshot(), version: displayVersion(app.getVersion()), platform: process.platform, externalActivity:{},externalAnswerWriting:{} };
     if(snapshot.settings.providerSetupPending && !snapshot.settings.providerMode)snapshot.providerSetupRequired=true;
     snapshot.settings=visibleChatSettings(snapshot.settings);
     await Promise.all(snapshot.projects.map(async project => {
@@ -663,6 +663,7 @@ async function launch() {
       if(context)session.context=context;
       if(preview){
         snapshot.externalActivity[session.id]=preview.running?'running':'pending';
+        if(preview.answerWriting)snapshot.externalAnswerWriting[session.id]=preview.turnId;
         session.messages=require('./mobile/live-turn.js').withLiveTurn(session.messages,preview.turnId,preview.rows);
       }
     }
@@ -711,6 +712,7 @@ async function launch() {
   register("deleteSession", (id) =>
     controller.deleteSession(text(id, "대화 식별자", 100)),
   );
+  register("saveCodexAppearance", input=>store.codexAppearance.save(input));
   register("saveSettings", async (input, options) => {
     const behavior={mergeChatDefaults:options?.mergeChatDefaults===true};
     if(!Object.hasOwn(input??{},'aiFollowups'))return visibleChatSettings(await controller.saveSettings(input,behavior));
@@ -778,6 +780,7 @@ async function launch() {
     "chatgpt-desktop": "https://learn.chatgpt.com/docs/app",
     "codex-docs": "https://learn.chatgpt.com/docs/app-server",
     "claude-console": "https://platform.claude.com/settings/keys",
+    "dots-official": "https://chatgpt.com/dots",
     "claude-code-docs": require('./claude-terminal.cjs').claudeCodeInstallGuide,
     "download-docs":
       "https://docs.github.com/ko/pages/getting-started-with-github-pages/creating-a-github-pages-site",
@@ -936,7 +939,7 @@ else {
     if (window && !window.isDestroyed()) window.setEnabled(false);
     Promise.allSettled([externalRepositoryAccess?.shutdown(),dotsRuntime?.shutdown(),workflowRuntime?.shutdown(), linkDelivery?.shutdown(), webPush?.shutdown(), voice?.shutdown?.({finishPendingSettings:true}), projectPorts?.shutdown(), codexTransfer?.shutdown(), controller.shutdown(), terminals?.shutdown(), systemTools?.shutdown()])
       .then(() => { lifecycleDiagnostic('quit-services-finished'); return teamRuntime?.flush(); })
-      .then(() => { lifecycleDiagnostic('quit-teams-finished'); return Promise.all([drafts.queue,controller.store.settingsQueue,followupSettingsQueue,dictionary?.flush()]); })
+      .then(() => { lifecycleDiagnostic('quit-teams-finished'); return Promise.all([drafts.queue,controller.store.settingsQueue,controller.store.codexAppearance.queue,followupSettingsQueue,dictionary?.flush()]); })
       .finally(() => {
         lifecycleDiagnostic('quit-finished');
         setImmediate(() => {

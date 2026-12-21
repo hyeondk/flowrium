@@ -44,6 +44,7 @@ body {
   font: 400 14px/1.6 var(--font-ui);
   font-synthesis: style;
   word-break: keep-all;
+  overflow-wrap: break-word;
 }
 button,
 input,
@@ -51,6 +52,8 @@ textarea,
 select {
   font: inherit;
   color: inherit;
+  word-break: inherit;
+  overflow-wrap: inherit;
 }
 button {
   cursor: pointer;
@@ -214,16 +217,11 @@ textarea {
 }
 .body {
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .message > small {
   display: block;
   margin-bottom: 4px;
-}
-.row,
-.box,
-h1 {
-  overflow-wrap: anywhere;
 }
 #notice {
   position: fixed;
@@ -318,7 +316,6 @@ progress {width:100%;accent-color:var(--focus);}
 
 /* 제어 요소와 알림은 데스크톱과 같은 행간과 짧은 움직임을 사용합니다. */
 button,input,select,textarea{line-height:24px}input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height:40px}textarea{line-height:24px}
-:is(h1,h2,h3,p,label,button,summary,.row,.box){word-break:keep-all;overflow-wrap:normal}
 .row{min-height:44px}h1{line-height:32px}h2{line-height:28px}h3{line-height:24px}
 button,select,a{transition:background-color 200ms var(--ease-enter),color 200ms var(--ease-enter),border-color 200ms var(--ease-enter)}
 @keyframes mobile-toast-in{from{opacity:0}to{opacity:1}}

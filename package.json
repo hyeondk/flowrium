@@ -1,6 +1,6 @@
 {
   "name": "flowrium",
-  "version": "26.12.2102",
+  "version": "26.12.2103",
   "private": true,
   "description": "프로젝트마다 독립된 AI 업무 대화를 운영하는 데스크톱 앱",
   "author": "hyeondk",
@@ -23,7 +23,7 @@
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.332",
-    "@openai/codex": "0.167.2",
+    "@openai/codex": "0.179.0",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "jsqr": "1.4.0",
@@ -57,7 +57,7 @@
     "appId": "io.github.hyeondk.flowrium",
     "productName": "Flowrium",
     "beforePack": "./scripts/build-native.cjs",
-    "artifactName": "Flowrium-261221_02-${os}-${arch}.${ext}",
+    "artifactName": "Flowrium-261221_03-${os}-${arch}.${ext}",
     "directories": {
       "output": "release",
       "buildResources": "assets"
@@ -144,11 +144,11 @@
       }
     ],
     "extraMetadata": {
-      "flowriumVersion": "261221_02"
+      "flowriumVersion": "261221_03"
     }
   },
   "overrides": {
     "image-size": "2.0.4"
   },
-  "flowriumVersion": "261221_02"
+  "flowriumVersion": "261221_03"
 }

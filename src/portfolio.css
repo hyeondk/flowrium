@@ -942,10 +942,11 @@
   background:var(--card-subtle);
 }
 .pf-project-card-top,.pf-project-card-foot {display:flex; align-items:center; justify-content:space-between; gap:6px}
-.pf-project-card-top {padding-inline-end:30px}
 .app-shell .pf-page .pf-content .pf-project-settings {
-  position:absolute; inset-block-start:10px; inset-inline-end:9px;
-  display:grid; place-items:center; width:28px; height:28px; min-height:0; padding:0;
+  position:absolute;
+  inset-block-start:calc(var(--dashboard-card-inset) + 1px);
+  inset-inline-end:calc(var(--dashboard-card-inset) + 1px);
+  display:grid; place-items:center; inline-size:var(--dashboard-gear-box); block-size:var(--dashboard-gear-box); min-height:0; padding:0;
   border:0; border-radius:7px; background:transparent; color:var(--muted);
 }
 .app-shell .pf-page .pf-content .pf-project-settings:is(:hover,:focus-visible,[aria-expanded=true]) {
@@ -955,19 +956,24 @@
 .pf-project-card-heading .pf-category {
   min-width:0; padding:2px 7px; border:1px solid color-mix(in srgb,var(--accent) 16%,transparent);
   border-radius:6px; background:var(--accent-bg); color:var(--accent);
-  font-size:12px; line-height:18px; font-weight:800; word-break:keep-all; overflow-wrap:break-word;
+  font-size:12px; line-height:18px; font-weight:800; word-break:keep-all;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 .pf-project-card-foot {margin-top:auto; color:var(--muted); font-size:12px; line-height:18px}
-.pf-project-card-foot svg {color:var(--accent); flex:none}
+.pf-project-card-foot > small {font-size:13px;font-weight:700;line-height:18px}
+.pf-project-open-arrow {display:grid;place-items:center;inline-size:var(--dashboard-gear-box);flex:none}
+.pf-project-open-arrow svg {color:var(--accent)}
 .pf-project-symbol {
-  display:grid; place-items:center; width:29px; height:29px; flex:none;
+  display:grid; place-items:center; inline-size:var(--dashboard-gear-box); block-size:var(--dashboard-gear-box); flex:none;
   border-radius:8px; color:var(--accent); background:var(--accent-bg);
 }
-.pf-project-name {display:block; color:var(--text); font-size:14px; line-height:20px}
+.pf-project-name {display:block; color:var(--text); font-size:14px; line-height:20px; overflow:hidden}
+.pf-project-match-kind {margin-inline-start:var(--space-8);font-size:12px;font-weight:500}
 .pf-project-description {
   font-size:12px; line-height:18px; color:var(--muted); display:-webkit-box;
   -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
 }
+.pf-project-name,.pf-project-description {word-break:keep-all;overflow-wrap:break-word}
 .pf-project-phase {flex:none; color:var(--muted); font-size:11px; line-height:17px}
 .app-shell .pf-page .pf-content .pf-recent-cards>.pf-row {
   width:100%; min-width:0; min-height:50px; margin:0; padding:6px 10px; gap:8px;
@@ -977,7 +983,7 @@
 .app-shell .pf-page .pf-content .pf-recent-cards>.pf-row small {margin-top:0; font-size:12px; line-height:17px}
 .app-shell .pf-page .pf-content .pf-recent-cards>.pf-row:hover {background:var(--card-subtle)}
 .pf-recent-cards .pf-row>svg {color:var(--accent); flex:none}
-.pf-recent-cards .pf-row>span {min-width:0; overflow-wrap:anywhere}
+.pf-recent-cards .pf-row>span {min-width:0;word-break:keep-all;overflow-wrap:break-word}
 .pf-recent-cards .pf-row time {font-size:11px; color:var(--muted); white-space:nowrap}
 .pf-project-search {
   display:flex; min-width:0; max-width:100%; align-items:center; gap:6px; padding:3px 9px;
@@ -988,6 +994,7 @@
   width:min(17ch,100%); max-width:100%; min-width:0; min-height:28px; padding:2px 0;
   border:0; border-radius:0; box-shadow:none; background:transparent; font:inherit; font-size:13px;
 }
+.pf-search-suggestions.command-suggestions {margin-block-end:var(--space-8)}
 @container portfolio (max-width:450px) {
   .pf-dashboard-summary {font-size:11px}
   .app-shell .pf-page .pf-content .pf-dashboard-summary>* {padding:6px; gap:3px 4px}
@@ -1125,12 +1132,6 @@
 }
 .pf-project-card-heading { gap: var(--space-8); }
 .pf-project-phase { font-size: 12px; font-weight: 750; line-height: 18px; }
-.app-shell .pf-page .pf-content .pf-project-settings {
-  inset-block-start: calc(var(--dashboard-card-inset) + 1px);
-  inset-inline-end: calc(var(--dashboard-card-inset) + 1px);
-  inline-size: var(--dashboard-gear-box);
-  block-size: var(--dashboard-gear-box);
-}
 .pf-project-card[data-project-category] .pf-project-settings:hover {
   color: var(--project-category-ink);
 }

@@ -112,6 +112,16 @@ async function main(){
   await page.getByLabel('요청',{exact:true}).fill('전송 모델 확인 (휴대폰 추론 변경)');
   await btn('요청 보내기').click();await page.getByText('실제 전송 / gpt-6.1-sol / ultra',{exact:true}).waitFor();
   await page.setViewportSize({width:390,height:844});
+  assert.equal(await effort.locator('option[value=persistent]').count(),0);
+  assert.equal((await post('setMobileChatModel',chat.id,{provider:'codex',model:'gpt-6.1-sol',effort:'persistent'})).status,400);
+  await choose('gpt-6.3-astra');
+  assert.equal(await effort.locator('option[value=persistent]').textContent(),'Persistent');
+  const persistentSelection=page.waitForResponse(r=>r.url().endsWith('/api/mobile/call')&&r.request().postDataJSON()?.method==='setMobileChatModel');
+  await effort.selectOption('persistent');assert.equal((await persistentSelection).status(),200);
+  assert.equal(store.session(chat.id).preferences.effort,'persistent');
+  await page.getByLabel('요청',{exact:true}).fill('전송 모델 확인 (휴대폰 Persistent)');
+  await btn('요청 보내기').click();await page.getByText('실제 전송 / gpt-6.3-astra / persistent',{exact:true}).waitFor();
+  await choose('');
   const stale=await post('send',{sessionId:sibling.id,mode:'plan',text:'전송 모델 확인 / 오래된 휴대폰 화면',model:'gpt-6.1-terra',effort:'low'});
   assert.equal(stale.status,200);await page.waitForTimeout(100);
   for(let start=Date.now();!store.session(sibling.id).messages.some(m=>m.text==='실제 전송 / gpt-6.1-sol / high');){
@@ -260,6 +270,16 @@ async function main(){
   assert.equal(delivered[0].test,true);
   await btn('비서').click();await btn('대화 연결').click();await page.getByLabel('대상 대화',{exact:true}).selectOption(chat.id);await page.getByLabel('연결 방식',{exact:true}).selectOption('request');await page.getByLabel('요청 제목',{exact:true}).fill('현장 내용 확인');await page.getByLabel('보낼 내용',{exact:true}).fill('최종 근거를 확인하세요.');await btn('업무 연결 보내기').click();await btn('결정').click();await page.getByRole('heading',{name:'현장 내용 확인',exact:true}).waitFor();await btn('거절').click();
   const workflowState=await workflow.state();assert.equal(workflowState.proposals[0].status,'rejected');assert(delivered.some(d=>d.kind==='decision'));
+  await workflow.serial(async()=>{
+    const expired=workflow.notification('report','기간이 지난 합성 알림','기한이 지나면 전달하지 않습니다.',null,null,null,null,false);
+    expired.createdAt=new Date(Date.now()-7*24*60*60*1000-1000).toISOString();
+    workflow.notification('report','최근 합성 알림','최근 알림은 유지합니다.',null,null,null,null,false);
+    await workflow.save();
+  });
+  await btn('업무 센터 새로고침').click();
+  await page.getByText('받은 알림은 7일 후 자동으로 삭제됩니다.',{exact:true}).waitFor();
+  await page.locator('.mobile-notification-card').getByText('최근 합성 알림',{exact:true}).waitFor();
+  assert.equal(await page.getByText('기간이 지난 합성 알림',{exact:true}).count(),0);
   // Both batch decisions require a second, explicit action. Review and cancel
   // approval first, then reject the same selected item in the synthetic store.
   const sample=await workflow.action({action:'propose',kind:'next',sourceId:chat.id,title:'선택 확인용 결정',text:'합성 작업 확인'});

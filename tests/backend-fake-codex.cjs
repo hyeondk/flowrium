@@ -145,8 +145,9 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
         data: [
           { id: "test-model", model: "test-model", displayName: "검증 모델" },
           ...(process.env.FLOWRIUM_TEST_CATALOG_FILE && require('node:fs').existsSync(process.env.FLOWRIUM_TEST_CATALOG_FILE)
-            ? [{id:'catalog-preview',model:'catalog-preview',displayName:'추가된 시험 모델',defaultReasoningEffort:'high',supportedReasoningEfforts:[{reasoningEffort:'high'}]}] : []),
+            ? [{id:'catalog-preview',model:'catalog-preview',displayName:'추가된 시험 모델',defaultReasoningEffort:'high',supportedReasoningEfforts:[{reasoningEffort:'high'},{reasoningEffort:'future-effort'}]}] : []),
           ...(process.env.FLOWRIUM_TEST_CHAT_MODELS === '1' ? [
+            {id:'gpt-6.3-astra', model:'gpt-6.3-astra', supportedReasoningEfforts:['low','medium','high','xhigh','max','ultra','persistent'].map(reasoningEffort=>({reasoningEffort})), defaultReasoningEffort:'high',serviceTiers:[{id:'priority'}]},
             {id:'gpt-6.1-terra', model:'gpt-6.1-terra', supportedReasoningEfforts:[{reasoningEffort:'low'}], defaultReasoningEffort:'low',serviceTiers:[{id:'priority'}]},
             {id:'gpt-6.1-sol', model:'gpt-6.1-sol', supportedReasoningEfforts:['low','medium','high','xhigh','max','ultra'].map(reasoningEffort=>({reasoningEffort})), defaultReasoningEffort:'high',serviceTiers:[{id:'priority'},{id:'ultrafast'}]},
           ] : []),
@@ -252,7 +253,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       notify('item/completed',{threadId,turnId,item:{...collaboration,id:turnId+'-spawn',status:'completed',agentsStates:{[child]:{status:'running',message:'표시하지 않을 에이전트 전문'}}}});
       notify('item/started',{threadId,turnId,item});
       const fullAnswer='답변 타이핑 첫 문장. '+'단계를 확인한 내용을 기록합니다. '.repeat(12)+'답변 타이핑 끝 문장.';
-      let addedSearches=false,answerStreamed=false;
+      let addedSearches=false,answerStarted=false,answerStreamed=false;
       const timer=setInterval(()=>{
         if(!addedSearches && exists(gate+'.search')){
           addedSearches=true;
@@ -263,6 +264,14 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
             {id:turnId+'-mcp',type:'mcpToolCall',status:'completed',server:'자료 도구',tool:'list_documents',arguments:{secret:'도구 원문의 비공개 내용'}},
           ];
           for(const activity of events)notify('item/completed',{threadId,turnId,item:activity});
+          const partial={id:turnId+'-partial',type:'agentMessage',phase:'partial_answer',text:''};
+          notify('item/started',{threadId,turnId,item:partial});
+          notify('item/agentMessage/delta',{threadId,turnId,itemId:partial.id,delta:'중간 확인 내용입니다.'});
+          notify('item/completed',{threadId,turnId,item:{...partial,text:'중간 확인 내용입니다.'}});
+        }
+        if(!answerStarted && exists(gate+'.final')){
+          answerStarted=true;
+          notify('item/started',{threadId,turnId,item:{id:turnId+'-item',type:'agentMessage',phase:'final_answer',text:''}});
         }
         if(!answerStreamed && exists(gate+'.stream')){
           answerStreamed=true;

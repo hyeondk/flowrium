@@ -30,7 +30,7 @@ async function main() {
   }, value);
   async function choose(value) {
     await picker().click();
-    const label={'catalog-preview':'추가된 시험 모델','gpt-6.1-sol':'GPT-6.1 Sol','gpt-6.1-terra':'GPT-6.1 Terra'}[value];
+    const label={'catalog-preview':'추가된 시험 모델','gpt-6.1-sol':'GPT-6.1 Sol','gpt-6.1-terra':'GPT-6.1 Terra','gpt-6.3-astra':'GPT-6.3 Astra'}[value];
     const list=page.getByRole('listbox',{name:'이 채팅의 모델',exact:true});
     await list.getByRole('option',{name:label||/^기본 설정 따르기/,exact:Boolean(label)}).click();
     await waitForChoice(value);
@@ -68,6 +68,14 @@ async function main() {
       return s.messages.slice(before).some(m => m.role === 'assistant' && m.text === expected);
     }, {id, before, expected:`실제 전송 / ${model} / ${effort}`});
     await button('작업 보내기').waitFor();
+  }
+  async function chooseLastEffort(label) {
+    await button('Reasoning and speed').click();
+    const slider=page.getByRole('slider',{name:'Reasoning effort',exact:true});
+    await slider.press('End');
+    await page.waitForFunction(label=>document.querySelector('.chat-effort-slider')?.getAttribute('aria-valuetext')===label,label);
+    await slider.press('Escape');
+    await slider.waitFor({state:'hidden'});
   }
   async function verifyPerformanceSettings(id) {
     await page.locator('.settings-button').click();
@@ -220,6 +228,9 @@ async function main() {
     await picker().click();await page.getByRole('listbox',{name:'이 채팅의 모델',exact:true}).getByRole('option',{name:'추가된 시험 모델',exact:true}).waitFor();await picker().press('Escape');
     await choose('catalog-preview');
     await verifyTurn(a.id,'catalog-preview','high');
+    await chooseLastEffort('Future-effort');
+    await page.waitForFunction(async id=>(await window.flowrium.bootstrap()).sessions.find(item=>item.id===id)?.preferences?.effort==='future-effort',a.id);
+    await verifyTurn(a.id,'catalog-preview','future-effort');
     assert.equal(await button('이 대화에서 프로젝트 편집 허용').count(),0);
     assert.equal(await page.getByLabel('작업 모드',{exact:true}).count(),0);
     assert.equal((await snapshot()).projects.find(row=>row.id===project.id).trustedForFileAccess,true);
@@ -294,7 +305,29 @@ async function main() {
     assert.deepEqual(await plusSpeed.getByRole('button').allTextContents(),['Standard','Fast','Ultrafast']);
     assert.equal(await plusSpeed.getByRole('button',{name:'Fast',exact:true}).isEnabled(),true);
     assert.equal(await plusSpeed.getByRole('button',{name:'Ultrafast',exact:true}).isDisabled(),true);
-    console.log('대화별 모델 화면 검사 통과 / 속도 기본값과 대화별 선택 / 여섯 단계 추론 슬라이더 / 두 대화 독립·전역 상속 / 재시작 / 전송과 대기열 모델·추론 강도 / 계정 기본값 복귀');
+    await button('Reasoning and speed').press('Escape');
+    await choose('gpt-6.3-astra');
+    await chooseLastEffort('Persistent');
+    await page.waitForFunction(async id=>(await window.flowrium.bootstrap()).sessions.find(item=>item.id===id)?.preferences?.effort==='persistent',a.id);
+    await verifyTurn(a.id,'gpt-6.3-astra','persistent');
+    await page.locator('.settings-button').click();
+    const settings=page.getByRole('dialog',{name:'설정',exact:true});
+    await settings.getByRole('tab',{name:'계정과 모델',exact:true}).click();
+    const defaultModel=settings.getByRole('combobox',{name:'기본 모델',exact:true});
+    const defaultEffort=settings.getByRole('combobox',{name:'추론 수준',exact:true});
+    assert.equal(await defaultEffort.locator('option[value=persistent]').count(),0);
+    await defaultModel.selectOption('gpt-6.3-astra');
+    await defaultEffort.selectOption('persistent');
+    await page.waitForFunction(async()=>(await window.flowrium.bootstrap()).settings.effort==='persistent');
+    await settings.getByRole('button',{name:'설정 닫기',exact:true}).click();
+    await settings.waitFor({state:'detached'});
+    await page.reload();
+    await button('개인 비서').waitFor();
+    await openConversation(page,title);
+    assert.equal((await snapshot()).settings.effort,'persistent');
+    await waitForChoice('gpt-6.3-astra');
+    assert.equal(await button('Reasoning and speed').innerText(),'Persistent');
+    console.log('대화별 모델 화면 검사 통과 / 신규 모델 알림 / 서버가 추가한 수준과 Astra Persistent 설정·실제 전송 / 속도·독립 대화·재시작·대기열');
   } finally {
     if (app) await app.close();
     await fs.rm(temp, {recursive:true,force:true,maxRetries:6,retryDelay:100});

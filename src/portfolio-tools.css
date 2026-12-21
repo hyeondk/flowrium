@@ -13,6 +13,16 @@
 .portfolio-tools .pt-project { padding:12px; margin:12px 0 0; border-radius:10px; border-color:var(--line-soft); background:var(--panel); }
 .portfolio-tools .pt-project > button { padding:0; min-height:44px; border:0; background:transparent; line-height:22px; }
 .portfolio-tools .pt-project select { min-height:36px; border-radius:8px; padding:6px 8px; border-color:var(--line); background:var(--input); font-size:12px; }
+.portfolio-tools .pt-board {grid-template-columns:minmax(0,1fr);gap:8px;margin-block-start:16px;padding:0;overflow:visible}
+.portfolio-tools .pt-board>h3,.portfolio-tools .pt-column h4,.portfolio-tools .pt-empty {margin:0;line-height:20px}
+.portfolio-tools .pt-column {padding:8px}
+.portfolio-tools .pt-column h4 small {margin-inline-start:4px;color:var(--muted);font-weight:500}
+.portfolio-tools .pt-project {display:grid;grid-template-columns:minmax(0,1fr) 132px;align-items:center;gap:8px;padding:8px;margin-block-start:8px}
+.portfolio-tools .pt-project > button {min-width:0;min-height:32px;gap:0;overflow-wrap:break-word;word-break:keep-all}
+.portfolio-tools .pt-project select {margin:0;min-height:32px}
+@media(max-width:440px) {
+  .portfolio-tools .pt-project {grid-template-columns:minmax(0,1fr)}
+}
 .portfolio-tools .pt-import { display:flex; flex-direction:column; align-items:stretch; gap:12px; padding:20px; margin:20px 0 0; border-color:var(--line-soft); border-radius:10px; background:var(--card-subtle); }
 .portfolio-tools .pt-import :is(h3,p) { margin:0; }
 .portfolio-tools .pt-import label { margin:0; min-height:32px; font-size:13px; line-height:22px; }

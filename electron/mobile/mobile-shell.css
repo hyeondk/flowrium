@@ -205,8 +205,9 @@ body {background: var(--bg); color: var(--text); font-size: 14px; line-height: 1
 .mobile-message-bubble {min-width:0;width:fit-content;max-width:100%;padding:6px 9px;border:1px solid var(--line);border-radius:14px;background:var(--row-tint)}
 .message[data-role=user] .mobile-message-bubble {border-color:var(--selected);background:var(--selected);color:var(--hero-ink)}
 .mobile-message-author {display:flex;align-items:center;gap:7px;padding-inline:3px;margin-block-end:4px;font-size:.86rem}
-.mobile-message-author::before {content:'';width:19px;height:19px;flex:none;background:url('/chatgpt.svg') center/contain no-repeat}
-.message[data-role=assistant][data-provider=claude] .mobile-message-author::before {background-image:url('/claude.svg')}
+.mobile-author-avatar {display:grid;place-items:center;width:19px;height:19px;flex:none}
+.mobile-author-avatar > img {width:100%;height:100%;object-fit:contain}
+.mobile-author-avatar > img[data-custom-image] {object-fit:cover}
 .mobile-markdown {min-width:0;font-size:.94rem;line-height:1.5;word-break:keep-all;overflow-wrap:break-word;white-space:normal}
 .mobile-markdown p,.mobile-markdown blockquote,.mobile-markdown :is(ul,ol) {margin:4px 0 6px}
 .mobile-markdown :is(ul,ol) {padding-inline-start:20px}
@@ -214,7 +215,8 @@ body {background: var(--bg); color: var(--text); font-size: 14px; line-height: 1
 .mobile-markdown :is(h1,h2,h3,h4) {margin:8px 0 4px!important;font-size:15px!important;line-height:1.4}
 .mobile-markdown > :first-child {margin-top:0!important}
 .mobile-markdown > :last-child {margin-bottom:0!important}
-.mobile-markdown :is(code,a) {overflow-wrap:anywhere}
+.mobile-markdown code {overflow-wrap:anywhere}
+.mobile-markdown a {overflow-wrap:break-word}
 .mobile-markdown .message-web-link::before {content:"";display:inline-block;width:1em;height:1em;margin-inline-end:.35em;vertical-align:-.13em;background:currentColor;mask:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cellipse cx='12' cy='12' rx='4' ry='10'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E")}
 .mobile-markdown :is(pre,table) {display:block;max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
 .mobile-markdown pre {font-size:12px;line-height:1.45;padding:6px;background:var(--row-tint)}
@@ -286,7 +288,7 @@ body:has(#content[data-view=chat]) .bar{display:none}
 .mobile-work>button::after{content:"⌄";color:var(--focus);margin-inline-start:4px}
 .mobile-work>button[aria-expanded=true]::after{transform:rotate(180deg)}
 .mobile-work ol {list-style:none;padding:0 12px;margin:5px 0;border-left:2px solid var(--hero-line)}
-.mobile-work li {padding:5px 0;font-size:.88rem;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+.mobile-work li {padding:5px 0;font-size:.88rem;white-space:pre-wrap;word-break:keep-all;overflow-wrap:break-word}
 .mobile-work li strong + strong{display:block}
 .mobile-work li span,.mobile-work time{color:var(--soft);font-size:.83rem;margin-inline-start:6px}
 #content[data-view=chat] {
@@ -325,13 +327,13 @@ html {background:var(--bg)}
   border:1px solid var(--line);border-radius:14px;background:var(--panel);
 }
 .mobile-dashboard-panel .list-heading {min-height:25px;margin-bottom:4px}
-.mobile-project-phases {margin:0 0 3px;color:var(--soft);font-size:.78rem;word-break:keep-all;overflow-wrap:anywhere}
+.mobile-project-phases {margin:0 0 3px;color:var(--soft);font-size:.78rem;word-break:keep-all;overflow-wrap:break-word}
 #content[data-view=projects] .mobile-dashboard-panel > .row {
   padding:8px 0;margin:0;border:0;border-radius:0;background:transparent;
 }
 #content[data-view=projects] .mobile-dashboard-panel > .row + .row {border-top:1px solid var(--line)}
 #content[data-view=projects] .mobile-dashboard-panel > .row:active {background:var(--row-tint)}
-#content[data-view=projects] .mobile-dashboard-panel > .row small {word-break:keep-all;overflow-wrap:anywhere}
+#content[data-view=projects] .mobile-dashboard-panel > .row small {word-break:keep-all;overflow-wrap:break-word}
 .mobile-recent>.row::before {--row-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235a7186' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 15a2 2 0 0 1-2 2H9l-5 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2zM8 9h8m-8 4h5'/%3E%3C/svg%3E")}
 #content[data-view=projects] .activity-chart ol {padding:7px 0;border-bottom:1px solid var(--line)}
 #content .activity-chart small{font-size:.78rem;color:var(--soft)}
@@ -380,6 +382,7 @@ html {background:var(--bg)}
 .mobile-chat-live-copy strong {display:inline-flex;align-items:center;gap:5px}
 .mobile-chat-live-copy strong::before {content:'';width:6px;height:6px;flex:none;border-radius:50%;background:var(--focus)}
 .mobile-chat-live-copy>span {max-block-size:3.8em;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.mobile-chat-answer-progress {width:100%;font-size:inherit;font-variant-numeric:tabular-nums;color:var(--muted)}
 #content .chat-compose .actions{justify-content:flex-end}
 #content .mobile-delivery-actions {flex-wrap:wrap;gap:5px}
 #content .mobile-delivery-actions button[data-delivery=queue]{background:var(--surface);border:1px solid var(--line);color:var(--text)}

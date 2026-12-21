@@ -2,7 +2,7 @@ import {useId, useRef, useState, type CSSProperties, type KeyboardEvent} from 'r
 import {RotateCcw, Zap} from 'lucide-react';
 import ChoicePicker from './ChoicePicker';
 import type {AIProvider, ChatPreferences, Effort, Model, Speed} from '../shared/types';
-import {modelDisplayName} from '../shared/model-display';
+import {effortShortName, modelDisplayName} from '../shared/model-display';
 import {effortOptions, effectiveEffort, supportedEffort} from '../shared/model-options';
 import {isImeKey} from './ime';
 import {providerNames} from './ProviderSelect';
@@ -10,7 +10,6 @@ import './chat-model-picker.css';
 
 const speedLabels: Record<Speed,string> = {standard:'Standard',fast:'Fast',ultrafast:'Ultrafast'};
 const speedOrder: Speed[] = ['standard','fast','ultrafast'];
-const effortLabels: Record<Effort,string> = {none:'None',minimal:'Minimal',low:'Low',medium:'Medium',high:'High',xhigh:'XHigh',max:'Max',ultra:'Ultra'};
 const sliderKeys = new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown']);
 type EffortChoice = Effort | '';
 
@@ -66,14 +65,13 @@ function ChatPerformance({provider, model, preferences, defaultEffort, defaultSp
   const pending=useRef<EffortChoice>(undefined);
   const moving=useRef(false);
   const hasSpeed=provider==='codex';
-  const availableEfforts=new Set(effortOptions(model).map(row=>row.reasoningEffort));
-  const efforts=(Object.keys(effortLabels) as Effort[]).filter(effort=>availableEfforts.has(effort));
+  const efforts=effortOptions(model).map(row=>row.reasoningEffort);
   const choices:EffortChoice[]=hasSpeed?efforts:['',...efforts];
   const savedChoice=hasSpeed?effectiveEffort(model,preferences?.effort??defaultEffort):supportedEffort(model,preferences?.effort)??'';
   const position=Math.max(0,choices.indexOf(preview??savedChoice??efforts[0]));
-  const effort=choices[position],label=effort?effortLabels[effort]:'Default';
+  const effort=choices[position],label=effort?effortShortName(effort):'Default';
   const inheritedEffort=!hasSpeed&&effort===''?effectiveEffort(model,defaultEffort):undefined;
-  const displayLabel=inheritedEffort?effortLabels[inheritedEffort]:label;
+  const displayLabel=inheritedEffort?effortShortName(inheritedEffort):label;
   const sliderLabel=inheritedEffort?`Default (${displayLabel})`:label;
   const requestedSpeed=preferences?.speed??defaultSpeed??'standard';
   const speed=hasSpeed&&speedAvailable(requestedSpeed,model,pro)?requestedSpeed:'standard';

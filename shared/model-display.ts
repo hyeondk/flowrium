@@ -1,1 +1,1 @@
-export {modelDisplayName, effortDisplayName} from '../electron/mobile/model-display.js';
+export {modelDisplayName, effortDisplayName, effortShortName} from '../electron/mobile/model-display.js';

@@ -200,13 +200,14 @@ async function mirrorActiveTurn(runtime,session,latest,cwd,context){
   const recorded=part.messages.reduce((time,row)=>Math.max(time,Date.parse(row.createdAt)||0),Date.parse(D.at(turn.startedAt,''))||0);
   const lastProgressAt=Math.max(sameTurn?previous.lastProgressAt:0,latest.active||(sameTurn&&changed)?now:Math.min(now,recorded));
   const running=latest.active||latest.provisional&&now-lastProgressAt<recentProgress;
-  if(sameTurn&&previous.running===running&&!changed){
+  const answerWriting=running&&part.answerWriting;
+  if(sameTurn&&previous.running===running&&previous.answerWriting===answerWriting&&!changed){
     previous.lastProgressAt=lastProgressAt;
     return;
   }
-  const preview={...context,threadId:id,turnId:turn.id,rows:merged,running,lastProgressAt,version:(previous?.version||0)+1};
+  const preview={...context,threadId:id,turnId:turn.id,rows:merged,running,answerWriting,lastProgressAt,version:(previous?.version||0)+1};
   runtime.liveTurns.set(session,preview);
-  runtime.controller.emitEvent({type:'externalTurn',sessionId:session.id,turnId:turn.id,turnMessages:merged,status:preview.running?'running':'pending'});
+  runtime.controller.emitEvent({type:'externalTurn',sessionId:session.id,turnId:turn.id,turnMessages:merged,status:preview.running?'running':'pending',answerWriting});
 }
 
 function liveTurn(runtime,session){

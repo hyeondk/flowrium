@@ -393,10 +393,10 @@ async function main(){
   await page.getByRole('button',{name:'프로젝트로',exact:true}).click();
   await page.getByRole('button',{name:/두 서비스의 답변 아이콘/}).click();
   const authorIcons=async()=>page.locator('article[data-role=assistant]').evaluateAll(articles=>articles.map(article=>({
-   provider:article.dataset.provider,icon:getComputedStyle(article.querySelector('.mobile-message-author'),'::before').backgroundImage,
+   provider:article.dataset.provider,icon:article.querySelector('.mobile-author-avatar img')?.src,
   })));
   await page.getByText('Claude의 답변',{exact:true}).waitFor();
-  assert.deepEqual((await authorIcons()).map(({provider,icon})=>[provider,new URL(icon.match(/url\("(.+)"\)/)[1]).pathname]),
+  assert.deepEqual((await authorIcons()).map(({provider,icon})=>[provider,new URL(icon).pathname]),
    [['codex','/chatgpt.svg'],['claude','/claude.svg']]);
   const liveResponse=store.session(avatarChat.id).messages.at(-1);
   controller.runs.set(avatarChat.id,{sessionId:avatarChat.id,provider:'claude'});
@@ -405,6 +405,11 @@ async function main(){
    await page.getByText(liveResponse.text,{exact:true}).waitFor();
    assert.match((await authorIcons()).at(-1).icon,/\/claude\.svg/);
   }finally{controller.runs.delete(avatarChat.id);}
+  await store.codexAppearance.save({name:'한울',avatar:'sprout'});
+  const codexAuthor=page.locator('article[data-provider=codex] .mobile-message-author');
+  await codexAuthor.getByText('한울',{exact:true}).waitFor();
+  assert.equal(await codexAuthor.locator('.codex-character[data-character=sprout]').count(),1);
+  assert.match((await authorIcons()).at(-1).icon,/\/claude\.svg/);
   await page.getByRole('navigation',{name:'모바일 메뉴'}).getByRole('button',{name:'설정',exact:true}).click();
   await page.getByLabel('답변 길이',{exact:true}).waitFor();await page.evaluate(()=>scrollTo(0,0));
   const settingsType=await typography(page,['#content h1','.settings-guides h2','.settings-guides button']);
