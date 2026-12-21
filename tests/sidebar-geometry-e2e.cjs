@@ -5,6 +5,7 @@ const {randomUUID}=require('node:crypto');
 const { _electron } = require('playwright');
 const { Store } = require('../electron/store.cjs');
 const {registerProjectDetails}=require('../electron/project-details.cjs');
+const {registerPortfolioOperations}=require('../electron/portfolio-operations.cjs');
 const {trustFixtureProject,backendFixtureAccount,setFixtureAccountLinked}=require('./project-trust-fixture.cjs');
 const {settledRail}=require('./shell-test-helpers.cjs');
 
@@ -21,7 +22,9 @@ async function run() {
     await store.load();
     const details={};
     registerProjectDetails((name,fn)=>{details[name]=fn;},store);
-    const categories=['','개인','업무','분석'];
+    const portfolio={};
+    registerPortfolioOperations((name,fn)=>{portfolio[name]=fn;},store);
+    const categories=['','개인','업무','분석','연구','기획'];
     let markerProject;
     for (let i = 0; i < 8; i++) {
       const folder = path.join(temp, '프로젝트 ' + i);
@@ -30,6 +33,8 @@ async function run() {
       if(categories[i])await details.updateProjectDetails(project.id,null,{action:'category',category:categories[i]});
       if(i===0)markerProject=project;
     }
+    await portfolio.portfolioAction({action:'categoryColor',name:'연구',hex:'#182433'});
+    await portfolio.portfolioAction({action:'categoryColor',name:'기획',hex:'#FAEBD7'});
     await store.createSession(markerProject.id,{title:'추가 입력 대기',messages:[{id:randomUUID(),role:'assistant',text:'계속 진행할까요?',createdAt:new Date().toISOString()}]});
     const runningSession=await store.createSession(markerProject.id,{title:'진행 상태 검증'});
     const decisionSession=await store.createSession(markerProject.id,{title:'결정 상태 검증'});
@@ -337,7 +342,7 @@ async function run() {
         workspaceImage:getComputedStyle(document.querySelector('.app-shell')).backgroundImage,
         folders:[...el.querySelectorAll('.side-project[data-project-category]')].map(row=>{
           const icon=getComputedStyle(row.querySelector('.side-project-folder'));
-          return {kind:row.dataset.projectCategory,outline:rgba(icon.color),fill:rgba(icon.fill)};
+          return {name:row.getAttribute('aria-label'),kind:row.dataset.projectCategory,outline:rgba(icon.color),fill:rgba(icon.fill)};
         }),
         markerColors:[...el.querySelectorAll('.side-project-marker')].map(marker=>{const computed=getComputedStyle(marker);return {text:rgba(computed.color),background:rgba(computed.backgroundColor)}}),
         colors:Object.fromEntries(['--panel','--panel-alt','--text','--muted','--accent-ink','--accent-soft','--accent-fill','--on-primary'].map(token=>[token,rgba(rootStyle.getPropertyValue(token).trim())]))};
@@ -359,7 +364,8 @@ async function run() {
       await side.waitFor();
       await page.waitForFunction(theme=>document.documentElement.dataset.theme===theme,theme);
       await page.waitForFunction(accent=>document.documentElement.dataset.accent===accent,accentColor);
-      await page.waitForFunction(()=>document.querySelectorAll('.side-project[data-project-category]').length===2);
+      await page.waitForFunction(()=>['personal','work','automatic','custom','custom'].every((kind,index)=>
+        document.querySelector(`.side-project[aria-label="프로젝트 ${index+1}"]`)?.dataset.projectCategory===kind));
       await page.evaluate(()=>document.fonts.ready);
       if(await side.getAttribute('data-pinned')==='true'){
         await side.hover();
@@ -385,12 +391,23 @@ async function run() {
       if(theme==='dark')assert(collapsed.stops.every(([r,g,b,a])=>Math.max(r,g,b)<160&&a===255),'어두운 모드의 좌측 패널이 흰색이나 투명한 배경으로 바뀌지 않습니다.');
       const colors=collapsed.colors;
       const folders=collapsed.folders;
-      assert.deepEqual(folders.map(row=>row.kind).sort(),['personal','work']);
-      assert.notDeepEqual(folders[0].outline,folders[1].outline);
-      for(const folder of folders){
+      const defaults=folders.filter(row=>row.kind==='personal'||row.kind==='work');
+      assert.deepEqual(defaults.map(row=>row.kind).sort(),['personal','work']);
+      assert.notDeepEqual(defaults[0].outline,defaults[1].outline);
+      for(const folder of defaults){
         assert.notDeepEqual(folder.outline,colors['--accent-ink']);
         assert([folder.fill,...collapsed.stops,colors['--accent-soft']].every(background=>contrast(folder.outline,background)>=3),'폴더 테두리는 프로젝트와 선택 배경에서 읽을 수 있어야 합니다.');
       }
+      const automatic=folders.filter(row=>row.kind==='automatic');
+      assert.equal(automatic.length,1);
+      assert.equal(automatic[0].name,'프로젝트 3');
+      assert.notDeepEqual(automatic[0].fill,colors['--accent-soft'],'분석 카테고리는 강조색을 재사용하지 않습니다.');
+      const custom=folders.filter(row=>row.kind==='custom').sort((first,second)=>first.name.localeCompare(second.name));
+      assert.deepEqual(custom,[
+        {name:'프로젝트 4',kind:'custom',outline:[255,255,255,255],fill:[24,36,51,255]},
+        {name:'프로젝트 5',kind:'custom',outline:[0,0,0,255],fill:[250,235,215,255]},
+      ],'밝은 색과 어두운 색의 사용자 지정 배경 및 대비색을 유지합니다.');
+      assert([...automatic,...custom].every(folder=>contrast(folder.outline,folder.fill)>=4.5),'사용자 카테고리의 전경과 배경 대비를 유지합니다.');
       if(folderPalettes[theme])assert.deepEqual(folders,folderPalettes[theme],'카테고리 폴더는 강조색을 따라 바뀌지 않습니다.');
       else folderPalettes[theme]=folders;
       const markerRatios=collapsed.markerColors.map(colors=>contrast(colors.text,colors.background));
@@ -425,7 +442,7 @@ async function run() {
     await page.reload();
     await page.waitForFunction(()=>document.querySelector('.side-project[aria-label="프로젝트 1"]')?.dataset.projectCategory==='work');
     assert.deepEqual(await projectOrder(),order,'카테고리를 변경해도 프로젝트 순서를 유지합니다.');
-    console.log('개인·업무 폴더 여섯 테마 / 기존 사용자 지정 카테고리 / 변경 직후와 다시 열기 / 프로젝트 순서 보존 통과');
+    console.log('개인·업무·자동·사용자 지정 폴더 여섯 테마 / 밝은 배경과 어두운 배경의 대비 / 변경 직후와 다시 열기 / 프로젝트 순서 보존 통과');
   } finally {
     if(page&&!page.isClosed())await page.evaluate(async ids=>{for(const sessionId of ids)try{await window.flowrium.interrupt(sessionId)}catch{}},fixtureRuns).catch(()=>{});
     if(app) await app.close().catch(()=>{});
