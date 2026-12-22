@@ -216,6 +216,26 @@ test('현재 보고서의 대상을 앞서 다룬 다른 제안서의 장과 버
   assert.doesNotMatch(text,/PART2|1장과 2장/);
 });
 
+test('이전 턴에서 만든 초안을 이어갈 때 최신 버전과 실제 보강할 근거를 복구한다',async()=>{
+  const {originalAnswerFollowups,prepareAnswerFollowup}=await loaded;
+  const messages=[
+    {role:'user',text:'제안서 PART2 1장 연구 필요성부터 2장 목표와 내용까지 센서 교체 실증과 모니터링 기능을 연결해줘. 기존 형식과 □, -, ㅇ 구분은 그대로 유지해줘.'},
+    {role:'user',text:'PART 2 양식 V0.1을 이용해 초안을 써줘.'},
+    {role:'assistant',text:'[PART2 연구개발계획서 초안 V0.2 다운로드](/private/fixture.hwp)\n센서 교체 실증과 모니터링 기능을 쓰고 확인할 근거를 정리했습니다.'},
+    {role:'user',text:'그럼 심사위원이 납득하도록 지금 방향을 설명해줘.'},
+    {role:'assistant',text:'지금 초안의 방향은 센서 교체를 현장에서 실증하고 모니터링 앱 개발 기준으로 남기는 것입니다.\n제출본에서 가장 보강할 근거는 센서 교체 기록과 모니터링 산출물입니다.'},
+  ];
+  const result=originalAnswerFollowups({messages})[0];
+  assert.match(result?.prompt,/센서 교체 기록과 모니터링 산출물을 확인해서 PART2 V0\.2 1장과 2장을 보완해줘/);
+  assert.match(result.prompt,/□, -, ㅇ 형식은 그대로 유지해줘/);
+  assert.doesNotMatch(result.prompt,/\/private\/|V0\.1/);
+  assert.equal((await prepareAnswerFollowup({messages},()=>{}))?.prompt,result.prompt);
+
+  messages.push({role:'user',text:'전환한 교육 자료의 읽기 흐름을 확인해줘.'},
+    {role:'assistant',text:'이번 초안의 방향은 수학 문제의 풀이 과정을 쉽게 보완하는 것입니다. 제출본에서 보강할 근거는 수강생별 사례입니다.'});
+  assert.deepEqual(originalAnswerFollowups({messages}),[]);
+});
+
 test('답변에 직접 적힌 순서·절차 안내도 걸러내고 실제 변경·검증은 추천한다',async()=>{
   const {followupFromAnswer}=await loaded;
   const {isAdvisoryFollowup}=await import('../electron/mobile/answer-followup.js');

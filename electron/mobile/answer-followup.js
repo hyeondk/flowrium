@@ -204,7 +204,9 @@ const MAX_HISTORY_RECORDS = 512;
 const MAX_HISTORY_TURNS = 64;
 
 function plainHistoryLines(text) {
-  return publicLines(attachmentDisplayText(text)).filter(line=>line && !quietIntro.test(line) && !riskyLine.test(line));
+  const display=attachmentDisplayText(text).replace(/^\[([^\[\]\n]{3,120})\]\([^\n]*\)\s*$/gm,
+    (line,label)=>((documentKind.test(label)||documentPart.test(label))&&documentVersion.test(label) ? label : line));
+  return publicLines(display).filter(line=>line && !quietIntro.test(line) && !riskyLine.test(line));
 }
 function historyContext(session,answer,request) {
   const terms=new Map(),previous=new Set(),prior=[];
@@ -289,33 +291,68 @@ function activeBuildFollowup(lines,history) {
 const documentKind=/(?:제안서|(?:결과|업무|분석|실증)?보고서|사업\s*계획서|기획서)(?:\s+V\d+(?:\.\d+){1,3})?/i;
 const documentPart=/\b(?:PART|SECTION)\s*\d+(?:\s+V\d+(?:\.\d+){1,3})?/i;
 const documentSections=/(?:제\s*)?\b\d{1,2}\s*(?:장|절)(?:\s*(?:과|와|및|부터|,|·|\/|~)\s*(?:제\s*)?\d{1,2}\s*(?:장|절))?(?=[\s.,;)]|의|을|를|에|은|는|만|까지|$)/;
+const namedSectionRange=/(\b\d{1,2}\s*[장절])\s+[^.!?\n]{1,44}?부터\s+(\b\d{1,2}\s*[장절])\s+[^.!?\n]{1,44}?까지/;
 const documentRevision=/(?:초안|보완|다듬|연결|흐름|이어지|이어\s*쓰)/;
 const documentMarkers=/[□■○●ㅇ](?:\s*[,·/]\s*[□■○●ㅇ–-]){1,4}/;
+const sameDraft=/(?:지금|이번|현재|앞서|기존)\s*(?:초안|제출본|본문)|(?:초안|제출본|본문)(?:의|에서|에는)\s*(?:방향|보강|보완|가장\s*보강)/;
+const generalDocumentTerm=/^(?:초안|제출본|본문|방향|작성|보강|보완|근거|자료|실적|실증|개발|계획|확인|시험|결과|정리|지금|설명|보여주는|문단)$/;
+const documentVersion=/\bV\d+(?:\.\d+){1,3}\b/i;
+const partNameOf=text=>documentPart.exec(text)?.[0].split(/\s+V\d/i)[0];
+
+function sectionsIn(text) {
+  const range=namedSectionRange.exec(text);
+  if(!range)return documentSections.exec(text)?.[0];
+  return range[1]+(objectParticle(range[1])==='을'?'과 ':'와 ')+range[2];
+}
+
+function earlierDraft(answer,history) {
+  if(!sameDraft.test(answer))return;
+  const terms=relevanceTerms(answer);
+  const sharesTopic=text=>[...relevanceTerms(text)].some(term=>!generalDocumentTerm.test(term)&&terms.has(term));
+  const turns=history.prior.map(turn=>({user:turn.user,text:turn.lines.join('\n')}));
+  const index=turns.findIndex(turn=>turn.user && (documentKind.test(turn.text)||documentPart.test(turn.text)));
+  if(index<0)return;
+  const recentRequest=turns[index].text;
+  const part=documentPart.exec(recentRequest)?.[0];
+  const partName=partNameOf(recentRequest);
+  const partKey=text=>partNameOf(text)?.replace(/\s/g,'').toLowerCase();
+  const samePart=text=>!!partName && partKey(text)===partKey(partName);
+  const relatedRequest=turns.slice(index+1).find(turn=>turn.user&&samePart(turn.text)&&sharesTopic(turn.text));
+  const published=turns.slice(0,index).find(turn=>!turn.user&&samePart(turn.text)&&sharesTopic(turn.text));
+  if(!sharesTopic(recentRequest)&&!relatedRequest&&!published)return;
+  const request=[recentRequest,relatedRequest?.text,published?.text].filter(Boolean).join('\n');
+  const revision=published?.text.split('\n').find(line=>samePart(line)&&documentVersion.test(line));
+  const version=revision && documentVersion.exec(revision)?.[0];
+  return {request,document:version ? partNameOf(revision)+' '+version : part || documentKind.exec(request)?.[0]};
+}
 
 function documentContinuation(answer, history) {
   const request=history.requestLines.join('\n');
   const current=answer+'\n'+request;
-  if(!documentRevision.test(answer) || !documentKind.test(current) && !documentPart.test(current))return;
+  if(!documentRevision.test(answer))return;
   if(/(?:표|목록)(?:로|을|를)\s*(?:만들|작성|정리)/.test(request) && !/흐름|자연스럽게|이어지/.test(request))return;
   const requested=documentKind.exec(request)?.[0];
   const answered=documentKind.exec(answer)?.[0];
   const currentPart=documentPart.exec(request)?.[0] || (!requested && documentPart.exec(answer)?.[0]);
-  const older=!requested && !currentPart && answered ? history.prior.filter(turn=>turn.user).slice(0,3)
-    .map(turn=>turn.lines.join('\n')).find(text=>documentKind.exec(text)?.[0]===answered) : '';
-  const document=currentPart || (older && documentPart.exec(older)?.[0]) || requested || answered;
-  const sections=documentSections.exec(request)?.[0] || ((!requested || answered===requested) && documentSections.exec(answer)?.[0]) ||
-    (older && documentSections.exec(older)?.[0]);
+  const implicit=!requested && !answered && !currentPart ? earlierDraft(answer,history) : undefined;
+  const older=implicit?.request || (!requested && !currentPart && answered ? history.prior.filter(turn=>turn.user).slice(0,3)
+    .map(turn=>turn.lines.join('\n')).find(text=>documentKind.exec(text)?.[0]===answered) : '');
+  const document=currentPart || implicit?.document || (older && documentPart.exec(older)?.[0]) || requested || answered;
+  const sections=sectionsIn(request) || ((!requested || answered===requested) && sectionsIn(answer)) || (older && sectionsIn(older));
   if(!document || !sections && !/근거|실적|원자료|납품|실증/.test(current))return;
   const context=[current,older].filter(Boolean).join('\n');
   const target=sections ? document+' '+sections : document;
+  const need=/(?:제출본|초안|본문)(?:에서|에)\s*(?:가장\s*)?(?:보강|추가|보완)할\s*(?:근거|자료)(?:는|은)\s+([^.!?\n]{5,65}?)\s*(?:입니다|이에요|예요)(?=[.!?\s]|$)/.exec(answer)?.[1];
   const material=[/개발\s*(?:[·ㆍ/]|와|과|및)\s*납품\s*자료/, /개발\s*실적/, /시험\s*결과/, /분석\s*결과/, /원자료/]
     .map(pattern=>pattern.exec(context)?.[0]).find(Boolean) || '근거 자료';
   const aim=/개발/.test(current) && /실증/.test(current) ? '이번 개발·실증 계획' : '이 문서의 핵심 내용';
   const format=/[□■○●].{0,16}(?:유지|형식|기호)|(?:기존|현재|정해\s*둔)\s*(?:글머리표\s*)?형식/.test(context);
   const markers=format && documentMarkers.exec(context)?.[0];
-  return suggestion('확인한 '+material+objectParticle(material)+' 바탕으로 '+target+objectParticle(target)+' 보완해줘. '+
-    '앞에서 다룬 근거가 '+aim+'으로 자연스럽게 이어지도록 문단을 다듬어줘.'+
-    (format?' '+(markers||'정해 둔')+' 형식은 그대로 유지해줘.':''),'작성 중인 문서의 다음 수정');
+  const edit=' '+target+objectParticle(target)+' 보완해줘. 앞에서 다룬 근거가 '+aim+'으로 자연스럽게 이어지도록 문단을 다듬어줘.'+
+    (format?' '+(markers||'정해 둔')+' 형식은 그대로 유지해줘.':'');
+  const reason='작성 중인 문서의 다음 수정';
+  return (need && suggestion(need+objectParticle(need)+' 확인해서'+edit,reason)) ||
+    suggestion('확인한 '+material+objectParticle(material)+' 바탕으로'+edit,reason);
 }
 
 // 단계마다 계산 범위가 달라 진행률은 완료한 처리 단계의 비율을 표시한다.

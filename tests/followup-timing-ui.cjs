@@ -60,6 +60,12 @@ async function verifyFollowupTiming() {
     const proposal = await add('작성하던 제안서 이어쓰기',
       '개발·납품 자료를 바탕으로 제안서의 PART2 V0.2 1장과 2장을 다듬고, 기존 형식은 유지해줘.',
       '제안서 초안을 검토했습니다. 개발·납품 자료에서 확인한 실적이 이번 개발 및 실증 계획으로 이어지도록 문단 보완이 필요합니다.');
+    const earlierDraft = await store.createSession(project.id,{title:'처음에 지정한 연구 계획서 이어쓰기',messages:[
+      ['user','제안서 PART2 V0.2 1장과 2장에서 펌프 교체 시험과 현장 실증을 연결해줘.'],
+      ['assistant','펌프 교체와 현장 실증을 PART2 V0.2에 작성했습니다.'],
+      ['user','그러면 지금 잡은 방향을 설명해줘.'],
+      ['assistant','지금 초안의 방향은 펌프 교체 시험을 개발과 현장 실증에 연결하는 것입니다. 제출본에서 보강할 근거는 펌프 교체 측정 기록입니다.'],
+    ].map(([role,text])=>({id:randomUUID(),role,text,createdAt:new Date().toISOString()}))});
     const lineBreaks = await add('여러 줄 메시지 수신 시험','채팅의 여러 줄 전송을 확인해 주세요.',
       '이어서 여러 줄로 작성한 메시지를 보내 주시면, 제가 받았을 때도 줄바꿈이 유지되는지 확인해 볼까요?');
     const model = await add('주문 정산에서 찾은 다음 작업','정산표 항목에 맞게 검토해줘',
@@ -277,6 +283,21 @@ async function verifyFollowupTiming() {
       await verifyPreferenceChanges();
     }
     assert.equal(await fs.readFile(trace,'utf8'),'전송\n분석\n분석\n분석\n');
+    await openConversation(page,earlierDraft.title);
+    const recovered=accept.filter({hasText:'펌프 교체 측정 기록을 확인해서 PART2 V0.2 1장과 2장을 보완해줘'});
+    await recovered.waitFor({timeout:10000});
+    const preview=await input.getAttribute('data-placeholder');
+    await input.click({position:{x:12,y:32}});
+    await page.waitForFunction(()=>{
+      const first=document.querySelector('.composer .markdown-editor')?.firstElementChild;
+      const caret=getSelection();
+      return first&&caret.anchorNode===first&&caret.anchorOffset===0;
+    });
+    assert.equal(await editorValue(input),'');
+    await input.press('Tab');
+    assert.equal(await editorValue(input),preview);
+    assert.equal(await fs.readFile(trace,'utf8'),'전송\n분석\n분석\n분석\n분석\n');
+    console.log('모델 근거 불일치 시 이전 턴의 제안서 추천 표시 / Tab 전 첫 줄에 빈 초안 / Tab 뒤 편집 문구 삽입');
     console.log('프로젝트 / 일반 / 통합 대화에서 모델과 추론 수준 저장 중 기존 추천 유지 / 대화별 모델 호출 각 1건');
     console.log('데스크톱 화면 / 안내 문구 대신 작업 줄의 회귀 검사 초안 / 근거 없는 완료 보고는 숨김 / 모델 추천 활성화 뒤 실제 로컬 IPC와 격리 분석 RPC를 경유해 편집 가능한 초안 생성');
     console.log('무초점 답변 후 추천 '+Math.round(metrics.delay)+'ms / 추가 모델 호출 0 / 클릭과 Tab은 편집 가능한 초안만 생성 / 명시 후속 없는 답변·거부·빈 대화·긴 답변 통과');
