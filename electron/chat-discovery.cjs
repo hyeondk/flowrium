@@ -103,18 +103,23 @@ async function discoverDesktopProjects(source, onAdd) {
   if(!source.remote.length)return;
   const state=await ensureDiscovery(runtime,context), now=Date.now();
   for(const [id,until] of state.projectRetry)if(until<=now)state.projectRetry.delete(id);
-  const excluded=await trash.sync.excludedProjectRoots(context,await runtime.device());
-  let additions=0;
-  for(const row of source.remote) {
-    if(additions>=4||runtime.isBusy()||trash.isBusy()||runtime.options.foregroundBusy?.())break;
-    source.guard();
+  const candidates=[];
+  for(const row of source.remote){
     const root=row?.roots?.length===1 && row.roots[0]?.path;
     const name=typeof row?.name==='string' ? row.name.trim() : '';
-    if(typeof root!=='string'||!name||name.length>140||typeof row.id!=='string'||!row.id||
-       row.id.length>300||/[\0\r\n]/u.test(row.id)||!Number.isSafeInteger(row.createdAt)||row.createdAt<state.registeredSince||
-       state.projectRetry.has(row.id)||store.state.projects.some(project=>samePath(project.path,root))||
-       excluded.some(folder=>samePath(folder,root))||
-       source.remote.some(other=>other!==row&&other.roots?.some(candidate=>typeof candidate?.path==='string'&&samePath(candidate.path,root))))continue;
+    if(typeof root==='string'&&name&&name.length<=140&&typeof row.id==='string'&&row.id&&row.id.length<=300&&
+       !/[\0\r\n]/u.test(row.id)&&Number.isSafeInteger(row.createdAt)&&row.createdAt>=state.registeredSince&&
+       !state.projectRetry.has(row.id)&&!store.state.projects.some(project=>samePath(project.path,root))&&
+       !source.remote.some(other=>other!==row&&other.roots?.some(candidate=>typeof candidate?.path==='string'&&samePath(candidate.path,root))))
+      candidates.push({row,root,name});
+  }
+  if(!candidates.length)return;
+  const excluded=await trash.sync.excludedProjectRoots(context,await runtime.device());
+  let additions=0;
+  for(const {row,root,name} of candidates) {
+    if(additions>=4||runtime.isBusy()||trash.isBusy()||runtime.options.foregroundBusy?.())break;
+    source.guard();
+    if(excluded.some(folder=>samePath(folder,root)))continue;
 
     const localId=stable('flowrium:codex-project:'+context.owner+':'+row.id);
     try {

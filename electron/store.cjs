@@ -342,6 +342,7 @@ class Store {
     if(codexRegistration && (!validProjectNameLink(codexRegistration.link)||!UUID.test(codexRegistration.localId)))
       throw Error('Codex 프로젝트 등록 정보를 확인해 주세요.');
     const canonical = await fs.realpath(text(directory, "프로젝트 경로", 4096));
+    if(codexRegistration&&!samePath(directory,canonical))throw Error('자동으로 연결할 프로젝트 경로가 바뀌었습니다.');
     if(await this.conversations.isManagedPath(canonical))throw Error('개인 대화 저장소는 프로젝트로 연결할 수 없습니다.');
     if (!(await fs.stat(canonical)).isDirectory())
       throw new Error("폴더를 선택해 주세요.");

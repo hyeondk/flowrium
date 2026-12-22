@@ -4,6 +4,7 @@ const { createHash, randomUUID } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const { validDetail } = require('./work-step.cjs');
 const { createOperationCache } = require('./operation-cache.cjs');
+const { samePath } = require('./path-boundary.cjs');
 const {sessionFromDisk,sessionForDisk}=require('./effort-storage.cjs');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -232,7 +233,9 @@ class ProjectStore {
     }
   }
   static async open(directory, preferredId, indexDirectory, beforePublish) {
-    directory = await fs.realpath(directory);
+    const resolved = await fs.realpath(directory);
+    if(beforePublish && !samePath(directory,resolved))throw Error('자동으로 연결할 프로젝트 경로가 바뀌었습니다.');
+    directory = resolved;
     const root = path.join(directory, ".flowrium");
     const metadataFile = path.join(root, "project.json");
     if (!(await fs.stat(directory)).isDirectory())

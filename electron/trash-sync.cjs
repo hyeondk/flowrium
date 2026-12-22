@@ -36,6 +36,7 @@ function binding(session,project,owner,device) {
   if(!link && native?.ownerHash===owner && native.threadId===session.threadId && path.isAbsolute(native.cwd||''))return {id:session.threadId,cwd:native.cwd};
 }
 function oneRoot(row,folder){return row?.roots?.length===1 && typeof row.roots[0].path==='string' && samePath(row.roots[0].path,folder);}
+function ownsProject(project,context){return !project.codexNameLink||project.codexNameLink.owner===context.owner;}
 function recordIds(entry,owner,device){
   if(entry.kind==='session'){const source=binding(entry.session,entry.project,owner,device);return source?[source.id]:[];}
   const trusted=entry.native.ownerHash===owner && entry.native.deviceHash===device;
@@ -111,12 +112,13 @@ class TrashSync {
     await this.save(file,data,context);
   }
   async knownProject(target,context,transfer){
+    if(!ownsProject(target.project,context))return;
     const device=await transfer.device(),{data}=await this.state(context),row=data.projects[device]?.[target.id];
     if(!row)return;
     return {id:typeof row==='string'?row:row.id,name:target.project.name,device,members:row.members||[],offline:true};
   }
   async project(target,transfer,context) {
-    if(target.kind!=='project'||!transfer)return;
+    if(target.kind!=='project'||!transfer||!ownsProject(target.project,context))return;
     const guard=()=>this.trash.guard(context);
     const rows=await catalog(transfer.client,'project/list',{sortKey:'position',sortDirection:'asc'},guard);
     const matches=[...rows.values()].filter(row=>row.roots?.some(root=>samePath(root.path,target.project.path)));
@@ -204,6 +206,7 @@ class TrashSync {
     if(projects){
       const {data}=await this.state(context);
       for(const project of [...t.store.state.projects]){
+        if(!ownsProject(project,context))continue;
         const known=data.projects[device]?.[project.id],id=typeof known==='string'?known:known?.id;
         if(!id||projects.has(id)||[...projects.values()].some(row=>row.roots?.some(root=>samePath(root.path,project.path))))continue;
         guard();
@@ -286,6 +289,7 @@ class TrashSync {
     const t=this.trash,{file,data}=await this.state(context),map=data.projects[device]||{};
     let changed=false;
     for(const project of [...t.store.state.projects]){
+      if(!ownsProject(project,context))continue;
       if(before.some(row=>row.pendingProjectRestore&&row.target===project.id))continue;
       const rows=[...projects.values()].filter(row=>row.roots?.some(root=>samePath(root.path,project.path)));
       if(rows.length){
