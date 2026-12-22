@@ -162,10 +162,14 @@ test('원본 대기열 전송은 연결한 프로젝트의 짧은 글과 지원�
   const session={codexLink:{mode:'linked'}}, input={text:'확인할 일',attachments:[]};
   assert(eligible(session,input));assert(eligible({desktopThread:{}},input));
   assert(eligible(session,{...input,attachments:[{type:'image/png'},{type:'image/jpeg'}]}));
+  const withTools={desktopThread:{},applicationTools:true};
+  assert(eligible(withTools,input));
+  assert(!eligible(withTools,{...input,attachments:[{type:'image/png'}]}));
   for(const changes of [{codexLink:{mode:'copy'}},{scope:'general'},{scope:'integrated'},
-    {workflow:{kind:'report'}},{personalAssistant:true},{applicationTools:true}])
+    {workflow:{kind:'report'}},{personalAssistant:true}])
     assert(!eligible({...session,...changes},input));
   assert(!eligible({},input));
-  for(const changes of [{attachments:[{id:'a'}]},{attachments:[{type:'image/png'},{type:'text/plain'}]},{text:'가'.repeat(32001)},{requestSourceId:'source'},{text:' '}])
+  for(const changes of [{attachments:[{id:'a'}]},{attachments:[{type:'image/png'},{type:'text/plain'}]},
+    {text:'가'.repeat(32001)},{requestSourceId:'source'},{codexReferences:[{}]},{provider:'claude'},{text:' '}])
     assert(!eligible(session,{...input,...changes}));
 });

@@ -812,6 +812,30 @@ async function main() {
     assert.equal(persistentSample.instructions,true);
     console.log('실제 내장 Codex의 GPT-6.3 Astra 카탈로그와 합성 요청의 Persistent 실행 지시 확인');
 
+    const {id:projectChatId} = await store.createSession(project.id);
+    controller.options.applicationTools = () => [{name:'flowrium_fixture', description:'시험용 Flowrium 도구',
+      inputSchema:{type:'object',properties:{},additionalProperties:false}}];
+    const projectDone = onceEvent(controller,'event',event=>event.type==='done' && event.sessionId===projectChatId);
+    await controller.send({sessionId:projectChatId,mode:'plan',text:'Flowrium에서 만든 프로젝트 대화'});
+    assert.equal((await projectDone).status,'completed');
+    const projectChat = store.session(projectChatId);
+    assert.equal(projectChat.applicationTools,true);
+    const nativeProjectThread = projectChat.desktopThread.threadId;
+    await resumeWhenReleased(desktop,{threadId:nativeProjectThread,excludeTurns:true,cwd,approvalPolicy:'never',sandbox:'read-only'});
+    const continuation = 'Codex에 열어 둔 같은 프로젝트 대화에 이어 쓴 요청';
+    const continuedInDesktop = onceEvent(desktop,'notification',event=>event.method==='turn/completed' && event.params.threadId===nativeProjectThread);
+    const queuedProject = await controller.send({sessionId:projectChat.id,mode:'plan',text:continuation});
+    assert(queuedProject.waitingForWriter && queuedProject.nativeQueueAvailable);
+    assert.equal((await desktop.request('thread/queue/list',{threadId:nativeProjectThread})).data.length,0);
+    await controller.messageQueue.sendToCodex(projectChat.id,queuedProject.queueId);
+    assert.equal((await continuedInDesktop).params.turn.status,'completed');
+    const {data:projectTurns} = await desktop.request('thread/turns/list',{threadId:nativeProjectThread,itemsView:'summary',limit:5});
+    assert.equal(projectTurns.flatMap(turn=>turn.items).filter(item=>item.type==='userMessage' && item.clientId===queuedProject.queueId).length,1);
+    await monitor.scan(runtime);
+    assert.equal(projectChat.messages.filter(message=>message.text===continuation).length,1);
+    assert.equal(projectChat.messages.at(-1).text,'동기화 응답 '+requests);
+    console.log('Flowrium 도구가 등록된 일반 프로젝트 대화 / Codex를 열어 둔 상태에서 확인 후 같은 대화에 한 번만 전달');
+
     console.log('18MiB가 넘는 원본 / 기존 방식 응답 한도 초과 재현 / 원본 전체 보존과 같은 대화 답변 통과');
     console.log('서로 다른 앱 서버의 대화 제목 왕복 / 미열람 대화 제목 수신 / 프로젝트 이름 왕복과 순서 이동 / 관련 없는 카드 및 파일 경로 보존 / 재실행 복원 통과');
     console.log('독립 Codex 앱 서버 두 개의 같은 대화 3회 왕복 / 원래 본문과 순서 보존 / 버튼 없는 수신 / 상대 프로세스를 종료하지 않고 재개 통과');

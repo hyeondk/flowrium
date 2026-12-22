@@ -6,8 +6,10 @@ const {resolveAttachments} = require('./chat-attachments.cjs');
 
 function eligible(session, entry) {
   const shared = session.codexLink?.mode === 'linked' || !session.codexLink && session.desktopThread;
-  return Boolean(shared && !session.scope && !session.workflow && !session.personalAssistant &&
-    !session.applicationTools && !entry.requestSourceId &&
+  // Standard projects register Flowrium tools on creation. A text-only request
+  // can still run in the original Codex client with the user's confirmation.
+  return Boolean(shared && entry.provider !== 'claude' && !session.scope && !session.workflow && !session.personalAssistant &&
+    (!session.applicationTools || !entry.attachments?.length) && !entry.requestSourceId &&
     !entry.codexReferences?.length && (entry.attachments || []).every(a => ['image/png','image/jpeg','image/webp','image/gif'].includes(a.type)) &&
     entry.text.trim() && entry.text.length <= projectInlineLimit);
 }
