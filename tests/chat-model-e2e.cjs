@@ -110,16 +110,37 @@ async function main() {
       const popup=document.querySelector('.chat-performance-popup'), trigger=document.querySelector('.chat-performance-trigger');
       if(!popup?.matches(':popover-open')||!trigger)return false;
       const bounds=popup.getBoundingClientRect(),anchor=trigger.getBoundingClientRect();
-      return getComputedStyle(popup).transform==='none'&&bounds.width>220&&bounds.left>=0&&bounds.right<=innerWidth&&bounds.bottom<=anchor.top;
+      return getComputedStyle(popup).opacity==='1'&&getComputedStyle(popup).transform==='none'&&bounds.width>220&&bounds.left>=0&&bounds.right<=innerWidth&&bounds.bottom<=anchor.top;
     });
     const slider=controls.getByRole('slider',{name:'Reasoning effort',exact:true});
     const position=await controls.boundingBox();
     assert.equal(await slider.getAttribute('max'),'5');
     assert.equal(await slider.getAttribute('aria-valuetext'),'High');
+    const rail=controls.locator('.chat-effort-rail > span');
+    const strength=()=>rail.evaluate(element=>({
+      duration:parseFloat(getComputedStyle(element,'::before').animationDuration),
+      intensity:parseFloat(getComputedStyle(element).getPropertyValue('--effort-intensity')),
+      width:element.getBoundingClientRect().width,
+    }));
+    const high=await strength();
     await slider.press('End');
     await page.waitForFunction(async id=>(await window.flowrium.bootstrap()).sessions.find(item=>item.id===id)?.preferences?.effort==='ultra',id);
     const moved=await controls.boundingBox();
-    assert.ok(Math.abs(position.x-moved.x)<1&&Math.abs(position.y-moved.y)<1,'추론 선택으로 팝업이 움직이지 않습니다.');
+    assert.ok(Math.abs(position.x-moved.x)<1&&Math.abs(position.y-moved.y)<1,
+      '추론 선택으로 팝업이 움직이지 않습니다. '+JSON.stringify({position,moved}));
+    const ultra=await strength();
+    assert(ultra.duration<high.duration && ultra.intensity>high.intensity && ultra.width>high.width);
+    const accents=await rail.evaluate(element=>{
+      const root=document.documentElement, original=root.dataset.accent;
+      try {return ['blue','green','purple'].map(accent=>{
+        root.dataset.accent=accent;
+        return getComputedStyle(element).backgroundImage;
+      });} finally {if(original)root.dataset.accent=original;else delete root.dataset.accent;}
+    });
+    assert.equal(new Set(accents).size,3,'세 가지 강조색에 같은 방식으로 추론 색을 적용합니다.');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await rail.evaluate(element=>getComputedStyle(element,'::before').animationName),'none');
+    await page.emulateMedia({reducedMotion:'no-preference'});
     await page.waitForFunction(()=>document.querySelector('.chat-effort-slider').getAttribute('aria-disabled')==='false');
     const sliderBox=await slider.boundingBox();
     await slider.click({position:{x:sliderBox.width/2,y:sliderBox.height/2}});
@@ -307,7 +328,21 @@ async function main() {
     assert.equal(await plusSpeed.getByRole('button',{name:'Ultrafast',exact:true}).isDisabled(),true);
     await button('Reasoning and speed').press('Escape');
     await choose('gpt-6.3-astra');
-    await chooseLastEffort('Persistent');
+    await button('Reasoning and speed').click();
+    const astra=page.getByRole('slider',{name:'Reasoning effort',exact:true});
+    await astra.press('End');
+    assert.equal(await astra.getAttribute('aria-valuetext'),'Persistent');
+    assert.equal(await astra.evaluate(element=>parseFloat(getComputedStyle(element.closest('.chat-effort-control')).getPropertyValue('--effort-cycle'))),3);
+    const hadFade=await astra.evaluate(element=>new Promise(resolve=>{
+      const popup=element.closest('.chat-performance-popup');
+      element.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        const style=getComputedStyle(popup);
+        resolve(!popup.matches(':popover-open') && style.display!=='none' && style.transform==='none' && style.pointerEvents==='none');
+      }));
+    }));
+    assert(hadFade,'팝오버가 닫힐 때 원래 위치에서 투명해집니다.');
+    await astra.waitFor({state:'hidden'});
     await page.waitForFunction(async id=>(await window.flowrium.bootstrap()).sessions.find(item=>item.id===id)?.preferences?.effort==='persistent',a.id);
     await verifyTurn(a.id,'gpt-6.3-astra','persistent');
     await page.locator('.settings-button').click();

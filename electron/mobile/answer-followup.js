@@ -200,6 +200,8 @@ const riskyLine = /https?:|[\u0000-\u0008]|[\\@{}<>]|(?:^|[\s'"`])\/[\w.가-힣]
 const pingRequest = /^(?:(?:그냥|다시|한\s*번\s*더|재차|이번(?:에도|엔))\s+)*(?:(?:(?:채팅|응답|답변|전송|메시지|대화|연결)\s*(?:을|를)?\s*)?(?:테스트|확인|시험)|(?:안녕(?:하세요)?|고마워(?:요)?|감사합니다)|(?:ping|test|hello|hi|thanks))(?:\s*(?:만|해\s*줘요?|해\s*주세요|입니다|예요|할게요))?[.!?！?…\s]*$/i;
 const pingReply = /^(?:안녕|반갑|천만에|별말씀|감사)|(?:메시지|채팅|답변|응답|테스트)[^.!?\n]{0,45}(?:잘\s*받|보이면|주고받|수신했)|(?:pong|test\s*(?:passed|received)|message\s*received)/i;
 const shallowRequest = /^(?:(?:그(?:대|렇)로|앞서|같은|이어서|계속|다시|추가로|한\s*번\s*더|해당|지금|좋아|네|응|그럼|위와|동일한|조건(?:으로)?)\s*[,，]?\s*)+(?:진행|설명|계속|수정|해|정리|확인)?(?:해\s*)?(?:주세요|줘요?|줄래요?|주실래요)?[.!?。？\s]*$/i;
+const MAX_HISTORY_RECORDS = 512;
+const MAX_HISTORY_TURNS = 64;
 
 function plainHistoryLines(text) {
   return publicLines(attachmentDisplayText(text)).filter(line=>line && !quietIntro.test(line) && !riskyLine.test(line));
@@ -209,7 +211,9 @@ function historyContext(session,answer,request) {
   const requestLines=plainHistoryLines(request),requestTerms=relevanceTerms(requestLines.join(' '));
   const usableRequest=requestLines.length && !requestLines.every(line=>pingRequest.test(line)||shallowRequest.test(line));
   let seen=0;
-  for (let index=session.messages.lastIndexOf(answer)-1;index>=0;index--) {
+  const answerIndex=session.messages.lastIndexOf(answer);
+  const earliest=Math.max(0,answerIndex-MAX_HISTORY_RECORDS);
+  for (let index=answerIndex-1;index>=earliest && seen<MAX_HISTORY_TURNS;index--) {
     const row=session.messages[index];
     if (!row.text || row.sourceOnly || row.progressCommentary || !['user','assistant'].includes(row.role)) continue;
     seen++;
@@ -282,6 +286,38 @@ function activeBuildFollowup(lines,history) {
   return suggestion(preserveConnection+device+' 중계를 최신 버전으로 옮기고, '+cleanup,'이전 빌드 정리를 막은 실행 중 의존성');
 }
 
+const documentKind=/(?:제안서|(?:결과|업무|분석|실증)?보고서|사업\s*계획서|기획서)(?:\s+V\d+(?:\.\d+){1,3})?/i;
+const documentPart=/\b(?:PART|SECTION)\s*\d+(?:\s+V\d+(?:\.\d+){1,3})?/i;
+const documentSections=/(?:제\s*)?\b\d{1,2}\s*(?:장|절)(?:\s*(?:과|와|및|부터|,|·|\/|~)\s*(?:제\s*)?\d{1,2}\s*(?:장|절))?(?=[\s.,;)]|의|을|를|에|은|는|만|까지|$)/;
+const documentRevision=/(?:초안|보완|다듬|연결|흐름|이어지|이어\s*쓰)/;
+const documentMarkers=/[□■○●ㅇ](?:\s*[,·/]\s*[□■○●ㅇ–-]){1,4}/;
+
+function documentContinuation(answer, history) {
+  const request=history.requestLines.join('\n');
+  const current=answer+'\n'+request;
+  if(!documentRevision.test(answer) || !documentKind.test(current) && !documentPart.test(current))return;
+  if(/(?:표|목록)(?:로|을|를)\s*(?:만들|작성|정리)/.test(request) && !/흐름|자연스럽게|이어지/.test(request))return;
+  const requested=documentKind.exec(request)?.[0];
+  const answered=documentKind.exec(answer)?.[0];
+  const currentPart=documentPart.exec(request)?.[0] || (!requested && documentPart.exec(answer)?.[0]);
+  const older=!requested && !currentPart && answered ? history.prior.filter(turn=>turn.user).slice(0,3)
+    .map(turn=>turn.lines.join('\n')).find(text=>documentKind.exec(text)?.[0]===answered) : '';
+  const document=currentPart || (older && documentPart.exec(older)?.[0]) || requested || answered;
+  const sections=documentSections.exec(request)?.[0] || ((!requested || answered===requested) && documentSections.exec(answer)?.[0]) ||
+    (older && documentSections.exec(older)?.[0]);
+  if(!document || !sections && !/근거|실적|원자료|납품|실증/.test(current))return;
+  const context=[current,older].filter(Boolean).join('\n');
+  const target=sections ? document+' '+sections : document;
+  const material=[/개발\s*(?:[·ㆍ/]|와|과|및)\s*납품\s*자료/, /개발\s*실적/, /시험\s*결과/, /분석\s*결과/, /원자료/]
+    .map(pattern=>pattern.exec(context)?.[0]).find(Boolean) || '근거 자료';
+  const aim=/개발/.test(current) && /실증/.test(current) ? '이번 개발·실증 계획' : '이 문서의 핵심 내용';
+  const format=/[□■○●].{0,16}(?:유지|형식|기호)|(?:기존|현재|정해\s*둔)\s*(?:글머리표\s*)?형식/.test(context);
+  const markers=format && documentMarkers.exec(context)?.[0];
+  return suggestion('확인한 '+material+objectParticle(material)+' 바탕으로 '+target+objectParticle(target)+' 보완해줘. '+
+    '앞에서 다룬 근거가 '+aim+'으로 자연스럽게 이어지도록 문단을 다듬어줘.'+
+    (format?' '+(markers||'정해 둔')+' 형식은 그대로 유지해줘.':''),'작성 중인 문서의 다음 수정');
+}
+
 // 단계마다 계산 범위가 달라 진행률은 완료한 처리 단계의 비율을 표시한다.
 function *followupSteps(session) {
   const context=followupContext(session);
@@ -306,8 +342,9 @@ function *followupSteps(session) {
   const dependency=ping?undefined:activeBuildFollowup(lines,history);
   const request=history.requestLines.join('\n');
   const canInferNext=!ping&&!noOpenWork.test(answer)&&!(postponed.test(request)&&postponed.test(answer));
+  const writing=canInferNext ? documentContinuation(answer,history) : undefined;
   const candidate=dependency&&!history.previous.has(normalized(dependency.prompt)) ? dependency
-    : best(candidates)||(canInferNext?best(contextualCandidates(answer,request)):undefined);
+    : (writing&&best([writing]))||best(candidates)||(canInferNext?best(contextualCandidates(answer,request)):undefined);
   yield 75;
   const result=specifyScope(candidate,history);
   yield 100;

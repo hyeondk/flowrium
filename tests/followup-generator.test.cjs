@@ -116,6 +116,38 @@ test('모델과 추론 수준을 저장하는 동안 진행 중인 추천과 완
   assert.equal(f.captured.filter(row=>row.method==='turn/start').length,1);
 });
 
+test('답변 ID가 같아도 이전 요청의 실질적인 문서 맥락을 바꾸면 새 추천을 계산한다',async t=>{
+  const f=fixture();
+  t.after(f.generator.invalidate);
+  const original=f.generator.recommend(f.session.id,f.answer.id);
+  await f.ready;
+  await f.finish();
+  assert.equal((await original)?.prompt,action);
+
+  const observed=Promise.withResolvers();
+  const factory=f.controller.options.analysisClientFactory;
+  f.controller.options.analysisClientFactory=overrides=>{
+    const client=factory(overrides),request=client.request;
+    client.request=async(method,params)=>{
+      const result=await request(method,params);
+      if(method==='turn/start')observed.resolve({client,params});
+      return result;
+    };
+    return client;
+  };
+  f.session.messages[0].text='새 사용자 요청은 결과보고서 V1.2 3장 초안이야.';
+  const updated=f.generator.recommend(f.session.id,f.answer.id);
+  assert.notEqual(updated,original);
+  const {client,params}=await observed.promise;
+  assert.match(params.additionalContext.flowrium_analysis_evidence.value,/결과보고서 V1\.2 3장/);
+  const revised='결과보고서 V1.2 3장에 작업 내역의 스크롤 위치를 유지하는 조건을 추가해줘.';
+  client.emit('notification',{method:'item/completed',params:{threadId:'isolated-thread',
+    item:{id:'revised',type:'agentMessage',phase:'final_answer',text:JSON.stringify({suggestions:[{prompt:revised,evidence}]})}}});
+  client.emit('notification',{method:'turn/completed',params:{threadId:'isolated-thread',turn:{status:'completed'}}});
+  assert.equal((await updated)?.prompt,revised);
+  assert.equal(f.captured.filter(row=>row.method==='turn/start').length,2);
+});
+
 test('도구 기록, 첨부 경로, 비밀값과 저장된 별도 원문은 추천 모델에 전달하지 않는다',async()=>{
   const f = fixture();
   f.session.messages.splice(1,0,
@@ -149,6 +181,25 @@ test('긴 최신 답변은 마지막 결과를 살리고 끝 부근 코드 블�
   assert(excerpt.length<=2300 && !excerpt.includes('근거가 되어서는 안 되는 예시'));
   await f.finish();
   assert.equal((await result).prompt,action);
+});
+
+test('긴 문서 대화 중간의 장과 버전, 형식을 최신 결론과 함께 모델에 전달한다',async()=>{
+  const f=fixture();
+  const detail='PART2 V0.2의 1장과 2장에 확인한 개발·납품 자료를 반영해줘. 기존 형식은 유지해줘.';
+  f.session.messages[0].text='지난 자료를 읽었습니다.\n'+'앞서 전달한 글을 이어서 다루고 있어요.\n'.repeat(65)+
+    detail+'\n'+'그동안 적은 일반적인 진행 내용을 확인했어요.\n'.repeat(65)+'최종 목적지를 다시 확인해줘.';
+  f.answer.text='개발 실적과 계획에 연결할 원자료를 확인했습니다.';
+  const work=f.generator.recommend(f.session.id,f.answer.id);
+  const params=await f.ready;
+  const rows=JSON.parse(params.additionalContext.flowrium_analysis_evidence.value);
+  assert.match(params.input[0].text,/원래 문서에 이어서 작성하거나 보완/);
+  assert.match(params.input[0].text,/사용자가 원하지 않은 분류표나 별도 산출물/);
+  assert(rows[0].text.includes(detail));
+  assert(rows[0].text.length<=1250);
+  assert.equal(rows.at(-1).text,f.answer.text);
+  const followup='확인한 개발·납품 실적을 PART2 V0.2 1장과 2장에 연결해줘. 기존 형식으로 문단을 보완해줘.';
+  await f.finish(followup,'계획에 연결할 원자료를 확인했습니다');
+  assert.equal((await work)?.prompt,followup);
 });
 
 test('사용자 설정 또는 실제 인증이 없거나 최초 답변 이후 대화가 바뀌면 모델을 시작하지 않는다',async()=>{

@@ -1,4 +1,4 @@
-import {useMemo,useState,type ComponentProps,type MouseEvent,type ReactNode} from 'react';
+import {memo,useMemo,useState,type ComponentProps,type MouseEvent,type ReactNode} from 'react';
 import {CheckCheck,CircleAlert,ChevronDown,Copy,FileText,Globe,TerminalSquare} from 'lucide-react';
 import ReactMarkdown, {defaultUrlTransform,type Components} from 'react-markdown';
 import type {Processor} from 'unified';
@@ -112,7 +112,7 @@ function LogDetails({raw,title,failed=false,pending=false,requestFailure,childre
   </div>}
  </details>;
 }
-export default function MessageContent({text,role,sessionId,messageId,streaming=false,hasLaterRequest=false,retryAction}:Props){
+function MessageContent({text,role,sessionId,messageId,streaming=false,hasLaterRequest=false,retryAction}:Props){
  const citations=useMemo(()=>presentCitations(text,role,streaming),[text,role,streaming]);
  const blocks=useMemo(()=>messageContent(citations.text,role,streaming),[citations.text,role,streaming]);
  const linkSession=role==='assistant'?sessionId:undefined;
@@ -133,3 +133,4 @@ export default function MessageContent({text,role,sessionId,messageId,streaming=
   {sessionId&&messageId&&citations.groups.map(group=><ChatCitation key={group.key} group={group} sessionId={sessionId} messageId={messageId}/>)}
  </div>;
 }
+export default memo(MessageContent);

@@ -211,13 +211,13 @@ const templates = [
       "이 프로젝트의 배포 준비 상태를 검토해줘. 빌드 방법, 환경 설정, 인증 정보 노출, 운영체제 호환성, 실패 시 복구 방법을 실제 파일을 근거로 확인해줘. 외부 배포나 파일 수정은 하지 마.",
   },
 ];
-const formatDate = (value: string) =>
-  new Intl.DateTimeFormat("ko-KR", {
+const dateFormat = new Intl.DateTimeFormat("ko-KR", {
     month: "long",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-  }).format(new Date(value));
+  });
+const formatDate = (value: string) => dateFormat.format(new Date(value));
 const upsert = (items: Session[], session: Session) =>
   [session, ...items.filter((item) => item.id !== session.id)].sort((a, b) =>
     b.updatedAt.localeCompare(a.updatedAt),
@@ -493,8 +493,8 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
   const ownerProvider=providerMode==='sync'&&session?conversationOwnerProvider(session):undefined;
   const chatProvider=ownerProvider??previewPreferences?.provider??savedConversationProvider(session)??dockProvider??defaultProvider;
   const chatPreferences=previewPreferences?.provider&&previewPreferences.provider!==chatProvider?undefined:previewPreferences;
-  const containsClaude=Boolean(session?.messages.some(message=>message.provider==='claude'));
-  const containsCodex=Boolean(session?.messages.some(message=>message.role!=='system'&&message.provider!=='claude'));
+  const containsClaude=useMemo(()=>Boolean(session?.messages.some(message=>message.provider==='claude')),[session?.messages]);
+  const containsCodex=useMemo(()=>Boolean(session?.messages.some(message=>message.role!=='system'&&message.provider!=='claude')),[session?.messages]);
   const chatModels=chatProvider==='claude'?claudeModels:models;
   const chatDefaultModel=chatProvider==='claude'?data.settings.claudeModel:data.settings.chatDefaults?.model||data.settings.model;
   const chatDefaultEffort=chatProvider==='claude'?data.settings.claudeEffort:data.settings.chatDefaults?.effort??data.settings.effort;
@@ -506,23 +506,25 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
   const [workToolsSession,setWorkToolsSession]=useState<string>();
   const workProgress=useMemo(()=>session?.messages && latestWorkProgress(session.messages),[session?.messages]);
   const answerCompleted=useMemo(()=>Boolean(session?.messages && workAnswerCompleted(session.messages,workProgress)),[session?.messages,workProgress]);
-  const conversationProject=session?[...data.projects,...(data.conversationProjects||[])].find(p=>p.id===session.projectId):project;
-  const projectOnlySessions=data.sessions.filter(s=>!s.scope);
-  const activeCounts={running:0,waiting:0,decision:0};
-  const dashboardDecisions=new Set<string>();
-  const projectCounts:Record<string,{running:number;waiting:number;decision:number;total:number}>={};
-  for(const item of data.sessions){
-    const state=sessionExecution(item,activities[item.id],approvals,proposals);
-    if(state) activeCounts[state]++;
-    if(state==='decision')dashboardDecisions.add(item.id);
-    if(item.scope) continue;
-    const counts=projectCounts[item.projectId]??={running:0,waiting:0,decision:0,total:0};
-    counts.total++;
-    if(state) counts[state]++;
-  }
-  const projectSessions = data.sessions.filter(
-    (s) => s.projectId === projectId,
-  );
+  const conversationProject=session?data.projects.find(p=>p.id===session.projectId)
+    ?? data.conversationProjects?.find(p=>p.id===session.projectId):project;
+  const projectOnlySessions=useMemo(()=>data.sessions.filter(s=>!s.scope),[data.sessions]);
+  const {activeCounts,dashboardDecisions,projectCounts}=useMemo(()=>{
+    const activeCounts={running:0,waiting:0,decision:0};
+    const dashboardDecisions=new Set<string>();
+    const projectCounts:Record<string,{running:number;waiting:number;decision:number;total:number}>={};
+    for(const item of data.sessions){
+      const state=sessionExecution(item,activities[item.id],approvals,proposals);
+      if(state)activeCounts[state]++;
+      if(state==='decision')dashboardDecisions.add(item.id);
+      if(item.scope)continue;
+      const counts=projectCounts[item.projectId]??={running:0,waiting:0,decision:0,total:0};
+      counts.total++;
+      if(state)counts[state]++;
+    }
+    return {activeCounts,dashboardDecisions,projectCounts};
+  },[data.sessions,activities,approvals,proposals]);
+  const projectSessions=useMemo(()=>data.sessions.filter(s=>s.projectId===projectId),[data.sessions,projectId]);
   const activity = sessionId ? activities[sessionId] : undefined;
   const workActive = Boolean(activity?.source);
   const parallelChat=providerMode==='mixed'&&!session?.workflow;
@@ -539,8 +541,11 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
   const streams=useMemo(()=>activity?.source==='local'?Object.values(activity.streams??{}):[],[activity]);
   const answerWriting=Boolean(workProgress?.turnId && (activity?.externalWritingTurn===workProgress.turnId ||
     streams.some(stream=>stream.writingTurn===workProgress.turnId)));
-  const typingIds=new Set(streams.flatMap(stream=>stream.streamingMessage?[stream.streamingMessage.id]:[]));
-  if(externalTypingId)typingIds.add(externalTypingId);
+  const typingIds=useMemo(()=>{
+    const ids=new Set(streams.flatMap(stream=>stream.streamingMessage?[stream.streamingMessage.id]:[]));
+    if(externalTypingId)ids.add(externalTypingId);
+    return ids;
+  },[streams,externalTypingId]);
   const displayMessages=useMemo(()=>{
     let visible=session?.messages||[];
     for(const {streamingMessage,text} of streams){
@@ -558,9 +563,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
     const timer=window.setTimeout(()=>setOutgoing(current=>current?.message.id===pendingMessage.id?undefined:current),360);
     return ()=>window.clearTimeout(timer);
   },[pendingRecorded,pendingMessage]);
-  const sessionApprovals = approvals.filter(
-    (a) => !a.sessionId || a.sessionId === sessionId,
-  );
+  const sessionApprovals=useMemo(()=>approvals.filter(a=>!a.sessionId||a.sessionId===sessionId),[approvals,sessionId]);
   useEffect(() => {
     if (!focusQuestion || !dockOpen || !chatActive) return;
     const frame = requestAnimationFrame(() => {
@@ -617,7 +620,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
     });
   },[]);
   const navigation=useProjectOrder(data.projects,connection.authenticated,receiveCatalog,fail);
-  const panelProjects=navigation.projects.filter(p=>!archived[p.id]);
+  const panelProjects=useMemo(()=>navigation.projects.filter(p=>!archived[p.id]),[navigation.projects,archived]);
   async function refreshAttention(){if(!api)return;const value=await api.workflowState();setProposals(value.proposals);setAttentionState(value)}
   useEffect(() => {
     if (!attentionState) return;
@@ -1071,9 +1074,9 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
     stickToBottom.current = true;
     setSidebarOpen(false);
   }
-  function rememberSession(value: Session) {
+  const rememberSession=useCallback((value:Session)=>{
     setData(prev => ({ ...prev, sessions: upsert(prev.sessions, value) }));
-  }
+  },[]);
   async function selectChatModel(change: ChatModelSelection) {
     if (!api || !conversationProject || submittingRef.current) return;
     if (change.provider && (providerPending || ownerProvider || (change.provider==='claude'&&!claudeEnabled))) return;
@@ -1295,11 +1298,11 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
     setTimeout(() => focusComposer(composer.current), 0);
   }
   const submissionReceipts=useRef(new Map<string,{id:string;text:string;references:string}>());
-  async function restoreFailedRequest(message:Message){
+  const restoreFailedRequest=useCallback(async (message:Message)=>{
     if(submittingRef.current||currentDraftKey.current!==draftKey)return;
     try {
-      const text=message.sourceOnly && api && session
-        ? (await api.readRequestSource(session.id,message.id,"full")).text
+      const text=message.sourceOnly && api && sessionId
+        ? (await api.readRequestSource(sessionId,message.id,"full")).text
         : attachmentDisplayText(message.text);
       if(submittingRef.current||currentDraftKey.current!==draftKey)return;
       setDrafts(previous=>{
@@ -1309,7 +1312,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
       });
       focusComposer(composer.current);
     } catch(error){ fail(error); }
-  }
+  },[api,sessionId,draftKey,setDrafts,mode,fail]);
   function longSubmission(key:string,text:string,mentions:CodexReference[]=[]){
     if(text.length<=maxChatInput)return {};
     const references=JSON.stringify(mentions);
@@ -1713,11 +1716,11 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
       setHistorySaving(false);
     }
   }
-  const filtered = data.sessions.filter((s) =>
+  const filtered = useMemo(()=>data.sessions.filter((s) =>
     `${s.title} ${data.projects.find((p) => p.id === s.projectId)?.name || ""}`
       .toLowerCase()
       .includes(search.toLowerCase()),
-  );
+  ),[data.sessions,data.projects,search]);
 
   function openQuestion(event: FlowriumEvent) {
     const owner = data.sessions.find(item => item.id === event.sessionId);
@@ -1731,6 +1734,80 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
     }
     dismissQuestion(event);
   }
+  const transcriptId=session?.id;
+  const transcriptProjectId=conversationProject?.id;
+  const transcriptAppearance=data.settings.codexAppearance;
+  const weeklyTranscript=session?.workflow?.kind==='weekly';
+  const pendingMessageId=pendingMessage?.id;
+  const occupiedDraft=Boolean(input.length||attachments.length);
+  const renderMessage=useCallback((message:Message,hasLaterRequest:boolean,failedRequest?:Message)=>{
+    if(!transcriptId)return null;
+    const citations=message.role==='assistant'?presentCitations(message.text):undefined;
+    const displayText=citations?.text??message.text;
+    const typing=typingIds.has(message.id);
+    const messageAttachments=citations
+      ? message.attachments?.filter(attachment=>!citations.references.some(reference=>reference.attachmentId===attachment.id))
+      : message.attachments;
+    return (
+      <article className={`message ${message.role}`} data-message-id={message.id}
+        data-provider={message.role==='assistant'?(message.provider??'codex'):undefined}
+        data-outgoing={pendingMessageId===message.id||undefined} aria-label={message.role==='user'?'내 메시지':undefined} key={message.id}>
+        <div className="message-body">
+          {(message.role!=='user'||message.delegated)&&<div className="message-meta">
+            <span className={`message-avatar ${message.role}`}>
+              {message.role==='assistant' ? (
+                message.provider==='claude'
+                  ? <img className="claude-avatar" src={claudeAvatar} width="24" height="24" alt="" draggable={false}/>
+                  : <CodexAvatar value={transcriptAppearance}/>
+              ) : message.role==='user' ? <UserRound size={16} aria-hidden="true"/> : <Circle size={13}/>}
+            </span>
+            <strong>{message.role==='assistant'
+              ? message.provider==='claude'?providerNames.claude:codexDisplayName(transcriptAppearance)
+              : message.role==='user'? '전달된 요청' : '작업 상태'}</strong>
+          </div>}
+          <div className="message-bubble-row">
+            {message.role==='user'&&!message.sourceTimestampUnknown&&<ChatMessageTime createdAt={message.createdAt}/>}
+            <div className="message-bubble">
+              <CodexReferenceList value={message.codexReferences}/>
+              {messageAttachments?.length && transcriptProjectId ?
+                <ChatAttachmentList projectId={transcriptProjectId} items={messageAttachments}/> : null}
+              <div className="markdown">
+                {typing ? <TypingMessageContent sessionId={transcriptId} messageId={message.id} text={message.text}/> :
+                  <MessageContent sessionId={transcriptId} messageId={message.id} text={message.text} role={message.role} hasLaterRequest={hasLaterRequest}
+                    retryAction={failedRequest&&<button type="button" className="button subtle" data-message-detail-control
+                      disabled={submitting||occupiedDraft}
+                      title={occupiedDraft?'입력창을 비우면 이 요청을 다시 담을 수 있습니다.':'요청을 입력창에 담아 다시 확인합니다.'}
+                      onClick={()=>restoreFailedRequest(failedRequest)}>입력창에 다시 담기</button>}/>}
+                {message.sourceOnly&&<RequestSource sessionId={transcriptId} messageId={message.id}/>}
+              </div>
+              {!workActive&&!typing&&weeklyTranscript&&message.role==='assistant'&&
+                <WeeklyReportFile sessionId={transcriptId} messageId={message.id}/>}
+            </div>
+          </div>
+          <span className="message-meta-actions">
+            {message.role!=='system'&&<button className="icon-button copy-message" aria-label="메시지 복사" onClick={async()=>{
+              try {
+                if(message.sourceOnly)await api!.copyRequestSource(transcriptId,message.id);
+                else await api!.copyText(displayText);
+                notify('메시지를 복사했습니다.');
+              } catch(error){fail(error);}
+            }}><Copy size={13}/></button>}
+            {message.role==='assistant'&&<>
+              <SpeakMessageButton text={displayText} onError={fail}/>
+              <LikeButton active={message.reaction==='like'} disabled={reacting[message.id]||!api} onClick={()=>{
+                setReacting(previous=>({...previous,[message.id]:true}));
+                void api!.reactMessage({sessionId:transcriptId,messageId:message.id,liked:message.reaction!=='like'})
+                  .then(rememberSession).catch(fail)
+                  .finally(()=>setReacting(previous=>({...previous,[message.id]:false})));
+              }}/>
+            </>}
+            {message.role!=='user'&&!message.sourceTimestampUnknown&&<ChatMessageTime createdAt={message.createdAt}/>}
+          </span>
+        </div>
+      </article>
+    );
+  },[transcriptId,transcriptProjectId,transcriptAppearance,weeklyTranscript,pendingMessageId,occupiedDraft,
+    typingIds,submitting,restoreFailedRequest,workActive,api,notify,fail,reacting,rememberSession]);
   function renderChat(){
     const project = conversationProject;
     const chatContext=chatProvider==='claude'?session?.claudeContext:session?.context;
@@ -1785,90 +1862,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
                       }
                     }}
                   >
-                    <MessageHistory key={session.id} running={workActive} checking={Boolean(activity?.unsettled)} messages={displayMessages} scrollRef={messages} stickToBottom={stickToBottom} renderMessage={(message,hasLaterRequest,failedRequest) => (
-                      <article
-                        className={`message ${message.role}`}
-                        data-message-id={message.id}
-                        data-provider={message.role==='assistant'?(message.provider??'codex'):undefined}
-                        data-outgoing={pendingMessage?.id===message.id||undefined}
-                        aria-label={message.role==="user"?"내 메시지":undefined}
-                        key={message.id}
-                      >
-                        <div className="message-body">
-                          {(message.role!=="user"||message.delegated)&&<div className="message-meta">
-                        <span className={`message-avatar ${message.role}`}>
-                          {message.role === "assistant" ? (
-                            message.provider==='claude'
-                              ? <img className="claude-avatar" src={claudeAvatar} width="24" height="24" alt="" draggable={false}/>
-                              : <CodexAvatar value={data.settings.codexAppearance}/>
-                          ) : message.role === "user" ? (
-                            <UserRound size={16} aria-hidden="true" />
-                          ) : (
-                            <Circle size={13} />
-                          )}
-                        </span>
-                            <strong>
-                              {message.role === "assistant"
-                                ? message.provider==='claude'?providerNames.claude:codexDisplayName(data.settings.codexAppearance)
-                                : message.role === "user"
-                                  ? (message.delegated ? "전달된 요청" : "나")
-                                  : "작업 상태"}
-                            </strong>
-                          </div>}
-                          <div className="message-bubble-row">
-                          {message.role==="user"&&!message.sourceTimestampUnknown&&<ChatMessageTime createdAt={message.createdAt}/>}
-                          <div className="message-bubble">
-                          <CodexReferenceList value={message.codexReferences}/>
-                          {Boolean(message.attachments?.length)&&conversationProject&&<ChatAttachmentList projectId={conversationProject.id} items={message.role==="assistant"?message.attachments!.filter(a=>!presentCitations(message.text).references.some(r=>r.attachmentId===a.id)):message.attachments!}/>}
-                          <div className="markdown">
-                            {typingIds.has(message.id)?<TypingMessageContent sessionId={session.id} messageId={message.id} text={message.text}/>:
-                            <MessageContent sessionId={session.id} messageId={message.id} text={message.text} role={message.role} hasLaterRequest={hasLaterRequest}
-                              retryAction={failedRequest&&<button type="button" className="button subtle" data-message-detail-control
-                                disabled={submitting||Boolean(input.length||attachments.length)}
-                                title={input.length||attachments.length?"입력창을 비우면 이 요청을 다시 담을 수 있습니다.":"요청을 입력창에 담아 다시 확인합니다."}
-                                onClick={()=>restoreFailedRequest(failedRequest)}>입력창에 다시 담기</button>}/>}
-                            {message.sourceOnly && <RequestSource sessionId={session.id} messageId={message.id}/>}
-                          </div>
-                          {!workActive && !typingIds.has(message.id) && session.workflow?.kind === "weekly" && message.role === "assistant" &&
-                            <WeeklyReportFile sessionId={session.id} messageId={message.id}/>}
-                          </div>
-                          </div>
-                            <span className="message-meta-actions">
-                              {message.role !== "system" && (
-                                <button
-                                  className="icon-button copy-message"
-                                  aria-label="메시지 복사"
-                                  onClick={async () => {
-                                    try {
-                                      if(message.sourceOnly) await api!.copyRequestSource(session.id,message.id);
-                                      else await api!.copyText(message.role==="assistant"?presentCitations(message.text).text:message.text);
-                                      notify("메시지를 복사했습니다.");
-                                    } catch (error) {
-                                      fail(error);
-                                    }
-                                  }}
-                                >
-                                  <Copy size={13} />
-                                </button>
-                              )}
-                              {message.role === "assistant" && <>
-                                <SpeakMessageButton text={presentCitations(message.text).text} onError={fail}/>
-                                <LikeButton
-                                  active={message.reaction === 'like'}
-                                  disabled={reacting[message.id] || !api}
-                                  onClick={() => {
-                                    setReacting(previous => ({ ...previous, [message.id]: true }));
-                                    void api!.reactMessage({ sessionId: session.id, messageId: message.id, liked: message.reaction !== 'like' })
-                                      .then(rememberSession).catch(fail)
-                                      .finally(() => setReacting(previous => ({ ...previous, [message.id]: false })));
-                                  }}
-                                />
-                              </>}
-                              {message.role!=="user"&&!message.sourceTimestampUnknown&&<ChatMessageTime createdAt={message.createdAt}/>}
-                            </span>
-                        </div>
-                      </article>
-                    )}/>
+                    <MessageHistory key={session.id} running={workActive} checking={Boolean(activity?.unsettled)} messages={displayMessages} scrollRef={messages} stickToBottom={stickToBottom} renderMessage={renderMessage}/>
                     <AnswerProgress key={session.id+':'+(workProgress?.key||'')} active={workActive} progress={workProgress}
                       finished={answerCompleted} writing={answerWriting} messages={session.messages} streamedLength={streamedLength} paused={sessionApprovals.length>0}
                       appearance={data.settings.codexAppearance} provider={session.messages.find(message=>message.id===workProgress?.key)?.provider??runningProviders[0]}/>

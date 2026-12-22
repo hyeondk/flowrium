@@ -57,6 +57,9 @@ async function verifyFollowupTiming() {
     const finished = await add('고정 작업 줄의 배포 결과','작업 과정은 같은 한 줄에서 계속 수정해서 보여줘.',
       '입력창 위의 현재 작업은 같은 자리에서 갱신됩니다. 이전 과정은 작업 내역에서 펼쳐 볼 수 있고, 위쪽 기록을 읽는 중에 새 작업이 들어와도 스크롤 위치가 유지됩니다.\n맥 설치 파일을 새 버전으로 배포했습니다.');
     const lowSignal = await add('완료 사실만 있는 답변','표를 확인해줘','판매표를 확인했습니다.');
+    const proposal = await add('작성하던 제안서 이어쓰기',
+      '개발·납품 자료를 바탕으로 제안서의 PART2 V0.2 1장과 2장을 다듬고, 기존 형식은 유지해줘.',
+      '제안서 초안을 검토했습니다. 개발·납품 자료에서 확인한 실적이 이번 개발 및 실증 계획으로 이어지도록 문단 보완이 필요합니다.');
     const lineBreaks = await add('여러 줄 메시지 수신 시험','채팅의 여러 줄 전송을 확인해 주세요.',
       '이어서 여러 줄로 작성한 메시지를 보내 주시면, 제가 받았을 때도 줄바꿈이 유지되는지 확인해 볼까요?');
     const model = await add('주문 정산에서 찾은 다음 작업','정산표 항목에 맞게 검토해줘',
@@ -130,6 +133,13 @@ async function verifyFollowupTiming() {
     await input.fill('읽던 기록을 유지하는지 확인하는 테스트를 추가해줘');
     const finishedState=await page.evaluate(sessionId=>window.flowrium.bootstrap().then(s=>s.sessions.find(v=>v.id===sessionId)),finished.id);
     assert.equal(finishedState.messages.length,2,'추천을 골라 편집해도 대화에 전송하지 않는다');
+    await openConversation(page,proposal.title);
+    const proposalDraft=accept.filter({hasText:/개발·납품 자료.*PART2 V0\.2 1장과 2장/});
+    await proposalDraft.waitFor({timeout:10000});
+    assert.equal(await editorValue(input),'');
+    await input.press('Tab');
+    assert.match(await editorValue(input),/개발·실증 계획으로 자연스럽게 이어지도록 문단을 다듬어줘/);
+    assert.match(await editorValue(input),/형식은 그대로 유지해줘/);
     await openConversation(page,lowSignal.title);
     await page.locator('.messages').getByText('판매표를 확인했습니다.',{exact:true}).waitFor();
     await page.getByRole('progressbar',{name:'작업 추천 중'}).waitFor({state:'hidden'});

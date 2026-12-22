@@ -11,6 +11,7 @@ import './dock-layout-modes.css';
 import ChoicePicker from './ChoicePicker';
 import ProjectCategoryLabel from './ProjectCategoryLabel';
 import {messagePreview} from './message-content';
+import {findLatestMessage} from './ChatMessageMedia';
 import {useDockResize} from './DockResizeHandle';
 import ConversationTabs from './ConversationTabs';
 import {conversationTabProvider,providerNames} from './ProviderSelect';
@@ -22,8 +23,9 @@ type PanelLayout='docked'|'overlay';
 const layoutKey='flowrium.dock.presentation.v1';
 function storedLayout(){try{const value=JSON.parse(localStorage.getItem(layoutKey)||'null');if(value&&['docked','overlay'].includes(value.layout)&&typeof value.minimized==='boolean')return {layout:value.layout as PanelLayout,minimized:value.minimized};}catch{}return {layout:'docked' as PanelLayout,minimized:false};}
 const scopeLabels={home:'대화',integrated:'통합 채팅',general:'일반 대화',project:'프로젝트 대화',all:'전체 대화',assistant:'개인 비서'};
-const preview=(session:Session)=>{const message=session.messages.filter(m=>m.role!=='system').at(-1);return message?messagePreview(message.text,message.role):'첫 메시지를 작성해 보세요.';};
-const time=(value:string)=>new Intl.DateTimeFormat('ko-KR',{month:'short',day:'numeric'}).format(new Date(value));
+const preview=(session:Session)=>{const message=findLatestMessage(session.messages,m=>m.role!=='system');return message?messagePreview(message.text,message.role):'첫 메시지를 작성해 보세요.';};
+const dateFormat=new Intl.DateTimeFormat('ko-KR',{month:'short',day:'numeric'});
+const time=(value:string)=>dateFormat.format(new Date(value));
 export default function ConversationDock(props:Props){
  const {projects,chatActive,sessionId,requests,proposals,activities,provider,claudeEnabled}=props;
  const sessions=useMemo(()=>provider?props.sessions.filter(session=>conversationTabProvider(session)===provider):props.sessions,[props.sessions,provider]);
@@ -72,8 +74,11 @@ export default function ConversationDock(props:Props){
  useEffect(()=>{if(!modeMenu)return;menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();const outside=(event:PointerEvent)=>{if(event.target instanceof Node&&!modeRoot.current?.contains(event.target))setModeMenu(false)};document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside)},[modeMenu]);
  function selectLayout(value:PanelLayout|'composer'){if(value==='composer'){if(!chatActive)return;setMinimized(true);}else{setLayout(value);setMinimized(false)}setModeMenu(false);modeButton.current?.focus();}
  function menuKey(event:ReactKeyboardEvent<HTMLDivElement>){if(isImeKey(event.nativeEvent))return;const items=[...(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]:not(:disabled),[role="menuitem"]:not(:disabled)')||[])],index=items.indexOf(document.activeElement as HTMLButtonElement);if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?items.length-1:(index+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;items[next]?.focus();}else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setModeMenu(false);modeButton.current?.focus();}else if(event.key==='Tab')setModeMenu(false);}
- const latest=[...sessions].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
- const visible=latest.filter(s=>(scope==='all'||scope==='home'||(scope==='project'?!s.scope&&(!selectedProject||s.projectId===selectedProject):s.scope===scope))&&(!query||s.title.toLocaleLowerCase().includes(query.toLocaleLowerCase()))&&(props.filter==='all'||sessionExecution(s,activities[s.id],requests,proposals)===props.filter));
+ const latest=useMemo(()=>[...sessions].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)),[sessions]);
+ const visible=useMemo(()=>{
+   const search=query.toLocaleLowerCase();
+   return latest.filter(s=>(scope==='all'||scope==='home'||(scope==='project'?!s.scope&&(!selectedProject||s.projectId===selectedProject):s.scope===scope))&&(!search||s.title.toLocaleLowerCase().includes(search))&&(props.filter==='all'||sessionExecution(s,activities[s.id],requests,proposals)===props.filter));
+ },[latest,scope,selectedProject,query,props.filter,activities,requests,proposals]);
  function group(value:Scope){setScope(value);setQuery('');props.onLeaveChat();props.onFilter('all')}
  function browseConversations(){
    group(scope==='assistant'?'general':scope);

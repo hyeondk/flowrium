@@ -1537,6 +1537,8 @@ function composerGrip(text,sessionId,signal) {
   const maximum=()=>Math.max(minimum,Math.min(132,Math.floor((window.visualViewport?.height||innerHeight)*.28)));
   const applyHeight=()=>{
     text.style.height=preferredMobileComposerHeight?preferredMobileComposerHeight+'px':'';
+    if(preferredMobileComposerHeight)text.parentElement.style.setProperty('--composer-manual-height',preferredMobileComposerHeight+'px');
+    else text.parentElement.style.removeProperty('--composer-manual-height');
     text.toggleAttribute('data-manual-height',preferredMobileComposerHeight!==undefined);
     updateValue();
   };
@@ -1721,8 +1723,13 @@ function chat(root) {
   const form=mounted?mobileDraftSurface.form:layoutForm;
   const text=mounted?mobileDraftSurface.input:node('textarea');
   const editor=mounted?mobileDraftSurface.editor:node('div',undefined,'markdown-editor');
+  const previewLayer=mounted?mobileDraftSurface.preview:node('div',undefined,'composer-preview');
   const editorSlot=node('div',undefined,'markdown-input');
-  if(!mounted)editorSlot.append(text,editor);
+  editorSlot.dataset.composerSurface='';
+  if(!mounted){
+    previewLayer.setAttribute('aria-hidden','true');previewLayer.inert=true;
+    editorSlot.append(text,editor,previewLayer);
+  }
   form.setAttribute('aria-label','작업 요청');
   editor.setAttribute('aria-label','요청');
   text.dataset.field=draftId;
@@ -1751,6 +1758,7 @@ function chat(root) {
   const setPreview=preview=>{
     editor.dataset.placeholder=preview||emptyHint;
     editor.toggleAttribute('data-inline-suggestion',Boolean(preview));
+    if(previewLayer.textContent!==(preview||emptyHint))previewLayer.textContent=preview||emptyHint;
   };
   setPreview();
   layoutForm.append(composerGrip(editor,s.id,listener.signal),editorSlot);
@@ -1784,7 +1792,7 @@ function chat(root) {
   if(mobileDraftSurface?.input!==text){
     mobileEditor?.dispose();mobileEditor=undefined;
     mobileDraftEditor?.dispose();
-    const surface={form,input:text,editor,container:editorSlot,update:updatePage,epoch:accessEpoch};
+    const surface={form,input:text,editor,preview:previewLayer,container:editorSlot,update:updatePage,epoch:accessEpoch};
     mobileDraftSurface=surface;
     mobileDraftEditor=attachDraftEditor(text,{
       read:fullText,change:value=>{
@@ -1866,22 +1874,21 @@ function chat(root) {
           const record={id:s.id,answerId,messages:historyPage.messages,model:true};
           record.work=request('/api/mobile/call',{method:'readChatRecommendation',args:[s.id,answerId]},21000)
             .then(response=>response.result).catch(()=>null).then(suggested=>{
-              record.suggested=suggested;
+              record.suggested=suggested || (hasRecommendation?suggestedByDesktop:null);
               record.done=true;
-              return suggested;
+              return record.suggested;
             });
           mobileRecommendation=record;
         }
         const record=mobileRecommendation;
         if(record.suggested)show(record.suggested);
-        else if(hasRecommendation)show(suggestedByDesktop);
         else if(record.done)recommendation.remove();
         else progress(50);
         if(!record.done){
           void record.work.then(suggested=>{
             if(listener.signal.aborted)return;
             if(suggested)show(suggested);
-            else if(!hasRecommendation)recommendation.remove();
+            else recommendation.remove();
           });
         }
       }

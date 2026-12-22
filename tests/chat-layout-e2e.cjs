@@ -24,6 +24,15 @@ async function verifyComposerResize(page, historyTitle, recommendationTitle) {
   const lineHeight=await input.evaluate(el=>parseFloat(getComputedStyle(el).lineHeight));
   assert((await height(input))>=lineHeight*2,'좁은 창의 긴 추천이 여러 줄로 자연스럽게 표시');
   assert(await input.evaluate(el=>el.scrollHeight<=el.clientHeight+1),'긴 추천 전문이 자동 입력 높이에 들어옴');
+  assert.equal(await input.locator('..').locator('.composer-preview').textContent(),preview);
+  await input.click({position:{x:12,y:lineHeight+3}});
+  await page.waitForFunction(()=>{
+    const editor=document.querySelector('.composer .markdown-editor'),first=editor.firstElementChild;
+    const caret=getSelection();
+    return caret.anchorNode===first && caret.anchorOffset===0 &&
+      first.offsetHeight<=Math.ceil(parseFloat(getComputedStyle(editor).lineHeight));
+  });
+  assert.equal(await editorValue(input),'','미리보기의 아래를 눌러도 초안과 커서는 첫 줄의 빈 상태');
   const waitingActions=page.locator('.chat-continuation-actions');
   for (const width of [390,320]) {
     await page.setViewportSize({width,height:680});
@@ -37,8 +46,16 @@ async function verifyComposerResize(page, historyTitle, recommendationTitle) {
   const previewHeight=await height(input);
   const before=await height(history);
   assert(before>=260,'추천 표시 중에도 본문 공간 보존');
-  await page.locator('.followup-accept[data-source="conversation"]').click();
+  await input.press('Tab');
   assert.equal(await editorValue(input),preview);
+  const unbroken='https://example.test/'+ 'Abc234'.repeat(150);
+  await input.fill(unbroken);
+  const horizontal=await input.evaluate(editor=>{
+    editor.scrollLeft=100;
+    return {overflow:getComputedStyle(editor).overflowX,delta:editor.scrollWidth-editor.clientWidth,left:editor.scrollLeft};
+  });
+  assert.deepEqual(horizontal,{overflow:'hidden',delta:0,left:0},'공백 없는 긴 문자열에도 가로 스크롤 없음');
+  assert.equal(await editorValue(input),unbroken);
   await input.fill('높이 조절 후 남아 있어야 하는 초안');
   await page.setViewportSize({width:1440,height:900});
   const start=await height(input), grip=await handle.boundingBox();

@@ -9,6 +9,11 @@ import type { ComposerDraft } from "../shared/security";
 
 type Drafts = Record<string, ComposerDraft>;
 type Patch = Record<string, ComposerDraft | null>;
+function sameDraft(before: ComposerDraft | undefined, after: ComposerDraft | undefined) {
+  return before === after || (before?.text === after?.text && before?.mode === after?.mode &&
+    (before?.attachments === after?.attachments || JSON.stringify(before?.attachments || []) === JSON.stringify(after?.attachments || [])) &&
+    (before?.codexReferences === after?.codexReferences || JSON.stringify(before?.codexReferences || []) === JSON.stringify(after?.codexReferences || [])));
+}
 function merge(values: Drafts, patch: Patch) {
   const next = { ...values };
   for (const [key, draft] of Object.entries(patch)) {
@@ -58,13 +63,7 @@ export function useWorkspaceDrafts(revision: number) {
         ...Object.keys(before),
         ...Object.keys(next),
       ])) {
-        if (
-          before[key]?.text !== next[key]?.text ||
-          before[key]?.mode !== next[key]?.mode ||
-          JSON.stringify(before[key]?.attachments||[]) !== JSON.stringify(next[key]?.attachments||[]) ||
-          JSON.stringify(before[key]?.codexReferences||[]) !== JSON.stringify(next[key]?.codexReferences||[])
-        )
-          patch[key] = next[key] || null;
+        if (!sameDraft(before[key], next[key])) patch[key] = next[key] || null;
       }
       if (!Object.keys(patch).length) return;
       current.current = next;

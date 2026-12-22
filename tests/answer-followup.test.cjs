@@ -185,6 +185,37 @@ test('완료 사실만으로 절차 안내를 만들거나 관련 없는 이전 
   assert.equal(followupFromAnswer('**다음 단계**\n- 실패한 요청을 재전송하는 테스트를 추가해 주세요.').prompt,'실패한 요청을 재전송하는 테스트를 추가해줘');
 });
 
+test('문서 추천은 기존 제안서의 버전과 장을 유지하며 근거에서 현재 계획으로 이어지게 한다',async()=>{
+  const {originalAnswerFollowups,prepareAnswerFollowup}=await loaded;
+  const messages=[
+    {role:'user',text:'제안서의 PART2 V0.2 1장과 2장을 이어서 써줘. 기존 형식과 □, -, ㅇ 구분은 그대로 유지해줘.'},
+    {role:'assistant',text:'PART2 V0.2 제안서 초안을 작성했습니다.'},
+    {role:'user',text:'그럼 앞에서 확인한 개발·납품 자료도 참고해줘.'},
+    {role:'assistant',text:'제안서에 반영할 개발 실적을 확인했습니다. 이 근거가 이번 개발 및 실증 계획과 이어지도록 초안을 보완할 필요가 있습니다.'},
+  ];
+  const result=originalAnswerFollowups({messages})[0];
+  assert.match(result?.prompt,/개발·납품 자료를 바탕으로 PART2 V0\.2 1장과 2장을 보완해줘/);
+  assert.match(result.prompt,/개발·실증 계획으로 자연스럽게 이어지도록 문단을 다듬어줘/);
+  assert.match(result.prompt,/□, -, ㅇ 형식은 그대로 유지해줘/);
+  assert.equal((await prepareAnswerFollowup({messages},()=>{}))?.prompt,result.prompt);
+  messages.push({role:'user',text:'최종 PDF의 표지 글자 크기만 수정해줘.'},
+    {role:'assistant',text:'최종 PDF의 표지 글자 크기를 수정했습니다.'});
+  assert.deepEqual(originalAnswerFollowups({messages}),[]);
+});
+
+test('현재 보고서의 대상을 앞서 다룬 다른 제안서의 장과 버전으로 바꾸지 않는다',async()=>{
+  const {originalAnswerFollowups}=await loaded;
+  const messages=[
+    {role:'user',text:'제안서 PART2 V0.2 1장과 2장을 다듬어줘.'},
+    {role:'assistant',text:'제안서 초안을 보완했습니다.'},
+    {role:'user',text:'이번에는 결과보고서 V1.1 3장의 근거를 보완해줘.'},
+    {role:'assistant',text:'결과보고서 V1.1에 넣을 원자료를 확인했습니다. 현재 결론과 자연스럽게 이어지도록 초안을 보완할 필요가 있습니다.'},
+  ];
+  const text=originalAnswerFollowups({messages})[0]?.prompt;
+  assert.match(text,/결과보고서 V1\.1 3장을 보완해줘/);
+  assert.doesNotMatch(text,/PART2|1장과 2장/);
+});
+
 test('답변에 직접 적힌 순서·절차 안내도 걸러내고 실제 변경·검증은 추천한다',async()=>{
   const {followupFromAnswer}=await loaded;
   const {isAdvisoryFollowup}=await import('../electron/mobile/answer-followup.js');

@@ -137,17 +137,19 @@ export default function ResizableComposerInput({textareaRef,value,onTextChange,o
       <button type="button" disabled={view.page+1===view.count} onClick={()=>draftEditor.current?.go(view.page+1)}>다음</button>
       <button type="button" disabled={view.page+1===view.count} onClick={()=>draftEditor.current?.go(view.count-1)}>마지막</button>
     </nav>}
-    <div className="markdown-input">
+    <div className="markdown-input" data-composer-surface=""
+      style={{'--composer-preview-limit': actual === undefined ? `min(104px, ${bounds.max}px)` : `${actual}px`} as CSSProperties}>
       <textarea {...props} ref={textareaRef} aria-label={undefined} aria-controls={undefined}
         aria-activedescendant={undefined} aria-hidden="true" tabIndex={-1} hidden/>
       <div ref={surface} id={id} className="markdown-editor composer-input"
-        aria-label={props['aria-label']} aria-placeholder={props.placeholder}
+        aria-label={props['aria-label']} aria-placeholder={props['data-inline-suggestion'] ? undefined : props.placeholder}
         aria-controls={props['aria-controls']} aria-activedescendant={props['aria-activedescendant']}
         data-placeholder={props.placeholder} data-inline-suggestion={props['data-inline-suggestion']}
         data-large-draft={largeDraft || undefined} spellCheck={largeDraft ? false : props.spellCheck}
         data-height-mode={actual === undefined ? 'auto' : 'manual'}
         onClick={inspectCaret} onKeyUp={inspectCaret} onBlur={onBlur}
         style={{height: actual === undefined ? undefined : actual, '--composer-limit': bounds.max + 'px'} as CSSProperties}/>
+      <div className="composer-preview" aria-hidden="true" inert>{props.placeholder}</div>
     </div>
   </>;
 }

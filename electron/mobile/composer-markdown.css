@@ -35,6 +35,41 @@
   pointer-events: none;
 }
 
+.markdown-input[data-composer-surface] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+[data-composer-surface] > :is(.markdown-editor, .composer-preview) {
+  grid-area: 1 / 1;
+}
+
+[data-composer-surface] > .markdown-editor {
+  z-index: 1;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+  overscroll-behavior-inline: none;
+}
+
+[data-composer-surface] > .markdown-editor[data-empty]::before { content: none; }
+
+[data-composer-surface] > .composer-preview {
+  display: none;
+  align-self: start;
+  min-width: 0;
+  max-block-size: var(--composer-preview-limit);
+  box-sizing: border-box;
+  overflow: hidden;
+  color: var(--muted,var(--soft,#61788d));
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  user-select: none;
+}
+
+[data-composer-surface] > .markdown-editor[data-empty] + .composer-preview { display: block; }
+
 .markdown-editor > div { min-height: 1lh; }
 .markdown-editor :is(strong,b) { font-weight: 700; }
 .markdown-editor :is(em,i) { font-synthesis: style; font-style: oblique; }

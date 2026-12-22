@@ -150,8 +150,24 @@ async function verifyCommandDrafts(page,store,finished,model,modelCommand,trace,
   const source=input.locator('..').locator('textarea');
   assert.equal(await input.getAttribute('data-placeholder'),expected);
   assert.equal(await source.inputValue(),'','추천 미리보기는 전송할 초안에 미리 입력하지 않는다');
-  await candidate.click();
+  assert.equal(await input.locator('..').locator('.composer-preview').textContent(),expected);
+  await input.click({position:{x:12,y:30}});
+  await page.waitForFunction(()=>{
+    const editor=document.getElementById('mobile-chat-request'),first=editor.firstElementChild;
+    const caret=getSelection();
+    return caret.anchorNode===first && caret.anchorOffset===0 &&
+      first.offsetHeight<=Math.ceil(parseFloat(getComputedStyle(editor).lineHeight));
+  });
+  assert.equal(await source.inputValue(),'');
+  await input.press('Tab');
   assert.equal(await source.inputValue(),expected);
+  const unbroken='https://example.test/'+ 'Abc234'.repeat(150);
+  await input.fill(unbroken);
+  assert(await input.evaluate(editor=>{
+    editor.scrollLeft=100;
+    return getComputedStyle(editor).overflowX==='hidden' && editor.scrollWidth===editor.clientWidth && editor.scrollLeft===0;
+  }),'휴대폰에서도 긴 문자열이 가로로 움직이지 않는다');
+  assert.equal(await source.inputValue(),unbroken);
   await input.fill('읽던 기록을 유지하는지 확인하는 테스트를 추가해줘');
   await input.press('Tab');
   assert.equal(await source.inputValue(),'읽던 기록을 유지하는지 확인하는 테스트를 추가해줘');

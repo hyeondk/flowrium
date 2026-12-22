@@ -187,8 +187,8 @@ function readEditor(view, originals) {
       for(let i=0;i<boundary;i++){point(node,i);content(node.childNodes[i]);}
       point(node,boundary);
     }else content(node);
-    if(previous && boundary<0 && previous.html===node.innerHTML && value.slice(from)!==previous.raw
-      && (prefix||'')===(previous.leading||'').replace(/^ {0,3}#{1,6}[ \t]+$/,'')){
+    if(previous && boundary<0 && value.slice(from)!==previous.raw
+      && (prefix||'')===(previous.leading||'').replace(/^ {0,3}#{1,6}[ \t]+$/,'') && previous.html===node.innerHTML){
       const canonical=value.slice(from), raw=previous.raw;
       let front=0, end=0;
       while(front<Math.min(raw.length,canonical.length)&&raw[front]===canonical[front])front++;
@@ -304,7 +304,7 @@ export function attachComposerMarkdown(input, view, scope=input) {
   const originalAttributes=new Set([...view.attributes].map(attribute=>attribute.name));
   const setValue=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;
   const edits=undoByScope.get(scope)||{items:[],index:-1};
-  let originals=new WeakMap(),source,composing=false,transacting=false,notifying=false;
+  let originals=new WeakMap(),snapshot,source,composing=false,transacting=false,notifying=false;
   let savedSelection,previousInput,pendingMarker,manualItalic,replacingAll=false;
   view.classList.add('markdown-editor');
   view.removeAttribute('aria-hidden');
@@ -312,6 +312,15 @@ export function attachComposerMarkdown(input, view, scope=input) {
   view.setAttribute('aria-multiline','true');
   frame.dataset.richEditor='true';
   input.tabIndex=-1;
+
+  // A keydown, its beforeinput and selection events often use the same DOM.
+  const contentChanged=records=>records.some(record=>record.type!=='attributes'||record.target!==view);
+  const contentObserver=new MutationObserver(records=>{if(contentChanged(records))snapshot=undefined;});
+  contentObserver.observe(view,{subtree:true,childList:true,characterData:true,attributes:true});
+  function editorSnapshot() {
+    if(contentChanged(contentObserver.takeRecords()))snapshot=undefined;
+    return snapshot??=readEditor(view,originals);
+  }
 
   function attributes() {
     for(const name of editorAttributes){
@@ -328,7 +337,7 @@ export function attachComposerMarkdown(input, view, scope=input) {
     if(view.tabIndex!==tabindex)view.tabIndex=tabindex;
   }
 
-  function selection(snapshot=readEditor(view,originals)) {
+  function selection(snapshot=editorSnapshot()) {
     const range=view.ownerDocument.getSelection();
     if(!range.rangeCount||!view.contains(range.anchorNode)||!view.contains(range.focusNode))
       return savedSelection||{start:input.selectionStart,end:input.selectionEnd};
@@ -338,7 +347,7 @@ export function attachComposerMarkdown(input, view, scope=input) {
   }
 
   function setSelectionRange(start,end=start) {
-    const snapshot=readEditor(view,originals);
+    const snapshot=editorSnapshot();
     const [left,i]=locate(snapshot,start,view),[right,j]=locate(snapshot,end,view);
     view.ownerDocument.getSelection().setBaseAndExtent(left,i,right,j);
     input.setSelectionRange(start,end);
@@ -347,6 +356,7 @@ export function attachComposerMarkdown(input, view, scope=input) {
 
   function paint(value,range) {
     originals=new WeakMap();
+    snapshot=undefined;
     view.replaceChildren(renderLines(value,originals));
     if(range&&view.ownerDocument.activeElement===view)setSelectionRange(range.start,range.end);
     view.toggleAttribute('data-empty',!value);
@@ -377,7 +387,8 @@ export function attachComposerMarkdown(input, view, scope=input) {
   function syncSelection(snapshot) {
     const range=selection(snapshot);
     savedSelection=range;
-    input.setSelectionRange(range.start,range.end);
+    if(input.selectionStart!==range.start || input.selectionEnd!==range.end)
+      input.setSelectionRange(range.start,range.end);
     return range;
   }
 
@@ -416,7 +427,7 @@ export function attachComposerMarkdown(input, view, scope=input) {
         paint('',{start:0,end:0});
     }
     replacingAll=false;
-    const snapshot=readEditor(view,originals);
+    const snapshot=editorSnapshot();
     const range=syncSelection(snapshot);
     let value=snapshot.value;
     if(input.maxLength>=0&&value.length>input.maxLength){
@@ -431,7 +442,7 @@ export function attachComposerMarkdown(input, view, scope=input) {
     if(!composing&&inputType==='insertText'&&data&&/(?:[\n]|[*_`~]$)/.test(data)
       && !(data==='*'&&document.queryCommandState('bold'))){
       paint(value,range);
-      value=readEditor(view,originals).value;
+      value=editorSnapshot().value;
     }
     if(!composing)addHistory(value,range,inputType);
     notify(value,range,inputType);
@@ -490,7 +501,7 @@ export function attachComposerMarkdown(input, view, scope=input) {
     const {character,range}=pendingMarker;
     pendingMarker=undefined;
     if(view.ownerDocument.activeElement===view){transaction('insertText',character,'insertText');return;}
-    const snapshot=readEditor(view,originals);
+    const snapshot=editorSnapshot();
     const [node,index]=locate(snapshot,range.start,view);
     const insertion=document.createRange();
     insertion.setStart(node,index);
@@ -515,6 +526,8 @@ export function attachComposerMarkdown(input, view, scope=input) {
 
   function typeMarker(event) {
     if(event.inputType!=='insertText'||!event.data||!event.cancelable)return;
+    const data=event.data;
+    if(!pendingMarker && !/^(?:[.)*+_-]|\*\*|__)$/.test(data))return;
     const caret=document.getSelection(), selected=caretElement();
     if(!caret?.isCollapsed||!selected||selected.closest('code,[data-markdown-literal]')){
       flushPendingMarker();return;
@@ -531,7 +544,6 @@ export function attachComposerMarkdown(input, view, scope=input) {
       before=prefix.toString();
     }
     const inList=Boolean(selected.closest('li'));
-    const data=event.data;
     if(manualItalic===data){
       event.preventDefault();format('italic');return;
     }
@@ -657,7 +669,11 @@ export function attachComposerMarkdown(input, view, scope=input) {
   view.addEventListener('pointerdown',()=>{flushPendingMarker();previousInput=manualItalic=undefined;input.dispatchEvent(new Event('pointerdown'));},{signal});
   view.addEventListener('blur',()=>{flushPendingMarker();previousInput=manualItalic=undefined;input.dispatchEvent(new FocusEvent('blur'));},{signal});
   document.addEventListener('selectionchange',()=>{
-    if(view.ownerDocument.activeElement===view&&view.contains(document.getSelection()?.anchorNode)){
+    const caret=view.ownerDocument.getSelection();
+    if(view.ownerDocument.activeElement===view&&view.contains(caret?.anchorNode)){
+      const firstLine=view.firstElementChild;
+      if(frame.hasAttribute('data-composer-surface') && !composing && !source && firstLine &&
+        caret.isCollapsed && caret.anchorNode===view)caret.collapse(firstLine,0);
       syncSelection();
       input.dispatchEvent(new Event('select',{bubbles:true}));
     }
@@ -667,7 +683,7 @@ export function attachComposerMarkdown(input, view, scope=input) {
   const observer=new MutationObserver(attributes);
   observer.observe(input,{attributes:true,attributeFilter:[...editorAttributes,'placeholder','readonly','disabled']});
   const result={view,refresh,selection,setSelectionRange,format,focus:options=>view.focus(options),dispose(){
-    controller.abort();observer.disconnect();
+    controller.abort();observer.disconnect();contentObserver.disconnect();
     if(edits.items.length>1)undoByScope.set(scope,edits);else undoByScope.delete(scope);
     attached.delete(input);delete frame.dataset.richEditor;
   }};

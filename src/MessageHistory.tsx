@@ -1,4 +1,4 @@
-import {useEffect,useLayoutEffect,useMemo,useRef,useState,type MutableRefObject,type ReactNode,type RefObject} from 'react';
+import {memo,useEffect,useLayoutEffect,useMemo,useRef,useState,type MutableRefObject,type ReactNode,type RefObject} from 'react';
 import {ArrowDown} from 'lucide-react';
 import type {Message} from '../shared/types';
 import {attachmentDisplayText} from '../electron/mobile/attachment-text.js';
@@ -9,7 +9,7 @@ const PRELOAD_DISTANCE=80;
 type Anchor={id?:string;y:number;top:number;height:number;first:number};
 type Props={messages:Message[];running:boolean;checking?:boolean;scrollRef:RefObject<HTMLDivElement|null>;stickToBottom:MutableRefObject<boolean>;renderMessage(message:Message,hasLaterRequest:boolean,failedRequest?:Message):ReactNode};
 /** 표시 범위만 줄이며 원래 Session과 모델의 실행 문맥은 변경하지 않습니다. */
-export default function MessageHistory({messages,running,checking,scrollRef,stickToBottom,renderMessage}:Props){
+function MessageHistory({messages,running,checking,scrollRef,stickToBottom,renderMessage}:Props){
  const [start,setStart]=useState(()=>Math.max(0,messages.length-PAGE));
  const content=useRef<HTMLDivElement>(null),controls=useRef<HTMLDivElement>(null),pending=useRef<Anchor|'bottom'|undefined>(undefined);
  const first=Math.min(start,Math.max(0,messages.length-PAGE));
@@ -105,3 +105,4 @@ export default function MessageHistory({messages,running,checking,scrollRef,stic
   })}</div>
  </>;
 }
+export default memo(MessageHistory);

@@ -12,6 +12,9 @@ const speedLabels: Record<Speed,string> = {standard:'Standard',fast:'Fast',ultra
 const speedOrder: Speed[] = ['standard','fast','ultrafast'];
 const sliderKeys = new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown']);
 type EffortChoice = Effort | '';
+const effortIntensity: Partial<Record<Effort,number>> = {
+  none:.12, minimal:.16, low:.25, medium:.4, high:.55, xhigh:.67, max:.76, ultra:.88, persistent:1,
+};
 
 function speedAvailable(speed:Speed,model?:Model,pro=false) {
   return speed==='standard'||(speed!=='ultrafast'||pro)&&(model?.supportedSpeeds?.includes(speed)??true);
@@ -75,6 +78,14 @@ function ChatPerformance({provider, model, preferences, defaultEffort, defaultSp
   const sliderLabel=inheritedEffort?`Default (${displayLabel})`:label;
   const requestedSpeed=preferences?.speed??defaultSpeed??'standard';
   const speed=hasSpeed&&speedAvailable(requestedSpeed,model,pro)?requestedSpeed:'standard';
+  const level=effort||inheritedEffort;
+  const intensity=level?(Object.hasOwn(effortIntensity,level)?effortIntensity[level]!:.58):.18;
+  const trackStyle={
+    '--effort-progress':`${100*position/Math.max(1,choices.length-1)}%`,
+    '--effort-intensity':`${30+70*intensity}%`,
+    '--effort-cycle':`${9-6*intensity}s`,
+    '--effort-stars':.32+.6*intensity,
+  } as CSSProperties;
 
   function clearPreview() {
     moving.current=false;
@@ -108,16 +119,17 @@ function ChatPerformance({provider, model, preferences, defaultEffort, defaultSp
       <div className="chat-performance-heading">
         {hasSpeed?<button type="button" className="chat-performance-icon" aria-label="Speed" title="Speed" aria-expanded={showSpeed} aria-controls={id+'-speed'}
           data-fast={speed!=='standard'} onClick={()=>setShowSpeed(value=>!value)}><Zap size={16}/></button>:<span aria-hidden="true"/>}
-        <div><span>Reasoning</span><strong>{sliderLabel}</strong></div>
+        <div><strong>{sliderLabel}</strong><span title={model&&modelDisplayName(model)}>{model?modelDisplayName(model):'Reasoning'}</span></div>
         <span className="chat-performance-reset" data-local-tooltip>
           <button type="button" className="chat-performance-icon" aria-label="기본값으로 복구" aria-describedby={id+'-reset-tip'} data-local-tooltip
             disabled={disabled||(!preferences?.effort&&(!hasSpeed||!preferences?.speed))} onClick={()=>onChange(hasSpeed?{effort:'',speed:''}:{effort:''})}><RotateCcw size={14}/></button>
           <span id={id+'-reset-tip'} className="chat-performance-tooltip" role="tooltip">{hasSpeed?'속도와 추론 수준을 계정 기본값으로 복구합니다':'계정에서 정한 추론 수준이나 모델 기본값을 따릅니다'}</span>
         </span>
       </div>
-      {choices.length > 1 ? <input className="chat-effort-slider" type="range" aria-label="Reasoning effort" aria-valuetext={sliderLabel}
+      {choices.length > 1 ? <div className="chat-effort-control" style={trackStyle}>
+        <span className="chat-effort-rail" aria-hidden="true"><span/></span>
+        <input className="chat-effort-slider" type="range" aria-label="Reasoning effort" aria-valuetext={sliderLabel}
         aria-disabled={disabled} min={0} max={choices.length-1} step={1} value={position}
-        style={{'--effort-progress':`${100*position/(choices.length-1)}%`} as CSSProperties}
         onPointerDown={event=>{if(disabled)event.preventDefault();else moving.current=true;}}
         onPointerUp={commit} onPointerCancel={clearPreview}
         onKeyDown={event=>{if(sliderKeys.has(event.key)){if(disabled)event.preventDefault();else moving.current=true;}}}
@@ -129,7 +141,7 @@ function ChatPerformance({provider, model, preferences, defaultEffort, defaultSp
           pending.current=next;
           setPreview(next);
           if(!moving.current)commit();
-        }}/> : <p className="chat-performance-note">{efforts.length ? 'One level available' : 'Model default'}</p>}
+        }}/></div> : <p className="chat-performance-note">{efforts.length ? 'One level available' : 'Model default'}</p>}
       {hasSpeed&&showSpeed&&<div id={id+'-speed'} className="chat-speeds" role="group" aria-label="Execution speed">
         {speedOrder.map(value=><button key={value} type="button" disabled={disabled||!speedAvailable(value,model,pro)} aria-pressed={value===speed}
           onClick={()=>onChange({speed:value})}>{speedLabels[value]}</button>)}

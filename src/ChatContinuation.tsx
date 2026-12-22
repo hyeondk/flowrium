@@ -52,7 +52,7 @@ export default function ChatContinuation({
   session, provider, running, authenticated, aiFollowups, busy, active, draft, placeholder, textareaRef,
   onChange, onSend, onChoose, onContinue,references,referencesEnabled,onReferencesChange,onManagePlugins,
 }: Props) {
-  const last = latestFollowupAnswer(session);
+  const last = useMemo(() => latestFollowupAnswer(session), [session?.messages]);
   const eligible = Boolean(session && last?.role === 'assistant' && last.text.trim() && !session.compacting
     && !running
     && !session.queuedMessages?.some(row => row.status === 'queued' || row.status === 'sending'));
@@ -102,9 +102,6 @@ export default function ChatContinuation({
     const generated = requestModel && sessionId && answerId
       ? window.flowrium!.readChatRecommendation(sessionId, answerId).catch(() => null)
       : null;
-    if(requestModel)void local.then(result=>{
-      if(result&&!controller.signal.aborted)setGeneration({key,messages,model:requestModel,percent:50,result});
-    });
     void Promise.all([local, generated]).then(([localResult, modelResult]) => {
         if (controller.signal.aborted) return;
         const state = {key, messages, model:requestModel, percent: 100, result:modelResult ?? localResult, done: true as const};
