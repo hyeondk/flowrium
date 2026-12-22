@@ -214,6 +214,42 @@ async function waitFor(operation, timeout, message) {
   }
   throw new Error(message);
 }
+async function waitForUiUpdateExit(application, page, child, release) {
+  const {within}=require('./update-installed-ui.cjs');
+  const exited=()=>child.exitCode!==null||child.signalCode!==null;
+  const retry=page.locator('.update-banner').filter({hasText:'Flowrium '+release+' 업데이트'})
+    .getByRole('button',{name:'업데이트 후 재시작',exact:true});
+  let state, readError, lastStage, retried=false;
+  try {
+    await waitFor(async()=>{
+      if(exited())return true;
+      let current;
+      try {
+        current=await within(page.evaluate(()=>window.flowrium.updateState()),5000,'이전 앱의 업데이트 상태 조회');
+        readError=undefined;
+      } catch(error) {
+        readError=error.message;
+        return exited();
+      }
+      state=current;
+      const step=JSON.stringify([state.status,state.message,Math.floor((state.progress??0)/10)]);
+      if(step!==lastStage){console.log('이전 앱 업데이트 상태',JSON.stringify(state));lastStage=step;}
+      if(state.status==='error'||state.status==='unsupported')throw Error('이전 앱 업데이트 실패 / '+JSON.stringify(state));
+      if(!retried && state.status==='available' && /(?:마친|닫은) 뒤/.test(state.message??'')){
+        const idle=await within(application.evaluate(()=>globalThis.flowriumUpdateFixtureIdle?.()),5000,'이전 앱의 작업 완료 확인');
+        if(idle && await retry.isVisible() && await retry.isEnabled()){
+          retried=true;
+          console.log('대기 작업이 끝나 실제 업데이트 버튼을 한 번 다시 누릅니다.');
+          await retry.click({timeout:5000});
+        }
+      }
+      return exited();
+    },150000,'이전 앱이 업데이트 다운로드 또는 설치 준비 후 종료되지 않았습니다.');
+  } catch(error) {
+    console.error('이전 앱 마지막 업데이트 상태',JSON.stringify({state,readError,retried}));
+    throw error;
+  }
+}
 async function main() {
   const suffix = artifactSuffix(process.platform, process.arch);
   assert.ok(suffix, '지원되는 운영체제와 아키텍처에서 실행해 주세요.');
@@ -228,7 +264,7 @@ async function main() {
     ? path.join(os.homedir(), 'Library', 'Application Support', 'Flowrium') : path.join(temporary, 'profile');
   const assetName = 'Flowrium-' + version + '-' + suffix;
   let previous = previousFixture;
-  let binary, oldProcess, oldPid, oldApp, quitRequest, restartedPid, projectFixture;
+  let binary, oldProcess, oldPid, oldApp, updatePage, quitRequest, restartedPid, projectFixture;
   try {
     if (mac) { await verifyMacRollback(temporary); await verifyMacReady(temporary); }
     await fs.mkdir(path.dirname(installed), { recursive: true });
@@ -285,7 +321,7 @@ async function main() {
       const click=require('./update-installed-ui.cjs');
       await click.bindUpdateTransport(oldApp,{manifest,sums:sums.toString('utf8'),file,
         assetURL:url+assetName,sumsURL:url+'SHA256SUMS.txt'});
-      await click.clickAvailable(oldApp,version);
+      updatePage=await click.clickAvailable(oldApp,version);
       console.log('이전 공개 설치본의 실제 업데이트 배너에서 설치 버튼을 눌렀습니다.');
     } else {
       const updater = new DesktopUpdater({
@@ -321,7 +357,8 @@ async function main() {
     }
     if (!mac) {
       await quitRequest;
-      await waitFor(() => oldProcess.exitCode !== null || oldProcess.signalCode !== null, 35000, '이전 Electron 프로세스가 정상 종료되지 않았습니다.');
+      if(updatePage)await waitForUiUpdateExit(oldApp,updatePage,oldProcess,version);
+      else await waitFor(() => oldProcess.exitCode !== null || oldProcess.signalCode !== null, 35000, '이전 Electron 프로세스가 정상 종료되지 않았습니다.');
       console.log('이전 프로세스 종료 확인', oldProcess.pid, oldProcess.exitCode);
       let printed = 0;
       const ready = await waitFor(async () => {

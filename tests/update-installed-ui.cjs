@@ -59,6 +59,7 @@ async function bindUpdateTransport(application, fixture) {
       throw new Error('예상한 업데이트 주소와 다릅니다.');
     };
     DesktopUpdater.prototype.check = async function(...args) {
+      globalThis.flowriumUpdateFixtureIdle = () => !this.operation && !this.isBusy();
       const previousCheck = this.fetchImpl === fetchFixture ? undefined : this.operation;
       this.fetchImpl = fetchFixture;
       // The startup request may already have captured the live transport.
