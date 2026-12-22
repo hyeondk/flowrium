@@ -15,10 +15,10 @@ async function main(){const root=path.resolve(__dirname,'..'),qa=path.join(root,
  const expected='회귀 검사도 이어서 진행해줘';
  const recommendation=page.locator('.followup-accept[data-source="conversation"]');
  await recommendation.waitFor({timeout:10000});
- assert.equal(await input.inputValue(),'');
- assert.equal(await input.getAttribute('placeholder'),expected);
+ assert.equal(await editorValue(input),'');
+ assert.equal(await input.getAttribute('data-placeholder'),expected);
  await input.press('Tab');
- assert.equal(await input.inputValue(),expected);
+ assert.equal(await editorValue(input),expected);
  const snapshot=await page.evaluate(()=>window.flowrium.bootstrap());
  assert.equal(snapshot.sessions.find(s=>s.id===waiting.id).messages.length,2);
  assert.equal(await fs.readFile(followupTrace,'utf8'),'');
@@ -34,11 +34,11 @@ async function main(){const root=path.resolve(__dirname,'..'),qa=path.join(root,
  const form=page.locator('.conversation-question').getByRole('form',{name:'Codex 질문'});
  await form.waitFor();await form.getByRole('radio',{name:/요약/}).check();await form.getByRole('radio',{name:'직접 입력',exact:true}).check();await form.getByLabel('직접 답변').fill('대화 자료');await form.getByLabel('비밀 답변').fill('저장하지 않을 합성 확인값');await form.getByRole('button',{name:'답변 보내기',exact:true}).click();await form.waitFor({state:'detached'});
  await page.getByRole('button',{name:'결정 상태 0개',exact:true}).waitFor();
- await openConversation(page,waiting.title);assert.equal(await input.inputValue(),'다른 대화의 결정 중에도 보존할 초안');
+ await openConversation(page,waiting.title);assert.equal(await editorValue(input),'다른 대화의 결정 중에도 보존할 초안');
  await page.evaluate(id=>window.flowrium.send({sessionId:id,text:'승인검증',mode:'build'}),questions.id);await questionNotice.waitFor();await questionNotice.getByRole('button',{name:'대화에서 확인하기',exact:true}).click();
  await page.locator('.conversation-dock .session-heading').getByRole('heading',{name:await page.evaluate(id=>window.flowrium.bootstrap().then(data=>data.sessions.find(row=>row.id===id).title),questions.id),exact:true}).waitFor();
  const card=page.locator('.conversation-dock').getByRole('region',{name:'실행 승인 요청'});await card.waitFor();const request=(await page.evaluate(()=>window.flowrium.securityPending())).find(e=>e.type==='approval');await card.getByText('실행 내용과 권한 확인',{exact:true}).click();await card.getByText(/검증용 명령/).waitFor();await card.getByRole('button',{name:'이번 작업 승인',exact:true}).click();await card.waitFor({state:'detached'});await assert.rejects(page.evaluate(requestId=>window.flowrium.approval({requestId,decision:'accept'}),request.requestId),/이미 종료/);
- await openConversation(page,waiting.title);assert.equal(await input.inputValue(),'다른 대화의 결정 중에도 보존할 초안');assert(!JSON.stringify(await page.evaluate(()=>window.flowrium.bootstrap())).includes('저장하지 않을 합성 확인값'));
+ await openConversation(page,waiting.title);assert.equal(await editorValue(input),'다른 대화의 결정 중에도 보존할 초안');assert(!JSON.stringify(await page.evaluate(()=>window.flowrium.bootstrap())).includes('저장하지 않을 합성 확인값'));
  for(const width of [1440,900,390]){await page.setViewportSize({width,height:1000});assert(await input.isVisible());assert(await input.isEditable());}await page.setViewportSize({width:960,height:700});
  await openConversation(page,completed.title);
  const complete=page.locator('.chat-continuation').getByRole('button',{name:'완료',exact:true});
@@ -66,7 +66,7 @@ async function main(){const root=path.resolve(__dirname,'..'),qa=path.join(root,
  await openConversation(reopened,completed.title);
  await reopened.locator('.dock-status-tabs').getByRole('button',{name:'대기 상태 0개',exact:true}).waitFor();
  assert.equal(await reopened.locator('.followup-complete').count(),0);
- assert.equal(await composer(reopened).inputValue(),draft);
+ assert.equal(await editorValue(composer(reopened)),draft);
  const restored=await reopened.evaluate(id=>window.flowrium.bootstrap().then(s=>s.sessions.find(row=>row.id===id)),completed.id);
  assert.deepEqual(restored.messages,completed.messages);
  const reopenedInput=composer(reopened);
@@ -78,9 +78,9 @@ async function main(){const root=path.resolve(__dirname,'..'),qa=path.join(root,
  const next=reopened.locator('.followup-accept[data-source="conversation"]');
  await next.filter({hasText:newRecommendation}).waitFor({timeout:10000});
  assert.doesNotMatch(await next.innerText(),/완료 후 누락 항목|회귀 검사/);
- assert.equal(await reopenedInput.inputValue(),'');
+ assert.equal(await editorValue(reopenedInput),'');
  await next.click();
- assert.equal(await reopenedInput.inputValue(),newRecommendation);
+ assert.equal(await editorValue(reopenedInput),newRecommendation);
  assert.equal(await fs.readFile(followupTrace,'utf8'),previousCalls+'전송\n','명시 전송 한 번만 기록');
  const resumed=await reopened.evaluate(id=>window.flowrium.bootstrap().then(s=>s.sessions.find(row=>row.id===id)),completed.id);
  assert.equal(resumed.messages.filter(message=>message.role==='user').length,2);
