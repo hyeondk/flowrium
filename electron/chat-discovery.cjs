@@ -12,12 +12,15 @@ function known(runtime, id) {
     session.codexLink?.sourceThreadId,session.desktopThread?.threadId].includes(id));
 }
 
-async function link(runtime, project, row, context) {
+async function link(runtime, project, row, context, earliest, accountOnly) {
   const {store,controller} = runtime;
+  const {path:folder,codexNameLink:binding}=project;
   const current = () => {
     runtime.guard(context.owner,context.revision,context.epoch);
     if (!store.state.projects.includes(project) || controller.trashRuntime.isBusy())
       throw Error('연결할 프로젝트나 대화의 상태가 바뀌었습니다.');
+    if(accountOnly&&(!samePath(project.path,folder)||project.codexNameLink?.owner!==binding.owner||project.codexNameLink?.id!==binding.id))
+      throw Error('연결할 Codex 프로젝트가 바뀌었습니다.');
   };
   const guard = () => {
     current();
@@ -25,9 +28,19 @@ async function link(runtime, project, row, context) {
   };
   guard();
   if (runtime.isBusy()) return false;
+  if(accountOnly){
+    const result=await runtime.client.request('thread/list',{
+      cwd:project.path,includedThreadIds:[row.id],limit:1,archived:false,useStateDbOnly:true,currentAccountOnly:true,
+    });
+    guard();
+    if(!result.data?.some(candidate=>candidate.id===row.id && candidate.createdAt===row.createdAt &&
+      typeof candidate.cwd==='string' && samePath(candidate.cwd,project.path)))return false;
+  }
   const thread=await readThread(runtime.client,row.id,project.path);
   guard();
-  if(row.projectId && thread.projectId!==row.projectId)return false;
+  if(!Number.isSafeInteger(thread.createdAt)||thread.createdAt<earliest)return false;
+  if(thread.projectId && thread.projectId!==(row.projectId||project.codexNameLink?.id))return false;
+  if(row.projectId && !thread.projectId)return false;
   const data=await runtime.snapshot(row.id,project.path,false,context,thread);
   guard();
   if (runtime.isBusy()||runtime.options.foregroundBusy?.()||!data.messages.some(message=>message.role==='user')) return false;
@@ -139,6 +152,7 @@ async function discoverDesktopProjects(source, onAdd) {
         source.guard();
         if(project.codexNameLink?.id===row.id){
           additions++;
+          source.matches.set(project.id,row);
           onAdd(project);
         }
       } finally {
@@ -169,18 +183,26 @@ async function discoverProjectThreads(rows,context,runtime,page={}) {
   let count=0;
   for (const row of batch) {
     if (count>=4) break;
-    if (!row || !UUID.test(row.id) || !(row.createdAt>=state.registeredSince) || typeof row.cwd!=='string' || !row.cwd ||
+    if (!row || !UUID.test(row.id) || !Number.isSafeInteger(row.createdAt) || row.createdAt<state.registeredSince || typeof row.cwd!=='string' || !row.cwd ||
         row.ephemeral || isSubagent(row) || /^flowrium(?:_|$)/i.test(row.originator || '') ||
         excluded.has(row.id) || state.retry.has(row.id) || known(runtime,row.id)) continue;
     const matching=store.state.projects.filter(p=>samePath(p.path,row.cwd));
     if (matching.length!==1) continue;
     const binding=matching[0].codexNameLink;
     if (binding && (binding.owner!==context.owner || row.projectId && row.projectId!==binding.id)) continue;
-    // While the app was closed, trust the account's previously registered
-    // project ID as well as the folder. Older path-only history needs selection.
-    if (row.createdAt<state.since && (!binding || binding.id!==row.projectId)) continue;
+    const accountOnly=row.createdAt<state.since && (!binding || binding.id!==row.projectId);
+    let earliest=state.registeredSince;
+    if (accountOnly) {
+      // Codex Desktop can group a thread by its folder without saving projectId.
+      // Accept older path-only rows only from a currently verified registration
+      // and only after both account discovery and the project's own creation.
+      const registered=page.projectMatches?.get(matching[0].id);
+      if(row.projectId || !binding || registered?.id!==binding.id ||
+          !Number.isSafeInteger(registered.createdAt) || row.createdAt<registered.createdAt)continue;
+      earliest=Math.max(earliest,registered.createdAt);
+    }
     count++;
-    try {if (!(await link(runtime,matching[0],row,context))) state.retry.set(row.id,now+4000);}
+    try {if (!(await link(runtime,matching[0],row,context,earliest,accountOnly))) state.retry.set(row.id,now+(accountOnly?30_000:4000));}
     catch(error) {
       runtime.guard(context.owner,context.revision,context.epoch);
       state.retry.set(row.id,now+30_000);

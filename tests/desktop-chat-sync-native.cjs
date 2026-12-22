@@ -731,6 +731,68 @@ async function main() {
       console.log('Codex의 새 프로젝트 '+projectDelay+'ms / 첫 대화와 답변 '+threadDelay+'ms 자동 반영 / Flowrium에서 원본에 이어 보내기');
     } finally { await monitor.stop(runtime); }
 
+    const pathOnlyFolder=path.join(root,'desktop-path-only');
+    await fs.mkdir(pathOnlyFolder);
+    async function nextCatalogSecond(createdAt) {
+      assert(Number.isSafeInteger(createdAt));
+      // Project and thread creation timestamps have whole-second precision.
+      const delay=(createdAt+1)*1000-Date.now();
+      if(delay>0)await new Promise(resolve=>setTimeout(resolve,delay+10));
+    }
+    async function completePathOnlyThread(text) {
+      const {thread}=await desktop.request('thread/start',{cwd:pathOnlyFolder,model:'gpt-5.5',approvalPolicy:'never',sandbox:'read-only'});
+      const reply='동기화 응답 '+(requests+1);
+      const done=onceEvent(desktop,'notification',event=>event.method==='turn/completed'&&event.params.threadId===thread.id);
+      await desktop.request('turn/start',{threadId:thread.id,input:[{type:'text',text}]});
+      assert.equal((await done).params.turn.status,'completed');
+      const listed=(await reader.request('thread/list',{cwd:pathOnlyFolder,limit:10,useStateDbOnly:true,modelProviders:[]})).data
+        .find(row=>row.id===thread.id);
+      assert(listed,'독립 App Server 목록에 기존 대화를 먼저 기록해야 합니다.');
+      assert.equal(listed.cwd,pathOnlyFolder);
+      assert.equal(listed.projectId,null,'Codex 프로젝트 ID 없는 대화를 재현합니다.');
+      await desktop.request('thread/unsubscribe',{threadId:thread.id});
+      return {listed,text,reply};
+    }
+    const historic=await completePathOnlyThread('프로젝트가 생기기 전에 같은 폴더에서 끝낸 대화');
+    await nextCatalogSecond(historic.listed.createdAt);
+    const pathOnlyProject=await create('같은 작업 폴더로 이어가는 Codex 프로젝트',pathOnlyFolder);
+    await nextCatalogSecond(pathOnlyProject.createdAt);
+    const previous=await completePathOnlyThread('프로젝트 등록 뒤 Flowrium을 열기 전에 끝낸 대화');
+    assert(historic.listed.createdAt<pathOnlyProject.createdAt&&pathOnlyProject.createdAt<previous.listed.createdAt);
+    await nextCatalogSecond(previous.listed.createdAt);
+    const registeredSince=runtime.discovery.registeredSince;
+    runtime.discovery=undefined;
+    const accountLookups=[];
+    const requestAccountListing=runtime.client.request;
+    runtime.client.request=async(method,params,...args)=>{
+      if(method==='thread/list'&&params?.currentAccountOnly&&params.cwd===pathOnlyFolder)
+        accountLookups.push(params.includedThreadIds);
+      return requestAccountListing.call(runtime.client,method,params,...args);
+    };
+    try{await monitor.scan(runtime);}
+    finally{runtime.client.request=requestAccountListing;}
+    assert.deepEqual(accountLookups,[[previous.listed.id]],'경로 전용 과거 대화를 연결하기 전에 현재 계정 목록에서 확인합니다.');
+    assert.equal(runtime.discovery.registeredSince,registeredSince,'다시 실행해도 같은 계정의 등록 시각을 유지합니다.');
+    assert(registeredSince<=historic.listed.createdAt&&previous.listed.createdAt<runtime.discovery.since,
+      '두 대화 모두 기기의 계정 등록 이후이며 이번 실행 전이어야 합니다.');
+    const bound=store.state.projects.find(row=>row.codexNameLink?.id===pathOnlyProject.id);
+    assert(bound,'Codex 프로젝트를 같은 로컬 폴더에 연결해야 합니다.');
+    await trustFixtureProject(store,bound);
+    const linkedPrevious=store.state.sessions.find(row=>row.threadId===previous.listed.id);
+    assert(linkedPrevious,'이번 시작 전 완료한 경로 전용 대화가 같은 프로젝트에 자동 연결돼야 합니다.');
+    assert.equal(linkedPrevious.projectId,bound.id);
+    assert.equal(store.state.sessions.filter(row=>row.threadId===previous.listed.id).length,1);
+    assert(!store.state.sessions.some(row=>row.threadId===historic.listed.id),'프로젝트 생성 전 대화는 자동으로 가져오지 않습니다.');
+    const previousContinuation='Flowrium의 같은 대화에서 이어서 보낸 추가 요청';
+    const previousDone=onceEvent(controller,'event',event=>event.type==='done'&&event.sessionId===linkedPrevious.id);
+    await controller.send({sessionId:linkedPrevious.id,mode:'plan',text:previousContinuation});
+    assert.equal((await previousDone).status,'completed');
+    assert.equal(store.session(linkedPrevious.id).threadId,previous.listed.id);
+    const expected=[previous.text,previous.reply,previousContinuation,'동기화 응답 '+requests];
+    const continued=await D.snapshot(reader,previous.listed.id,pathOnlyFolder);
+    assert.deepEqual(continued.messages.filter(message=>message.role!=='system').map(message=>message.text),expected);
+    console.log('다시 실행하기 전에 끝낸 Codex 경로 전용 대화 / 같은 프로젝트 연결과 원래 ID에서 이어서 응답 / 프로젝트 생성 전 대화 제외');
+
     const {models}=await controller.connect();
     assert.deepEqual(models.filter(model=>model.supportedReasoningEfforts?.some(row=>row.reasoningEffort==='persistent')).map(model=>model.id),['gpt-6.3-astra']);
     const persistentChat=await store.createSession(project.id,{title:'Persistent 시험 대화'});

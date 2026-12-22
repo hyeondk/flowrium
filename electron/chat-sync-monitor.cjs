@@ -59,9 +59,9 @@ async function poll(runtime,watch){
   if(!canScan(runtime))return;
   await section(runtime,watch,context,'대화 이름',()=>receiveCatalogTitles(runtime,context,rows));
   if(!canScan(runtime))return;
-  const names=await section(runtime,watch,context,'프로젝트 이름',()=>runtime.options.syncProjectNames?.(context));
+  const projects=await section(runtime,watch,context,'프로젝트 이름',()=>runtime.options.syncProjectNames?.(context));
   guard(runtime,context);
-  if(names?.length)runtime.controller.emitEvent({type:'projectNames',projectNames:names});
+  if(projects?.names?.length)runtime.controller.emitEvent({type:'projectNames',projectNames:projects.names});
   if(!canScan(runtime))return;
   const knownIds = new Set(runtime.store.visibleSessions().map(session=>session.threadId).filter(Boolean));
   const present = new Set(rows.filter(row=>knownIds.has(row.id)).map(row=>row.id));
@@ -80,7 +80,9 @@ async function poll(runtime,watch){
       ...(trash.projectsChanged&&{projectsChanged:true,restoredProjectIds:trash.restoredProjectIds||[]})});
   }
   if(!canScan(runtime))return;
-  await section(runtime,watch,context,'새 대화',()=>runtime.options.discoverProjectThreads?.(rows,context,runtime,info));
+  await section(runtime,watch,context,'새 대화',()=>runtime.options.discoverProjectThreads?.(rows,context,runtime,{
+    ...info,projectMatches:projects?.projectMatches,
+  }));
   guard(runtime,context);
   if(!canScan(runtime))return;
   const sessions=(runtime.store.visibleSessions?.()||runtime.store.state.sessions).filter(s=>

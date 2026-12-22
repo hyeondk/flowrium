@@ -338,7 +338,8 @@ function registerPortfolio(register, store, { chooseFolder, reveal, getRuntime }
     await require('./chat-discovery.cjs').discoverDesktopProjects(source,project=>{
       source.runtime.controller.emitEvent({type:'projectAdded',projectAdditions:[project]});
     });
-    return navigation.incomingNames(store,source);
+    const names=await navigation.incomingNames(store,source);
+    return {names, projectMatches:source?.status==='supported'?source.matches:undefined};
   })};
 }
 module.exports = { registerPortfolio };
