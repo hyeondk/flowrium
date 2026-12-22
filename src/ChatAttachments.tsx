@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {FileText,Image as ImageIcon,LoaderCircle,Paperclip,X} from 'lucide-react';
 import type {ChatAttachment} from '../shared/types';
-import {clearQueueAction, clearQueueExplanation, clearQueueQuestion, isPendingQueuedInput, nativeQueueAction, nativeQueueExplanation, nativeQueueQuestion, queuedInputView} from '../electron/mobile/chat-input.js';
+import {clearQueueAction, clearQueueExplanation, clearQueueQuestion, isPendingQueuedInput, queuedInputView} from '../electron/mobile/chat-input.js';
 import {MotionOverlay} from './ui-motion';
 import './chat-attachments.css';
 function ImageAttachment({item,projectId,onRemove}:{item:ChatAttachment;projectId:string;onRemove?:(id:string)=>void}) {
@@ -64,36 +64,32 @@ export function AttachmentComposer({projectId,items,onChange,disabled,report,chi
   </div></>}
  </div>;
 }
-export function ChatQueuePanel({session,onCancel,onResume,onSendToCodex,onClear}:{session:import('../shared/types').Session;onCancel:(id:string)=>void;onResume:()=>void;onSendToCodex:(id:string)=>Promise<void>;onClear:(id:string)=>Promise<void>}) {
- const [selected,setSelected]=useState<{id:string;action:'send'|'clear'}>(),sending=useRef(false);
+export function ChatQueuePanel({session,onCancel,onResume,onClear}:{session:import('../shared/types').Session;onCancel:(id:string)=>void;onResume:()=>void;onClear:(id:string)=>Promise<void>}) {
+ const [selected,setSelected]=useState<string>(),sending=useRef(false);
  const pending=(session.queuedMessages||[]).filter(isPendingQueuedInput);
- const clearing=selected?.action==='clear';
- const confirmation=pending.find(q=>q.id===selected?.id&&(clearing?queuedInputView(q).canClear:q.id===pending[0]?.id&&queuedInputView(q).canSendToCodex));
- const question=clearing?clearQueueQuestion:nativeQueueQuestion;
+ const confirmation=pending.find(q=>q.id===selected&&queuedInputView(q).canClear);
  async function confirm() {
    if(!confirmation||sending.current)return;
    sending.current=true;
    setSelected(undefined);
-   try {await (clearing?onClear(confirmation.id):onSendToCodex(confirmation.id));} finally {sending.current=false;}
+   try {await onClear(confirmation.id);} finally {sending.current=false;}
  }
  if(!pending.length)return null;
  return <><details className="chat-queue-panel" open><summary>추가 지시 (대기 {pending.length}개)</summary>
   {pending.some(q=>q.error&&queuedInputView(q).canResume)&&<button onClick={onResume}>대기 지시 다시 시작</button>}
   {[...pending].reverse().map(q=>{
     const view=queuedInputView(q);
-    const canSend=view.canSendToCodex&&q.id===pending[0]?.id;
     return <div key={q.id}><strong>{view.status}</strong><p>{q.text}</p>
       {q.attachments.length>0&&<small>첨부 {q.attachments.length}개</small>}
       {view.hint&&<small>{view.hint}</small>}{q.error&&<p role="alert">{q.error}</p>}
-      {(view.canCancel||canSend||view.canClear)&&<div className="queue-actions">
+      {(view.canCancel||view.canClear)&&<div className="queue-actions">
         {view.canCancel&&<button onClick={()=>onCancel(q.id)}>대기 취소</button>}
-        {canSend&&<button className="button primary" aria-haspopup="dialog" onClick={()=>setSelected({id:q.id,action:'send'})}>{nativeQueueAction}</button>}
-        {view.canClear&&<button aria-haspopup="dialog" onClick={()=>setSelected({id:q.id,action:'clear'})}>{clearQueueAction}</button>}
+        {view.canClear&&<button aria-haspopup="dialog" onClick={()=>setSelected(q.id)}>{clearQueueAction}</button>}
       </div>}</div>;
   })}</details>
-  <MotionOverlay open={Boolean(confirmation)} onClose={()=>setSelected(undefined)} label={question} className="queue-confirm">
-    <h2>{question}</h2><p>{clearing?clearQueueExplanation:nativeQueueExplanation}</p>
+  <MotionOverlay open={Boolean(confirmation)} onClose={()=>setSelected(undefined)} label={clearQueueQuestion} className="queue-confirm">
+    <h2>{clearQueueQuestion}</h2><p>{clearQueueExplanation}</p>
     <div className="queue-actions"><button className="button subtle" onClick={()=>setSelected(undefined)}>취소</button>
-    <button className="button primary" onClick={()=>void confirm()}>{clearing?clearQueueAction:nativeQueueAction}</button></div>
+    <button className="button primary" onClick={()=>void confirm()}>{clearQueueAction}</button></div>
   </MotionOverlay></>;
 }

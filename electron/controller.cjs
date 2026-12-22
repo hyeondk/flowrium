@@ -298,7 +298,8 @@ class Controller extends EventEmitter {
     if(receipt)return {accepted:true};
     const queued=session.queuedMessages?.find(row=>row.id===id);
     if(queued)return {accepted:true,queued:queued.status==='queued'||queued.status==='sending',queueId:id,
-      waitingForWriter:queued.waitingForWriter,nativeDelivery:queued.nativeDelivery,nativeQueueAvailable:queued.nativeQueueAvailable};
+      waitingForWriter:queued.waitingForWriter,nativeDelivery:queued.nativeDelivery,nativeQueueAvailable:queued.nativeQueueAvailable,
+      autoDeliverToCodex:queued.autoDeliverToCodex};
     const key=JSON.stringify([this.options.queueOwner?.()??'local',session.id,id]);
     this.pendingSubmissions ??=new Map();
     if(this.pendingSubmissions.has(key))return this.pendingSubmissions.get(key);
@@ -413,21 +414,23 @@ class Controller extends EventEmitter {
     checkContinuation();
     if (session.workflow?.status === "done") throw new Error("완료한 업무입니다. 다시 진행하려면 업무를 재개해 주세요.");
     if (this.editingSessions.has(session.id)) throw new Error("대화 편집을 마친 뒤 다시 보내 주세요.");
+    const enqueue = waitingForWriter => this.messageQueue.enqueue({...input,text:message,ownerRevision,waitingForWriter},
+      {autoDeliverToCodex:internal.fromComposer===true && !internal.outputSchema});
     if (input.delivery === 'steer' && !internal.fromQueue) {
       const currentRun=active();
       if(currentRun && provider !== 'claude' && await require('./chat-steer.cjs').steer(this,session,currentRun,input,message,ownerRevision))
         return {accepted:true,steered:true};
-      if(currentRun) return this.messageQueue.enqueue({...input,text:message,ownerRevision});
+      if(currentRun) return enqueue();
     }
     if (!internal.fromQueue && (active() || (session.compacting&&provider==='codex') || this.messageQueue.pending(session.id,parallel()?provider:undefined)))
-      return this.messageQueue.enqueue({...input,text:message,ownerRevision});
+      return enqueue();
     if(provider==='codex' && session.codexLink){
       if(!this.codexTransfer)throw Error('Codex 대화 연결을 준비한 뒤 다시 요청해 주세요.');
       try {
         await this.codexTransfer.beforeSend(session.id,{waitingForWriter:internal.waitingForWriter});
       } catch(error) {
         if(error.code!=='THREAD_ACTIVE'||internal.fromQueue||internal.outputSchema)throw error;
-        return this.messageQueue.enqueue({...input,text:message,ownerRevision,waitingForWriter:true});
+        return enqueue(true);
       }
     }
     const project = this.store.project(session.projectId);
@@ -462,7 +465,7 @@ class Controller extends EventEmitter {
       ...(internal.outputSchema && { outputSchema: internal.outputSchema }),
     };
     if (active() || this.editingSessions.has(session.id)) {
-      if(!internal.fromQueue)return this.messageQueue.enqueue({...input,text:message,ownerRevision});
+      if(!internal.fromQueue)return enqueue();
       throw new Error("현재 작업이 끝난 뒤 대기 지시를 다시 전달해 주세요.");
     }
     if(internal.queueItem?.status==='cancelled')throw Error('대기 요청을 취소했습니다.');
@@ -483,7 +486,7 @@ class Controller extends EventEmitter {
         await (run.releaseClient||run.releaseScopedWriter)?.();
         this.runs.remove(run);
         if(error.code!=='THREAD_WRITER_BUSY'||internal.fromQueue||internal.outputSchema)throw error;
-        return this.messageQueue.enqueue({...input,text:message,ownerRevision,waitingForWriter:true});
+        return enqueue(true);
       }finally{run.claimingWriter=false;}
     }
     const previous = { title: session.title, updatedAt: session.updatedAt, provider:session.provider };

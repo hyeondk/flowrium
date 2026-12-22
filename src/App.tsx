@@ -2,7 +2,7 @@ import {projectCategory} from "../shared/project-details";
 import LoadingProgress from './LoadingProgress';
 import {withLiveTurn} from '../electron/mobile/live-turn.js';
 import {RequestSource} from './RequestSource';
-import {isPendingQueuedInput, maxChatInput, nativeQueueNotice, writerWaitNotice} from '../electron/mobile/chat-input.js';
+import {isPendingQueuedInput, maxChatInput, queuedSendNotice} from '../electron/mobile/chat-input.js';
 import {projectMode} from '../electron/mobile/project-mode.js';
 import {focusComposer} from '../electron/mobile/composer-markdown.js';
 import {useModelCatalog} from './useModelCatalog';
@@ -1466,7 +1466,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
       if(sent.steered)notify("현재 작업에 추가 지시를 전달했습니다.");
       else if(sent.queued){
         setOutgoing(current=>current?.message.id===submissionId?undefined:current);
-        notify(sent.waitingForWriter?writerWaitNotice:"추가 지시를 보관했습니다. 현재 작업이 끝나면 차례로 전달합니다.");
+        notify(queuedSendNotice(sent));
       }
     } catch (error) {
       if (!draftCleared) { fail(error); return; }
@@ -1736,7 +1736,6 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
     const chatContext=chatProvider==='claude'?session?.claudeContext:session?.context;
     const queued = session?.queuedMessages?.some(isPendingQueuedInput);
     const queue = session && <ChatQueuePanel session={session} onCancel={id=>{void api!.cancelQueuedMessage(session.id,id).catch(fail);}} onResume={async()=>{try{if(await confirmChatFolders(session.projectId,session))await api!.resumeQueuedMessages(session.id);}catch(error){fail(error);}}}
-      onSendToCodex={async id=>{try{if(!await confirmChatFolders(session.projectId,session))return;const result=await api!.sendQueuedToCodex(session.id,id);if(result.accepted)notify(nativeQueueNotice(result));}catch(error){fail(error);}}}
       onClear={async id=>{try{await api!.clearUnconfirmedCodexQueue(session.id,id);}catch(error){fail(error);}}}/>;
     return (
           <div className="dock-chat-content">

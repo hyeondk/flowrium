@@ -1,4 +1,4 @@
-import {maxChatInput,isPendingQueuedInput,nativeQueueAction,nativeQueueQuestion,nativeQueueExplanation,nativeQueueNotice,queuedInputView,clearQueueAction,clearQueueQuestion,clearQueueExplanation,writerWaitNotice} from './chat-input.js';
+import {maxChatInput,isPendingQueuedInput,queuedSendNotice,queuedInputView,clearQueueAction,clearQueueQuestion,clearQueueExplanation} from './chat-input.js';
 import {uploadText,discardUpload} from './request-upload.js';
 import {attachDraftEditor} from './draft-editor-events.js';
 import {canOfferFollowup,latestFollowupAnswer,prepareAnswerFollowup} from './answer-followup.js';
@@ -1704,8 +1704,6 @@ function chat(root) {
       if(item.error)line.append(node("p",item.error,"hint"));
       if(view.canCancel)line.append(confirmationButton('이 지시 취소','queue/'+item.id,'대기 중인 지시를 취소할까요?',item.text||'첨부 요청',()=>
         run(async()=>{await call('cancelQueuedMessage',s.id,item.id);await loadQueue();showNotice('대기 중인 지시를 취소했습니다.');})));
-      if(view.canSendToCodex&&item.id===waitingRequests[0].id)line.append(confirmationButton(nativeQueueAction,'send-to-codex/'+s.id+'/'+item.id,nativeQueueQuestion,nativeQueueExplanation,()=>
-        run(async()=>{if(!mayStartProjectWork(s.projectId))return;const result=await call('sendQueuedToCodex',s.id,item.id);await loadQueue();if(result.accepted)showNotice(nativeQueueNotice(result));})));
       if(view.canClear)line.append(confirmationButton(clearQueueAction,'clear-codex-queue/'+s.id+'/'+item.id,clearQueueQuestion,clearQueueExplanation,()=>
         run(async()=>{await call('clearUnconfirmedCodexQueue',s.id,item.id);await loadQueue();})));
       queue.append(line);
@@ -1969,7 +1967,7 @@ function chat(root) {
         ...(data.settings.claudeEnabled&&{provider}),
       });
       clearSentDraft(s.id,value,attachments);await loadQueue();
-      showNotice(result.steered ? "현재 작업에 추가 지시를 전달했습니다." : result.waitingForWriter ? writerWaitNotice : result.queued ? "추가 지시를 대기열에 넣었습니다." : "요청을 보냈습니다.");
+      showNotice(result.steered ? "현재 작업에 추가 지시를 전달했습니다." : result.queued ? queuedSendNotice(result) : "요청을 보냈습니다.");
     });
   },listener);
   dock.append(layoutForm);root.append(dock);

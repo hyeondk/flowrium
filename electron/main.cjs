@@ -443,6 +443,7 @@ async function launch() {
   });
   register("listQueuedMessages", id => controller.listQueuedMessages(id));
   register("cancelQueuedMessage", (id, queued) => controller.cancelQueuedMessage(id, queued));
+  // Older cached phone clients still call this endpoint for their queue UI.
   register("sendQueuedToCodex", (id, queued) => controller.messageQueue.sendToCodex(id, queued));
   register("clearUnconfirmedCodexQueue", (id, queued) => controller.messageQueue.clearUnconfirmed(id, queued));
   register("resumeQueuedMessages", id => controller.resumeQueuedMessages(id));

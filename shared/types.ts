@@ -76,7 +76,7 @@ export interface Project {
   createdAt: string;
 }
 export interface ChatAttachment {id:string;name:string;type:string;size:number;sha256:string}
-export interface QueuedMessage {id:string;text:string;mode:Mode;provider?:AIProvider;model?:string|null;effort?:Effort;speed?:Speed;attachments:ChatAttachment[];codexReferences?:CodexReference[];createdAt:string;status:"queued"|"sending"|"sent"|"cancelled";owner:string;sentAt?:string;waitingForWriter?:boolean;branchSessionId?:string;error?:string;nativeQueueAvailable?:boolean;nativeDelivery?:'submitting'|'queued'|'uncertain';nativeCleared?:boolean}
+export interface QueuedMessage {id:string;text:string;mode:Mode;provider?:AIProvider;model?:string|null;effort?:Effort;speed?:Speed;attachments:ChatAttachment[];codexReferences?:CodexReference[];createdAt:string;status:"queued"|"sending"|"sent"|"cancelled";owner:string;sentAt?:string;waitingForWriter?:boolean;branchSessionId?:string;error?:string;nativeQueueAvailable?:boolean;autoDeliverToCodex?:true;nativeDelivery?:'submitting'|'queued'|'uncertain';nativeCleared?:boolean}
 export interface Message {
   provider?: AIProvider;
   sourceTimestampUnknown?: true;
@@ -314,7 +314,8 @@ export interface FlowriumAPI
     model?: string;
     effort?: Effort;
     speed?: Speed;
-  }): Promise<{ accepted: boolean; steered?: boolean; queued?: boolean; waitingForWriter?:boolean; queueId?:string }>;
+  }): Promise<{ accepted: boolean; steered?: boolean; queued?: boolean; waitingForWriter?:boolean; queueId?:string;
+    autoDeliverToCodex?:boolean; nativeQueueAvailable?:boolean; nativeDelivery?:QueuedMessage['nativeDelivery'] }>;
   interrupt(sessionId: string, provider?:AIProvider): Promise<void>;
   answerInput(input: { requestId: string; answers: InputAnswers }): Promise<void>;
   approval(input: {

@@ -3,11 +3,12 @@ const {projectInlineLimit} = require('./chat-long-request.cjs');
 const {UUID} = require('./project-store.cjs');
 const {createHash} = require('node:crypto');
 const {resolveAttachments} = require('./chat-attachments.cjs');
+const {samePath} = require('./history.cjs');
 
 function eligible(session, entry) {
   const shared = session.codexLink?.mode === 'linked' || !session.codexLink && session.desktopThread;
-  // Standard projects register Flowrium tools on creation. A text-only request
-  // can still run in the original Codex client with the user's confirmation.
+  // Standard projects register Flowrium tools on creation. Ordinary text can
+  // run in the original Codex client without depending on those tools.
   return Boolean(shared && entry.provider !== 'claude' && !session.scope && !session.workflow && !session.personalAssistant &&
     (!session.applicationTools || !entry.attachments?.length) && !entry.requestSourceId &&
     !entry.codexReferences?.length && (entry.attachments || []).every(a => ['image/png','image/jpeg','image/webp','image/gif'].includes(a.type)) &&
@@ -36,14 +37,15 @@ async function access(queue, session, entry) {
     const bound = session.codexLink || session.desktopThread;
     if (!UUID.test(threadId) || session.threadId !== threadId || (entry.nativeThreadId && entry.nativeThreadId !== threadId) ||
         !bound || bound.ownerHash !== context.owner || (link ? bound.mode !== 'linked' || bound.sourceThreadId !== threadId : bound.threadId !== threadId) ||
-        runtime.store.session(session.id) !== session || !session.queuedMessages?.includes(entry) || controller.shuttingDown)
+        runtime.store.session(session.id) !== session || entry.status!=='queued' ||
+        !session.queuedMessages?.includes(entry) || controller.shuttingDown)
       throw Error('대화의 원본 연결 또는 요청 상태가 바뀌었습니다.');
   };
   guard();
   const cwd = link ? runtime.store.project(session.projectId).path : session.desktopThread.cwd;
   await D.readThread(runtime.client,threadId,cwd);
   guard();
-  return {client:runtime.client,threadId,deviceHash,guard};
+  return {client:runtime.client,threadId,deviceHash,cwd,guard};
 }
 
 function matchesInput(input,entry) {
@@ -129,7 +131,11 @@ async function reconcile(queue, session, entry, connection) {
   return row;
 }
 
-async function submit(queue, session, entry) {
+function unavailable(error) {
+  return error.rpcCode===-32601 || error.rpcCode===-32600 && error.rpcMessage==='user message queue is unavailable';
+}
+
+async function submit(queue, session, entry, {automatic=false}={}) {
   const connection = await access(queue,session,entry);
   if (entry.nativeDelivery) { await reconcile(queue,session,entry,connection); return; }
   // Persist intent *before* sending. A repeated add with the same client id is
@@ -137,8 +143,9 @@ async function submit(queue, session, entry) {
   let existing;
   try { existing=await queuedItem(connection,entry); }
   catch(error) {
-    if(error.rpcCode!==-32601)throw error;
+    if(!unavailable(error))throw error;
     await save(queue,session,entry,{nativeQueueAvailable:false});
+    if(automatic)return;
     throw Error('이 Codex 버전은 원본 대기열을 지원하지 않습니다. 요청은 Flowrium 대기열에 있습니다.');
   }
   if(existing) {
@@ -156,6 +163,17 @@ async function submit(queue, session, entry) {
   const recent=await connection.client.request('thread/turns/list',{threadId:connection.threadId,limit:1,sortDirection:'desc',itemsView:'notLoaded'});
   connection.guard();
   if(!Array.isArray(recent.data))throw Error('원본 대화의 현재 작업 위치를 확인하지 못했습니다.');
+  if(automatic){
+    const access=await queue.controller.projectAccess(session,entry.mode);
+    connection.guard();
+    // The receiving client inherits the original folder and its own settings.
+    // Keep Flowrium-only mixed conversation context and other folders local.
+    if(!samePath(access.cwd,connection.cwd)||queue.store.state.settings.providerMode==='mixed' &&
+       session.messages.some(message=>message.provider==='claude')){
+      await save(queue,session,entry,{nativeQueueAvailable:false});
+      return;
+    }
+  }
   await save(queue,session,entry,{nativeDelivery:'submitting',nativeThreadId:connection.threadId,nativeDeviceHash:connection.deviceHash,
     nativeAfterTurnId:recent.data[0]?.id,nativeQueueAvailable:undefined,error:undefined});
   connection.guard();
@@ -168,8 +186,9 @@ async function submit(queue, session, entry) {
     await save(queue,session,entry,{nativeDelivery:'queued',nativeQueueId:row.id});
   } catch(error) {
     connection.guard();
-    if(error.rpcCode===-32601){
+    if(unavailable(error)){
       await save(queue,session,entry,{nativeDelivery:undefined,nativeThreadId:undefined,nativeDeviceHash:undefined,nativeAfterTurnId:undefined,nativeQueueAvailable:false});
+      if(automatic)return;
       throw Error('이 Codex 버전은 원본 대기열을 지원하지 않습니다. 요청은 Flowrium 대기열에 있습니다.');
     }
     await save(queue,session,entry,{nativeDelivery:'uncertain'});

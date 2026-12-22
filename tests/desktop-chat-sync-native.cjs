@@ -824,17 +824,53 @@ async function main() {
     await resumeWhenReleased(desktop,{threadId:nativeProjectThread,excludeTurns:true,cwd,approvalPolicy:'never',sandbox:'read-only'});
     const continuation = 'Codex에 열어 둔 같은 프로젝트 대화에 이어 쓴 요청';
     const continuedInDesktop = onceEvent(desktop,'notification',event=>event.method==='turn/completed' && event.params.threadId===nativeProjectThread);
-    const queuedProject = await controller.send({sessionId:projectChat.id,mode:'plan',text:continuation});
-    assert(queuedProject.waitingForWriter && queuedProject.nativeQueueAvailable);
-    assert.equal((await desktop.request('thread/queue/list',{threadId:nativeProjectThread})).data.length,0);
-    await controller.messageQueue.sendToCodex(projectChat.id,queuedProject.queueId);
+    const queuedProject = await controller.send({sessionId:projectChat.id,mode:'plan',text:continuation},{fromComposer:true});
+    assert(queuedProject.waitingForWriter && queuedProject.autoDeliverToCodex);
     assert.equal((await continuedInDesktop).params.turn.status,'completed');
     const {data:projectTurns} = await desktop.request('thread/turns/list',{threadId:nativeProjectThread,itemsView:'summary',limit:5});
     assert.equal(projectTurns.flatMap(turn=>turn.items).filter(item=>item.type==='userMessage' && item.clientId===queuedProject.queueId).length,1);
     await monitor.scan(runtime);
     assert.equal(projectChat.messages.filter(message=>message.text===continuation).length,1);
     assert.equal(projectChat.messages.at(-1).text,'동기화 응답 '+requests);
-    console.log('Flowrium 도구가 등록된 일반 프로젝트 대화 / Codex를 열어 둔 상태에서 확인 후 같은 대화에 한 번만 전달');
+    console.log('Flowrium이 만든 프로젝트 대화를 Codex가 연 상태 / 보내기 한 번으로 접수·원본 한 번 실행·답변 동기화');
+
+    const activeStarted=Promise.withResolvers(), activeReleased=Promise.withResolvers();
+    hold={started:activeStarted,release:activeReleased};
+    const earlier=await desktop.request('turn/start',{threadId:nativeProjectThread,input:[{type:'text',text:'Codex에서 진행하는 기존 작업'}]});
+    const followUp={sessionId:projectChat.id,mode:'plan',text:'진행 중에 Flowrium에서 추가한 요청',submissionId:require('node:crypto').randomUUID()};
+    const originalRequest=reader.request;
+    let submissions=0;
+    reader.request=async function(method,params,...args){
+      const result=await originalRequest.call(this,method,params,...args);
+      if(method==='thread/queue/add' && params.clientUserMessageId===followUp.submissionId){
+        submissions++;
+        throw Error('원본 접수 후 전송 연결 끊김');
+      }
+      return result;
+    };
+    const afterEarlier=onceEvent(desktop,'notification',event=>event.method==='turn/completed' &&
+      event.params.threadId===nativeProjectThread && event.params.turn.id!==earlier.turn.id);
+    try {
+      await activeStarted.promise;
+      await Promise.all([1,2].map(()=>controller.send(followUp,{fromComposer:true})));
+      const limit=Date.now()+10000;
+      let accepted;
+      while(Date.now()<limit){
+        const {data}=await desktop.request('thread/queue/list',{threadId:nativeProjectThread});
+        accepted=data.filter(row=>row.clientUserMessageId===followUp.submissionId);
+        if(accepted.length)break;
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      assert.equal(accepted?.length,1,'기존 작업을 중단하거나 버튼을 누르지 않고 원본에 접수');
+    } finally {activeReleased.resolve();}
+    assert.equal((await afterEarlier).params.turn.status,'completed');
+    reader.request=originalRequest;
+    assert.equal(submissions,1);
+    const {data:afterActive}=await desktop.request('thread/turns/list',{threadId:nativeProjectThread,itemsView:'summary',limit:10});
+    assert.equal(afterActive.flatMap(turn=>turn.items).filter(item=>item.clientId===followUp.submissionId).length,1);
+    await monitor.scan(runtime);
+    assert.equal(projectChat.messages.filter(message=>message.text===followUp.text).length,1);
+    console.log('Codex가 작업 중일 때 자동 접수 / 접수 응답 유실 및 동일 ID 재요청 뒤에도 한 번만 실행');
 
     console.log('18MiB가 넘는 원본 / 기존 방식 응답 한도 초과 재현 / 원본 전체 보존과 같은 대화 답변 통과');
     console.log('서로 다른 앱 서버의 대화 제목 왕복 / 미열람 대화 제목 수신 / 프로젝트 이름 왕복과 순서 이동 / 관련 없는 카드 및 파일 경로 보존 / 재실행 복원 통과');

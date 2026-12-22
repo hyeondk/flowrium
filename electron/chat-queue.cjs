@@ -20,6 +20,7 @@ function validateQueue(items=[]) {
     require('./ai-provider.cjs').checkedProvider(q.provider);
     if(q.nativeDelivery!==undefined && (!['submitting','queued','uncertain'].includes(q.nativeDelivery) || q.status!=='queued' || !UUID.test(q.nativeThreadId)) ||
        q.nativeQueueAvailable!==undefined && typeof q.nativeQueueAvailable!=='boolean' ||
+       q.autoDeliverToCodex!==undefined && q.autoDeliverToCodex!==true ||
        q.nativeCleared!==undefined && (q.nativeCleared!==true || q.status!=='cancelled') ||
        q.nativeDeviceHash!==undefined && !/^[a-f0-9]{64}$/.test(q.nativeDeviceHash) ||
        q.nativeQueueId!==undefined && !UUID.test(q.nativeQueueId) ||
@@ -42,7 +43,7 @@ class ChatQueue {
   list(id){return structuredClone(this.store.session(id).queuedMessages||[]);}
   pending(id,provider){return (this.store.session(id).queuedMessages||[]).some(row=>isPendingQueuedInput(row)&&(!provider||(row.provider||'codex')===provider));}
   serial(action){const task=this.tail.then(action);this.tail=task.catch(()=>{});return task;}
-  enqueue(input){return this.serial(async()=>{
+  enqueue(input,{autoDeliverToCodex=false}={}){return this.serial(async()=>{
     const s=this.store.session(input.sessionId);
     if (!s.scope) await this.store.requireProjectTrust(s.projectId);
     const revision=input.ownerRevision??this.controller.options.queueOwner?.()??'local', owner=await this.owner(revision);
@@ -56,13 +57,16 @@ class ChatQueue {
     if(input.provider === 'claude')q.provider='claude';
     if((this.controller.options.queueOwner?.()??'local')!==revision||this.controller.options.canRun?.()===false)throw Error('계정이나 잠금 상태가 바뀌었습니다. 추가 지시를 다시 확인해 주세요.');
     if(input.codexReferences?.length)q.codexReferences=require('./codex-plugins.cjs').checkedReferences(input.codexReferences);
+    if(autoDeliverToCodex && native.eligible(s,q))q.autoDeliverToCodex=true;
     if(q.waitingForWriter && native.eligible(s,q))q.nativeQueueAvailable=true;
     const before=s.queuedMessages;
     s.queuedMessages=[...history.filter((q,index)=>unsent.has(q)||index>=history.length-90),q];
     try{await this.store.save();}catch(e){if(before)s.queuedMessages=before;else delete s.queuedMessages;throw e;}
     this.emit(s);
-    if(q.waitingForWriter)this.schedule(s.id,1000);else queueMicrotask(()=>this.flush(s.id));
-    return {accepted:true,queued:true,queueId:q.id,...(q.waitingForWriter&&{waitingForWriter:true}),...(q.nativeQueueAvailable&&{nativeQueueAvailable:true})};
+    if(q.waitingForWriter && !q.autoDeliverToCodex)this.schedule(s.id,1000);
+    else queueMicrotask(()=>this.flush(s.id));
+    return {accepted:true,queued:true,queueId:q.id,...(q.waitingForWriter&&{waitingForWriter:true}),
+      ...(q.nativeQueueAvailable&&{nativeQueueAvailable:true}),...(q.autoDeliverToCodex&&{autoDeliverToCodex:true})};
   });}
   withNativeAction(id,action){
     const previous=this.nativeActions.get(id)||this.tail;
@@ -191,6 +195,11 @@ class ChatQueue {
       if(receipt && !receipt.turnId)throw Error('앱이 종료되기 전 요청의 수신 여부가 확인되지 않았습니다. 원래 대화를 확인하고, 다시 보내려면 이 대기 지시를 취소한 뒤 새 요청으로 보내 주세요.');
       if(!receipt){
         if(!s.scope && !await this.store.isProjectTrusted(s.projectId))throw Error('대기 지시를 보내려면 프로젝트 폴더의 편집 권한을 다시 확인해 주세요.');
+        if(q.waitingForWriter && q.autoDeliverToCodex && q.nativeQueueAvailable!==false && native.eligible(s,q)){
+          try{await native.submit(this,s,q,{automatic:true});}
+          finally{if(q.nativeDelivery)this.schedule(id,1000);}
+          if(q.nativeDelivery)return;
+        }
         await c.send({sessionId:id,text:q.text,requestSourceId:q.requestSourceId,mode:q.mode,provider,model:q.model,effort:q.effort,speed:q.speed,attachments:q.attachments.map(a=>a.id),codexReferences:q.codexReferences},
           {fromQueue:true,queueItem:q,waitingForWriter:q.waitingForWriter});
       }
@@ -212,7 +221,7 @@ class ChatQueue {
         const changed=!q.waitingForWriter || offer;
         q.waitingForWriter=true;
         if(offer)q.nativeQueueAvailable=true;
-        this.schedule(id,2000);
+        this.schedule(id,q.autoDeliverToCodex && q.nativeQueueAvailable!==false && changed ? 0 : 2000);
         if(!changed)return;
       }else q.error=error.message;
       await this.store.save();this.emit(s);
