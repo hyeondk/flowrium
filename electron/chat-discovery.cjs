@@ -83,11 +83,12 @@ async function automaticDirectory(root, runtime, localId) {
   const folder=await fs.realpath(root);
   if(!samePath(folder,root)||samePath(folder,path.parse(folder).root)||samePath(folder,os.homedir())||
      within(runtime.base,folder)||folder.slice(path.parse(folder).root.length).split(path.sep).some(part=>part.startsWith('.')))return;
+  const temporary=within(await fs.realpath(os.tmpdir()),folder);
+  if(temporary&&!runtime.options.allowTemporaryProjects)return;
   const protectedRoots=process.platform==='win32'
     ? [process.env.SystemRoot,process.env.ProgramFiles,process.env.ProgramData,process.env.APPDATA,process.env.LOCALAPPDATA]
     : ['/System','/Applications','/Library','/etc','/private/etc','/usr'];
-  if(protectedRoots.some(location=>location&&within(location,folder)))return;
-  if(!runtime.options.allowTemporaryProjects&&within(await fs.realpath(os.tmpdir()),folder))return;
+  if(!temporary&&protectedRoots.some(location=>location&&within(location,folder)))return;
   if(!(await fs.stat(folder)).isDirectory())return;
   const existing=await readJSON(path.join(folder,'.flowrium','project.json'),{maxBytes:4096}).catch(error=>{
     if(error.code!=='ENOENT')throw error;

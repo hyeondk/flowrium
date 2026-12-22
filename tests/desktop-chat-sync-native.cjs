@@ -13,11 +13,11 @@ const D = require('../electron/codex-transfer-data.cjs');
 const monitor = require('../electron/chat-sync-monitor.cjs');
 const { readCodexRolloutContext } = require('../electron/codex-rollout-context.cjs');
 
-function onceEvent(emitter, event, matches) {
+function onceEvent(emitter, event, matches, label=event) {
   const result=new Promise((resolve, reject) => {
     const stop = () => { clearTimeout(timer); emitter.off(event, listen); };
     const listen = value => { if(matches(value)){ stop(); resolve(value); } };
-    const timer = setTimeout(() => { stop(); reject(Error('동기화 시험 응답 시간 초과')); }, process.platform==='win32'?45000:30000);
+    const timer = setTimeout(() => { stop(); reject(Error('동기화 시험 응답 시간 초과 / '+label)); }, process.platform==='win32'?45000:30000);
     emitter.on(event, listen);
   });
   result.catch(()=>{});
@@ -697,7 +697,7 @@ async function main() {
     const linkedName='Codex에서 만든 새 프로젝트';
     await fs.mkdir(inboundFolder);
     runtime.options.allowTemporaryProjects=true;
-    const incomingProject=onceEvent(controller,'event',event=>event.type==='projectAdded'&&event.projectAdditions.some(project=>project.name===linkedName));
+    const incomingProject=onceEvent(controller,'event',event=>event.type==='projectAdded'&&event.projectAdditions.some(project=>project.name===linkedName),'새 프로젝트 자동 반영');
     const watchStarted=Date.now();
     monitor.start(runtime);
     const origin=await create(linkedName,inboundFolder);
@@ -711,8 +711,8 @@ async function main() {
     const inbound=(await desktop.request('thread/start',{cwd:inboundFolder,projectId:origin.id,model:'gpt-5.5',approvalPolicy:'never',sandbox:'read-only'})).thread.id;
     const inboundText='Codex에서 시작한 새 프로젝트 대화';
     const inboundReply='동기화 응답 '+(requests+1);
-    const inboundDone=onceEvent(desktop,'notification',event=>event.method==='turn/completed'&&event.params.threadId===inbound);
-    const discovered=onceEvent(controller,'event',event=>event.type==='session'&&event.session?.threadId===inbound&&event.session.messages.some(message=>message.text===inboundReply));
+    const inboundDone=onceEvent(desktop,'notification',event=>event.method==='turn/completed'&&event.params.threadId===inbound,'새 대화의 Codex 답변 완료');
+    const discovered=onceEvent(controller,'event',event=>event.type==='session'&&event.session?.threadId===inbound&&event.session.messages.some(message=>message.text===inboundReply),'새 대화 자동 반영');
     try {
       const threadStarted=Date.now();
       await desktop.request('turn/start',{threadId:inbound,input:[{type:'text',text:inboundText}]});
