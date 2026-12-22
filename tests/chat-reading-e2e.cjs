@@ -10,7 +10,10 @@ const {Store} = require('../electron/store.cjs');
 
 async function openConversation(page,title) {
   const dock=page.getByRole('complementary',{name:'통합 / 프로젝트 / 일반 대화'});
-  if(!await dock.isVisible())await page.getByRole('button',{name:'대화 패널 펼치기',exact:true}).click();
+  const expand=page.getByRole('button',{name:'대화 패널 펼치기',exact:true});
+  // After a reload neither control exists until the renderer restores the dock.
+  await expect.poll(async()=>await dock.isVisible()||await expand.isVisible()).toBe(true);
+  if(!await dock.isVisible())await expand.click();
   await dock.getByRole('button',{name:'프로젝트',exact:true}).click();
   await dock.locator('.dock-session').filter({has:page.getByText(title,{exact:true})}).click();
   await page.getByRole('textbox',{name:'Codex에 보낼 작업 요청'}).waitFor();
@@ -326,7 +329,7 @@ async function checkWorkProgress(page,input,popup,gate,title) {
   await workTools.getByText('소스',{exact:true}).click();
   await expect(workTools).toContainText('https://example.test/work');
   await settings.click();
-  await page.reload();
+  await page.reload({waitUntil:'commit'});
   await openConversation(page,title);
   await historyButton.click();
   await popup.getByText('준비 작업: 작업을 마쳤습니다',{exact:true}).waitFor();
