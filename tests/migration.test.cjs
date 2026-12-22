@@ -60,10 +60,12 @@ test('이관해 복원한 Codex 대화는 보관 원문을 유지하고 같은 �
   assert.equal(copiedSession.threadId,undefined);
   assert.equal(copiedSession.codexLink.mode,'copy');
   assert.equal(copiedSession.codexLink.archivePath,archivePath);
+  assert.equal(copiedSession.codexLink.importedAt,'2026-11-01T00:00:00.000Z');
   assert.equal(copiedSession.messages.at(-1).text,'복원할 답변');
   const copiedProject = restored.project(copiedSession.projectId);
   const newTransfer = new CodexTransfer(restored,{client:{}});
-  assert.deepEqual(await newTransfer.readArchive(path.resolve(copiedProject.path,archivePath)),first.data);
+  assert.deepEqual(JSON.parse(await newTransfer.readArchive(path.resolve(copiedProject.path,archivePath))),
+    {format:'flowrium-codex-source',version:2,thread,turns:[{items:[{type:'agentMessage',text}]}]});
   assert.equal(await newTransfer.archive(copiedProject,later),archivePath);
 });
 test('중간 쓰기 실패는 등록 정보와 생성한 폴더를 되돌리고 원문과 실패 결과를 남긴다',async t=>{

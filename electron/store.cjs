@@ -81,6 +81,7 @@ function validateProject(project) {
     !path.isAbsolute(project.path) ||
     !validateDate(project.createdAt) ||
     (project.codexNameLink!==undefined && !validProjectNameLink(project.codexNameLink)) ||
+    (project.pendingCodexRegistration!==undefined && (typeof project.pendingCodexRegistration!=='string' || !/^[a-f0-9]{64}$/.test(project.pendingCodexRegistration))) ||
     (project.pendingCodexName!==undefined && (!validProjectNameLink(project.pendingCodexName) ||
       typeof project.pendingCodexName.before!=='string' || project.pendingCodexName.before.length>140))
   )
@@ -279,7 +280,7 @@ class Store {
   peekSession(id){return this.state.sessions.find(s=>s.id===id)||this.conversations.peekSession(id);}
   isCurrentConversation(id){return this.conversations.isCurrent(id);}
   syncConversationOwner(){return this.conversations.sync();}
-  writeRegistry(update, { applySettings = false } = {}) {
+  writeRegistry(update, { applySettings = false, beforePublish } = {}) {
     const write = this.registryQueue.then(async () => {
       const registry = await update();
       const data = JSON.stringify(registryForDisk(registry), null, 2);
@@ -287,6 +288,7 @@ class Store {
       const temp = `${this.file}.${randomUUID()}.tmp`;
       try {
         await fs.writeFile(temp, data, { flag: "wx", mode: 0o600 });
+        beforePublish?.();
         await fs.rename(temp, this.file);
         this.initialRegistry = undefined;
         if (applySettings) this.state.settings = registry.settings;
@@ -297,7 +299,7 @@ class Store {
     this.registryQueue = write.catch(() => {});
     return write;
   }
-  save() {
+  save({beforePublish} = {}) {
     const snapshot = {projects:structuredClone(this.state.projects),sessions:this.state.sessions.map(copySession)};
     const conversationSnapshots = this.conversations.snapshots();
     const write = async () => {
@@ -312,18 +314,19 @@ class Store {
             throw new Error("프로젝트 폴더를 다시 연결한 뒤 저장해 주세요.");
           continue;
         }
-        await repository.commit(sessions);
+        await repository.commit(sessions,{beforePublish});
         for (const session of sessions)
           if (session.threadId)
             localThreads[session.id] = localThreadBinding(session, repository);
       }
+      beforePublish?.();
       await this.conversations.commit(conversationSnapshots);
       await this.writeRegistry(() => ({
         version: 2,
         projects: snapshot.projects,
         settings: this.state.settings,
         localThreads,
-      }));
+      }),{beforePublish});
     };
     this.queue = this.queue.then(write, write).catch((error) => {
       throw new Error(
@@ -335,7 +338,9 @@ class Store {
     });
     return this.queue;
   }
-  async addProject(directory, { restoreIndex } = {}) {
+  async addProject(directory, { restoreIndex, codexRegistration, check = () => {} } = {}) {
+    if(codexRegistration && (!validProjectNameLink(codexRegistration.link)||!UUID.test(codexRegistration.localId)))
+      throw Error('Codex 프로젝트 등록 정보를 확인해 주세요.');
     const canonical = await fs.realpath(text(directory, "프로젝트 경로", 4096));
     if(await this.conversations.isManagedPath(canonical))throw Error('개인 대화 저장소는 프로젝트로 연결할 수 없습니다.');
     if (!(await fs.stat(canonical)).isDirectory())
@@ -347,12 +352,17 @@ class Store {
     );
     if (existing && this.repositories.has(existing.id))
       return structuredClone(existing);
-    const repository = await ProjectStore.open(canonical, undefined, this.revisionIndexDirectory);
+    check();
+    const repository = await ProjectStore.open(canonical, codexRegistration?.localId, this.revisionIndexDirectory,codexRegistration?check:undefined);
+    check();
+    if(codexRegistration && repository.id!==codexRegistration.localId)
+      throw Error('이미 작업 기록이 있는 프로젝트는 직접 연결해 주세요.');
     if([...repository.saved.values()].some(session=>session.scope))throw Error('개인 대화 저장소는 프로젝트로 가져올 수 없습니다.');
     const sameIdentity = this.state.projects.find(
       (project) => project.id === repository.id && !samePath(project.path, canonical),
     );
     if (sameIdentity) {
+      if(codexRegistration)throw Error('다른 경로의 프로젝트 연결은 직접 확인해 주세요.');
       try {
         await fs.stat(sameIdentity.path);
       } catch (error) {
@@ -376,9 +386,10 @@ class Store {
     }
     const project = existing || {
       id: repository.id,
-      name: path.basename(canonical) || canonical,
+      name: codexRegistration?.link.name || path.basename(canonical) || canonical,
       path: canonical,
       createdAt: repository.createdAt,
+      ...(codexRegistration&&{codexNameLink:codexRegistration.link}),
     };
     if (existing && existing.id !== repository.id)
       throw new Error(
@@ -395,7 +406,7 @@ class Store {
     );
     this.state.sessions.push(...imported);
     try {
-      await this.save();
+      await this.save(codexRegistration?{beforePublish:check}:undefined);
     } catch (error) {
       if (!existing)
         this.state.projects = this.state.projects.filter(

@@ -15,6 +15,8 @@ const compressionMinimum = 256 * 1024;
 const expand = promisify(gunzip);
 const archiveStart = Buffer.from('{\n  "format": "flowrium-codex-source",\n  "version": 1,\n  "observedAt": "');
 const archiveTimeEnd = archiveStart.length + 24;
+const archiveBodyStart = archiveTimeEnd + 3;
+const sharedArchiveStart = Buffer.from('{\n  "format": "flowrium-codex-source",\n  "version": 2,\n');
 const archiveName = /^[a-f0-9]{64}\.json$/;
 
 async function openFile(file, limit = maxBytes) {
@@ -70,13 +72,23 @@ async function syncFile(file) {
   try { await handle.sync(); } finally { await handle.close(); }
 }
 
+async function* normalizeGzipHeader(source) {
+  let offset = 0;
+  for await (const bytes of source) {
+    // The gzip OS byte varies with the encoder build. Mark it as unspecified.
+    if (offset <= 9 && offset + bytes.length > 9) bytes[9 - offset] = 255;
+    offset += bytes.length;
+    yield bytes;
+  }
+}
+
 async function publishArchive(file, parts, size, verifyExisting, check) {
   const cache = await createOperationCache('.flowrium-archive-', path.dirname(file));
   const stage = path.join(cache.directory,'record.tmp');
   try {
     let target = file;
     if (size >= compressionMinimum) {
-      await pipeline(Readable.from(parts), createGzip({level:3}), createWriteStream(stage,{flags:'wx',mode:0o600}));
+      await pipeline(Readable.from(parts), createGzip({level:3}), normalizeGzipHeader, createWriteStream(stage,{flags:'wx',mode:0o600}));
       if ((await fs.stat(stage)).size <= size * 0.9) target += '.gz';
       else await fs.unlink(stage);
     }
@@ -106,12 +118,12 @@ function isArchiveTime(time) {
 
 function archiveTime(data) {
   if (!data.subarray(0,archiveStart.length).equals(archiveStart) ||
-      data.subarray(archiveTimeEnd,archiveTimeEnd+3).toString() !== '",\n') return undefined;
+      data.subarray(archiveTimeEnd,archiveBodyStart).toString() !== '",\n') return undefined;
   const time = data.subarray(archiveStart.length,archiveTimeEnd).toString();
   if (isArchiveTime(time)) return time;
 }
 
-async function matchingArchive(file, data, check, legacy = false) {
+async function matchingArchive(file, data, check, {legacySearch = false, sharedSize} = {}) {
   let archived;
   let compressed = false;
   try { archived = await openFile(file); }
@@ -130,32 +142,39 @@ async function matchingArchive(file, data, check, legacy = false) {
     // expanding archives of unrelated snapshots; the stream verifies any match.
     let size = stat.size;
     if (compressed) {
-      if (legacy && stat.blocks === 0 && size > 0) return false;
+      if (legacySearch && stat.blocks === 0 && size > 0) return false;
       if (size < 18) return false;
       const trailer = Buffer.alloc(4);
       if ((await handle.read(trailer,0,trailer.length,size-trailer.length)).bytesRead !== trailer.length) return false;
       size = trailer.readUInt32LE();
     }
-    if (size !== data.length) return false;
+    if (size !== (sharedSize ?? data.length)) return false;
     const rawHash = createHash('sha256');
     let prefix = Buffer.alloc(0), checked = 0, timestamp;
     reader = handle.createReadStream({autoClose:false,start:0});
     stream = compressed ? compose(reader,createGunzip()) : reader;
     for await (let bytes of stream) {
       check();
+      if (sharedSize !== undefined) {
+        checked += bytes.length;
+        if (checked > size) return false;
+        rawHash.update(bytes);
+        continue;
+      }
       if (!timestamp) {
         if (prefix.length) bytes = Buffer.concat([prefix,bytes]);
-        if (bytes.length < archiveTimeEnd + 3) { prefix = bytes; continue; }
+        if (bytes.length < archiveBodyStart) { prefix = bytes; continue; }
         timestamp = archiveTime(bytes);
         if (!timestamp || !bytes.subarray(archiveTimeEnd).equals(data.subarray(archiveTimeEnd,bytes.length))) return false;
       } else if (!bytes.equals(data.subarray(checked,checked+bytes.length))) return false;
       rawHash.update(bytes);
       checked += bytes.length;
     }
-    if (checked !== data.length || rawHash.digest('hex') !== path.basename(file,'.json')) return false;
+    if (checked !== size || rawHash.digest('hex') !== path.basename(file,'.json')) return false;
     const current = await fs.lstat(compressed ? file+'.gz' : file);
     if (!current.isFile() || current.dev !== stat.dev || current.ino !== stat.ino ||
         current.size !== stat.size || current.mtimeMs !== stat.mtimeMs) return false;
+    if (sharedSize !== undefined) return true;
     return {observedAt:timestamp, file:path.basename(file)};
   } finally {
     stream?.destroy();
@@ -174,7 +193,7 @@ async function findLegacyArchive(directory, data, check) {
   for (const name of [...names].sort()) {
     check();
     try {
-      const found = await matchingArchive(path.join(directory,name),data,check,true);
+      const found = await matchingArchive(path.join(directory,name),data,check,{legacySearch:true});
       if (found) return found;
     } catch (error) {
       // A candidate that cannot be verified is never reused or modified.
@@ -185,8 +204,23 @@ async function findLegacyArchive(directory, data, check) {
 
 async function saveSharedArchive(directory, data, check = ()=>{}) {
   if (!Buffer.isBuffer(data) || data.length > maxBytes) throw Error('대화 원문의 형식과 크기를 확인해 주세요.');
-  const observedAt = archiveTime(data);
-  if (!observedAt) throw Error('대화 원문의 보관 시각을 확인해 주세요.');
+  if (!archiveTime(data)) throw Error('대화 원문의 보관 시각을 확인해 주세요.');
+  // Store only source data in newly archived snapshots. The observation time
+  // varies by device, while the imported session already records its own time.
+  const body = data.subarray(archiveBodyStart);
+  const sharedSize = sharedArchiveStart.length + body.length;
+  const sharedHash = createHash('sha256').update(sharedArchiveStart).update(body).digest('hex');
+  const sharedFile = path.join(directory,sharedHash+'.json');
+  const verifyShared = async () => {
+    const saved = await matchingArchive(sharedFile,data,check,{sharedSize});
+    if (saved === false) throw Error('보관한 대화 원문이 변경됐습니다.');
+    return Boolean(saved);
+  };
+  check();
+  if (await verifyShared()) { check(); return sharedFile; }
+
+  // A v1 pointer can restore the original filename and true observation
+  // time after a partial copy. Only existing v1 records need this index.
   // The synchronization digest only incorporates part of the raw thread
   // metadata. Original reuse requires the entire archive except its own clock.
   const digest = createHash('sha256').update(data.subarray(0,archiveStart.length)).update(data.subarray(archiveTimeEnd)).digest('hex');
@@ -197,14 +231,18 @@ async function saveSharedArchive(directory, data, check = ()=>{}) {
     catch (error) { if (error.code !== 'ENOENT') throw error; }
   };
   check();
-  await projectDirectory(index);
   let match = await readPointer();
   if (!match) {
     const previous = await findLegacyArchive(directory,data,check);
-    match = {version:1,...(previous ?? {observedAt,file:createHash('sha256').update(data).digest('hex')+'.json'})};
-    // Choose the physical filename first so concurrent writers using the same
-    // directory will converge, even if either process stops before saving it.
+    if (!previous) {
+      check();
+      await publishArchive(sharedFile,[sharedArchiveStart,body],sharedSize,verifyShared,check);
+      check();
+      return sharedFile;
+    }
+    match = {version:1,...previous};
     check();
+    await projectDirectory(index);
     try { await createJSON(pointer,match,{maxBytes:1024}); }
     catch (error) {
       if (error.code !== 'EEXIST') throw error;

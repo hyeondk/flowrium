@@ -70,6 +70,8 @@ async function catalog(store, getRuntime, verifiedContext) {
 
 async function projectForNewThread(store,runtime,project,cwd) {
   if(!runtime || !samePath(cwd,project.path))return;
+  const pending = project.pendingCodexRegistration;
+  if(project.codexNameLink && project.codexNameLink.owner!==runtime.owner?.())return;
   const source=await catalog(store,()=>runtime).catch(()=>undefined);
   if(!source || source.status!=='supported') {
     const link=project.codexNameLink;
@@ -78,12 +80,95 @@ async function projectForNewThread(store,runtime,project,cwd) {
   }
   source.guard();
   if(store.project(project.id)!==project)throw Error('프로젝트 등록 상태가 바뀌었습니다. 목록에서 다시 선택해 주세요.');
-  return source.matches.get(project.id)?.id;
+  if (project.pendingCodexRegistration && project.pendingCodexRegistration!==source.context.owner) return;
+  const linked = source.matches.get(project.id);
+  if (linked) return linked.id;
+  if (pending!==source.context.owner) return;
+  const newlyLinked = () => project.codexNameLink?.owner===source.context.owner ? project.codexNameLink.id : undefined;
+  if (project.codexNameLink) return newlyLinked();
+  try {
+    return (await registerProject(store, source, project))?.id || newlyLinked();
+  } catch {
+    // A Codex catalog failure must not stop the user's chat from starting.
+    source.guard();
+    return;
+  }
+}
+
+async function createRemoteProject(source,project,name) {
+  try {
+    const result = await source.runtime.client.request('project/create',{
+      name,roots:[{path:project.path}],idempotencyKey:project.id
+    });
+    source.guard();
+    const row = result?.project;
+    if (!row || !rootMatches(project,row) || row.roots.length!==1) throw Error('등록된 Codex 프로젝트 폴더를 확인할 수 없습니다.');
+    return row;
+  } catch(error) {
+    if(error.rpcCode!==-32601)throw error;
+    (source.runtime.projectNameUnsupported??=new Set()).add('create');
+  }
+}
+
+async function registerProject(store, source, project) {
+  if (source?.status!=='supported' || project.codexNameLink ||
+      project.pendingCodexRegistration!==source.context.owner ||
+      typeof project.name!=='string' || !project.name.trim() || project.name.length>140) return;
+  const verify = () => {
+    source.guard();
+    if (!store.state.projects.includes(project)) throw Error('프로젝트 등록 상태가 바뀌었습니다. 목록에서 다시 선택해 주세요.');
+  };
+  verify();
+  let row = source.matches.get(project.id);
+  if (!row) {
+    if (source.remote.some(candidate=>rootMatches(project,candidate)) ||
+        source.runtime.projectNameUnsupported?.has('create')) return;
+    row = await createRemoteProject(source,project,project.name);
+  }
+  verify();
+  if (!row || typeof row.id!=='string' || !row.id || row.id.length>300 ||
+      typeof row.name!=='string' || !row.name.trim() || row.name.length>140) return;
+  if (project.codexNameLink) return project.codexNameLink.id===row.id ? row : undefined;
+  const pending = project.pendingCodexRegistration;
+  const link = {owner:source.context.owner,id:row.id,name:row.name};
+  project.codexNameLink = link;
+  delete project.pendingCodexRegistration;
+  try { await store.save({beforePublish:verify}); }
+  catch(error) {
+    if (project.codexNameLink===link) {
+      delete project.codexNameLink;
+      if (pending) project.pendingCodexRegistration=pending;
+    }
+    throw error;
+  }
+  verify();
+  source.matches.set(project.id,row);
+  return row;
+}
+
+async function shareNewProject(store, runtime, project) {
+  if (!runtime || !(runtime.options?.canRegisterProject?.() ?? runtime.controller?.status?.authenticated) ||
+      project.codexNameLink || project.pendingCodexRegistration || project.name.length>140) return;
+  const {owner,revision,epoch} = runtime.context();
+  runtime.guard(owner,revision,epoch);
+  project.pendingCodexRegistration = owner;
+  try { await store.save({beforePublish:()=>runtime.guard(owner,revision,epoch)}); }
+  catch(error) {
+    if (project.pendingCodexRegistration===owner) delete project.pendingCodexRegistration;
+    throw error;
+  }
+  // The local card is already saved. Finish the remote registration without
+  // holding the project creation UI while the account reconnects.
+  if (runtime.controller?.status?.authenticated) {
+    void catalog(store,()=>runtime).then(source=>registerProject(store,source,project)).catch(()=>{});
+  }
 }
 
 function nameStatus(project,source) {
   if (!source) return project.pendingCodexName?'queued':'offline';
+  if (project.codexNameLink && project.codexNameLink.owner!==source.context.owner)return 'differentAccount';
   if (project.pendingCodexName && project.pendingCodexName.owner!==source.context.owner)return 'differentAccount';
+  if (project.pendingCodexRegistration && project.pendingCodexRegistration!==source.context.owner)return 'differentAccount';
   if (source.status!=='supported') return source.status;
   if (source.matches.has(project.id)) {
     const row=source.matches.get(project.id),pending=project.pendingCodexName;
@@ -110,20 +195,10 @@ async function renameProject(store,getRuntime,project,name) {
   source.guard();
   if(store.project(project.id)!==project)throw Error('프로젝트 등록 상태가 바뀌었습니다. 목록에서 다시 선택해 주세요.');
   if (status==='local') {
-    try {
-      const result=await source.runtime.client.request('project/create',{
-        name,roots:[{path:project.path}],idempotencyKey:project.id
-      });
-      source.guard();
-      if (!result?.project || !rootMatches(project,result.project) || result.project.roots.length!==1)throw Error('등록된 Codex 프로젝트 폴더를 확인할 수 없습니다.');
-      if(result.project.name!==name)await source.runtime.client.request('project/update',{projectId:result.project.id,name});
-      source.guard();return {link:{owner:source.context.owner,id:result.project.id,name}};
-    } catch(error) {
-      if(error.rpcCode!==-32601)throw error;
-      // A mixed-version server can list projects while lacking the create method.
-      (source.runtime.projectNameUnsupported??=new Set()).add('create');
-      return;
-    }
+    const row=await createRemoteProject(source,project,name);
+    if (!row) return;
+    if(row.name!==name)await source.runtime.client.request('project/update',{projectId:row.id,name});
+    source.guard();return {link:{owner:source.context.owner,id:row.id,name}};
   } else {
     const row=source.matches.get(project.id);
     if(row.name!==name){
@@ -136,6 +211,10 @@ async function renameProject(store,getRuntime,project,name) {
 
 async function incomingNames(store, source) {
   if (!source) return [];
+  for (const project of store.state.projects.filter(project=>project.pendingCodexRegistration===source.context.owner)) {
+    try { await registerProject(store, source, project); }
+    catch { source.guard(); }
+  }
   const changed=[];
   try {
     for (const [id, row] of source.matches) {
@@ -196,4 +275,4 @@ async function pushMove(source, order, id) {
   source.guard();
 }
 
-module.exports = {orderedIds, retainRestorablePositions, withRemoteOrder, matchProjects, catalog, nameStatus, renameProject, incomingNames, pushMove, projectForNewThread};
+module.exports = {orderedIds, retainRestorablePositions, withRemoteOrder, matchProjects, catalog, nameStatus, renameProject, incomingNames, pushMove, projectForNewThread, shareNewProject};

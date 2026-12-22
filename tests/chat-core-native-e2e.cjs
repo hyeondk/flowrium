@@ -34,7 +34,7 @@ async function main(){
       await fs.rename(file+'.synced',file);
      }
     }
-    for(const receipt of body.input.filter(row=>row.type==='function_call_output' && row.call_id.startsWith('read_project_'))){
+    for(const receipt of body.input.filter(row=>row.type==='function_call_output' && row.call_id?.startsWith('read_project_'))){
      if(longProbe.seen.has(receipt.call_id))continue;
      let content=typeof receipt.output==='string'?JSON.parse(receipt.output):receipt.output;
      if(Array.isArray(content))content=JSON.parse(content[0].text);

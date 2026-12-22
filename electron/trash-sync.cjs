@@ -48,7 +48,8 @@ class TrashSync {
     const file=path.join(await this.trash.folder(context.owner),'sync-state.json');
     try{
       const data=await readJSON(file);
-      if(data.version!==1 || !Array.isArray(data.hidden) || !data.projects || Array.isArray(data.projects))throw Error('삭제 동기화 상태를 확인해 주세요.');
+      if(data.version!==1 || !Array.isArray(data.hidden) || !data.projects || Array.isArray(data.projects) ||
+          (data.hiddenProjects!==undefined && !Array.isArray(data.hiddenProjects)))throw Error('삭제 동기화 상태를 확인해 주세요.');
       return {file,data};
     }catch(e){if(e.code!=='ENOENT')throw e;return {file,data:{version:1,hidden:[],projects:{}}};}
   }
@@ -85,15 +86,29 @@ class TrashSync {
     const {data}=await this.state(context), records=await this.records(context,device);
     return new Set([...data.hidden.filter(row=>row.device===device).map(row=>row.id),...records.filter(row=>!row.pendingUnarchive&&!row.pendingProjectRestore).flatMap(row=>row.ids)]);
   }
+  async excludedProjectRoots(context,device) {
+    this.trash.guard(context);
+    const {data}=await this.state(context);
+    const rows=await this.records(context,device);
+    this.trash.guard(context);
+    return [...rows.filter(row=>row.kind==='project').map(row=>row.folder),
+      ...(data.hiddenProjects||[]).filter(row=>row?.device===device&&typeof row.folder==='string'&&path.isAbsolute(row.folder)).map(row=>row.folder)];
+  }
   async retainBeforePurge(entry,context) {
     if(!this.trash.purgeVisible(entry))return;
     const device=await this.trash.controller.codexTransfer?.device();
     if(!device)return;
-    const ids=recordIds(entry,context.owner,device);if(!ids.length)return;
+    const ids=recordIds(entry,context.owner,device);
+    if(!ids.length&&entry.kind!=='project')return;
     const {file,data}=await this.state(context);
     const already=new Set(data.hidden.filter(row=>row.device===device).map(row=>row.id));
-    const added=ids.filter(id=>!already.has(id));if(!added.length)return;
-    data.hidden.push(...added.map(id=>({id,device})));await this.save(file,data,context);
+    const added=ids.filter(id=>!already.has(id));
+    const roots=data.hiddenProjects||[];
+    const projectAdded=entry.kind==='project'&&!roots.some(row=>row?.device===device&&typeof row.folder==='string'&&samePath(row.folder,entry.project.path));
+    if(!added.length&&!projectAdded)return;
+    if(projectAdded)data.hiddenProjects=[...roots,{device,folder:entry.project.path}];
+    data.hidden.push(...added.map(id=>({id,device})));
+    await this.save(file,data,context);
   }
   async knownProject(target,context,transfer){
     const device=await transfer.device(),{data}=await this.state(context),row=data.projects[device]?.[target.id];

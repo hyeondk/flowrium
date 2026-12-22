@@ -382,7 +382,9 @@ async function run() {
     assert.ok(Math.abs(afterTop-beforeTop)<=1 && Math.abs(settledTop-beforeTop)<=1,'새 메시지 뒤 읽던 위치 '+[beforeTop,afterTop,settledTop].join(' / '));
     console.log('휴대폰 상태 자동 갱신, 대기 / 작업중 / 결정 우선순위와 이동, 읽던 메시지의 화면 위치 '+[beforeTop,afterTop,settledTop].join(' / '));
     const streaming=archivedSession.messages.at(-1);
-    const run={sessionId:archived.id,userMessageId:archivedSession.messages.findLast(message=>message.role==='user').id};
+    const currentRequest=archivedSession.messages.findLast(message=>message.role==='user');
+    currentRequest.workStartedAt=new Date().toISOString();
+    const run={sessionId:archived.id,userMessageId:currentRequest.id};
     controller.runs.set(archived.id,run);
     controller.emit('event',{type:'status',sessionId:archived.id,status:'running',text:'파일 변경을 적용하고 있습니다.',details:'표시하지 않을 검사용 명령'});
     streaming.text='새 단계 확인 중';
@@ -397,7 +399,13 @@ async function run() {
     },archived.id);
     assert(activeProgress.status===200 && Number.isFinite(activeProgress.progress?.percent),JSON.stringify(activeProgress));
     await answerProgress.waitFor();
-    assert.match(await answerProgress.textContent(),/예상 진행률 \(\d{1,2}\.\d%\) \/ 예상 답변 시간 약/);
+    assert.match(await answerProgress.textContent(),/예상 진행률 \(\d{1,2}\.\d%\) \/ 예상 답변 시간: 약 \d+(?:분(?: \d+초)?|초) ~ \d+(?:분(?: \d+초)?|초)/);
+    const firstEstimate=await answerProgress.evaluate(element=>{
+      window.flowriumTestAnswerStatus=element;
+      return element.textContent.split(' / ')[1];
+    });
+    await page.waitForFunction(previous=>document.querySelector('.mobile-chat-answer-progress')?.textContent.split(' / ')[1]!==previous,firstEstimate);
+    assert(await answerProgress.evaluate(element=>element===window.flowriumTestAnswerStatus),'시간만 바뀌면 채팅 화면을 다시 만들지 않습니다.');
     await page.getByRole('list',{name:'작업 과정'}).getByText('파일 변경을 적용하고 있습니다.',{exact:true}).waitFor();
     await progress.evaluate(button=>button.click());
     await page.getByRole('list',{name:'작업 과정'}).waitFor({state:'hidden'});
@@ -405,7 +413,7 @@ async function run() {
     assert.equal(await page.getByText('표시하지 않을 검사용 명령',{exact:true}).count(),0);
     run.answerWriting=true;
     controller.emit('event',{type:'status',sessionId:archived.id,status:'running',answerWriting:true,text:'답변을 작성하고 있습니다.'});
-    await page.getByText(/답변 작성 중 \(100\.0%\) \/ 예상 답변 시간 약/).waitFor();
+    await page.getByText(/답변 작성 중 \(100\.0%\) \/ 예상 답변 시간: 약 \d+(?:분(?: \d+초)?|초) ~ \d+(?:분(?: \d+초)?|초)/).waitFor();
     streaming.text='다음 단계 확인';
     controller.emit('event',{type:'session',sessionId:archived.id});
     await page.getByText(streaming.text,{exact:true}).waitFor();

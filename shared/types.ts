@@ -199,13 +199,14 @@ export interface FlowriumEvent {
   isBlocking?: boolean;
   projectsChanged?: boolean;
   projectNames?: Pick<Project,'id'|'name'>[];
+  projectAdditions?: Project[];
   restoredProjectIds?: string[];
   removedSessionIds?: string[];
   restoredSessions?: Session[];
   turnId?: string;
   submissionId?: string;
   turnMessages?: Message[];
-  type: "contextUsage" | "externalTurn" | "sessionList" | "sessionTitle" | "projectNames" | "delta" | "status" | "error" | "done" | "approval" | "session" | "input" | "inputResolved" | "workCloseReady";
+  type: "contextUsage" | "externalTurn" | "sessionList" | "sessionTitle" | "projectNames" | "projectAdded" | "delta" | "status" | "error" | "done" | "approval" | "session" | "input" | "inputResolved" | "workCloseReady";
   sessionId?: string;
   title?: string;
   text?: string;

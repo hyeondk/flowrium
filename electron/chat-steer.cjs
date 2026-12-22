@@ -1,5 +1,6 @@
 const {randomUUID} = require('node:crypto');
 const {resolveAttachments,checkedAttachments} = require('./chat-attachments.cjs');
+const {copySession} = require('./project-store.cjs');
 
 // A turn may finish while resolving files. Only a definite rejection can be
 // retried in the following turn; unknown delivery (timeout/disconnect) must not replay.
@@ -60,7 +61,7 @@ async function deliver(controller, session, run, input, text, owner) {
   }
   try { await controller.store.save(); }
   catch { controller.emitEvent({type:'error',sessionId:session.id,text:'추가 지시는 전달됐지만 기록을 저장하지 못했습니다. 같은 지시를 다시 보내지 말고 대화를 새로고침해 주세요.'}); }
-  controller.emitEvent({type:'session',sessionId:session.id,session:structuredClone(session)});
+  controller.emitEvent({type:'session',sessionId:session.id,session:copySession(session)});
   return true;
 }
 function steer(controller,session,run,input,text,owner) {

@@ -1,7 +1,7 @@
 const {randomUUID}=require('node:crypto');
 const native=require('./codex-native-queue.cjs');
 const fs=require('node:fs/promises'),path=require('node:path');
-const {readJSON,createJSON,UUID}=require('./project-store.cjs');
+const {readJSON,createJSON,copySession,UUID}=require('./project-store.cjs');
 const {checkedAttachments,resolveAttachments}=require('./chat-attachments.cjs');
 const {isPendingQueuedInput,maxChatInput}=require("./mobile/chat-input.js");
 function validateQueue(items=[]) {
@@ -38,7 +38,7 @@ class ChatQueue {
     })();
     return await this.installation+':'+String(revision);
   }
-  emit(session){this.controller.emitEvent({type:'session',sessionId:session.id,session:structuredClone(session)});}
+  emit(session){this.controller.emitEvent({type:'session',sessionId:session.id,session:copySession(session)});}
   list(id){return structuredClone(this.store.session(id).queuedMessages||[]);}
   pending(id,provider){return (this.store.session(id).queuedMessages||[]).some(row=>isPendingQueuedInput(row)&&(!provider||(row.provider||'codex')===provider));}
   serial(action){const task=this.tail.then(action);this.tail=task.catch(()=>{});return task;}

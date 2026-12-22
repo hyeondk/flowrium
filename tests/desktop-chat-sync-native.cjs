@@ -1,4 +1,4 @@
-const {addTrustedFixtureProject} = require('./project-trust-fixture.cjs');
+const {addTrustedFixtureProject, trustFixtureProject} = require('./project-trust-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const http = require('node:http');
@@ -612,6 +612,58 @@ async function main() {
     assert.equal((await getQueue()).length,0);
     console.log('원본 작업 진행 중 분기 / 전송 중단 뒤 동일 분기 복구 / 완료된 문맥부터 작업과 첨부를 한 번 전송 / 기존 턴과 원본 실행 보존 / 대기 요청 중복 없음');
 
+    let kickoffLocation=path.join(root,'flowrium-published');await fs.mkdir(kickoffLocation);
+    const publicationOperations={};
+    const projectPublication=require('../electron/portfolio.cjs').registerPortfolio(
+      (name,method)=>{publicationOperations[name]=method;},store,
+      {getRuntime:()=>runtime,chooseFolder:async()=>kickoffLocation},
+    );
+    const projectListing=async folder=>(await desktop.request('project/list',{})).data
+      .filter(row=>row.roots.some(entry=>entry.path===folder));
+    const published=await publicationOperations.kickoffProject({name:'Flowrium에서 새 프로젝트 만들기'});
+    const publicationDeadline=Date.now()+5000;
+    let publishedRows;
+    do {
+      publishedRows=await projectListing(kickoffLocation);
+      if(publishedRows.length)break;
+      await new Promise(resolve=>setTimeout(resolve,50));
+    } while(Date.now()<publicationDeadline);
+    assert.equal(publishedRows.length,1,'첫 대화 또는 목록 새로고침 전에도 프로젝트를 Codex에 표시');
+    assert.equal(publishedRows[0].name,published.name);
+    await trustFixtureProject(store,published);
+    const publishedSession=await store.createSession(published.id);
+    const publicationStarted=Promise.withResolvers(),publicationRelease=Promise.withResolvers();
+    hold={started:publicationStarted,release:publicationRelease};
+    const publishedDone=onceEvent(controller,'event',event=>event.type==='done'&&event.sessionId===publishedSession.id);
+    try {
+      await controller.send({sessionId:publishedSession.id,text:'새 프로젝트에서 첫 작업',mode:'plan'});
+      await publicationStarted.promise;
+      const now=store.session(publishedSession.id);
+      const listing=(await desktop.request('thread/list',{projectId:publishedRows[0].id,useStateDbOnly:true,modelProviders:[]})).data;
+      assert(listing.some(row=>row.id===now.threadId),'모델의 최종 답변 전에 새 대화가 Codex의 해당 프로젝트 목록에 표시');
+    } finally {publicationRelease.resolve();}
+    assert.equal((await publishedDone).status,'completed');
+    assert.equal((await projectListing(kickoffLocation)).length,1);
+
+    kickoffLocation=path.join(root,'flowrium-reconnect');await fs.mkdir(kickoffLocation);
+    controller.status.authenticated=false;
+    runtime.options.canRegisterProject=()=>true;
+    const pendingProject=await publicationOperations.kickoffProject({name:'오프라인에서 만든 프로젝트'});
+    const persisted=new Store(path.join(root,'flowrium'));await persisted.load();
+    assert.equal(persisted.project(pendingProject.id).pendingCodexRegistration,runtime.owner());
+    assert.equal((await projectListing(kickoffLocation)).length,0);
+    const accountOwner=runtime.options.accountOwner;
+    try {
+      runtime.options.accountOwner=()=> 'other-synthetic';
+      controller.status.authenticated=true;
+      await projectPublication.syncProjectNames(await runtime.ready(true));
+      assert.equal((await projectListing(kickoffLocation)).length,0,'다른 계정으로 연결하면 프로젝트 등록 보류');
+    } finally {runtime.options.accountOwner=accountOwner;delete runtime.options.canRegisterProject;}
+    await projectPublication.syncProjectNames(await runtime.ready(true));
+    assert.equal((await projectListing(kickoffLocation)).length,1);
+    assert.equal(store.project(pendingProject.id).pendingCodexRegistration,undefined);
+    console.log('새 프로젝트가 양쪽 목록에 표시 / 응답이 끝나기 전에 해당 원본 대화 목록에 표시 / 오프라인 보관 후 같은 계정에서만 등록 재시도');
+
     const {TrashRuntime}=require('../electron/trash.cjs');
     const trash=new TrashRuntime(store,controller,{accountOwner:()=> 'synthetic',canRun:()=>true});
     await monitor.scan(runtime);
@@ -637,29 +689,47 @@ async function main() {
     assert.equal((await D.readThread(desktop,id,cwd)).id,id);
     console.log('새 대화의 프로젝트 목록 반영 / Codex 삭제 후 자동 목록 제거 / Flowrium 보관과 영구 삭제 반영 / 다른 대화 보존 통과');
 
+    runtime.options.syncProjectNames=projectPublication.syncProjectNames;
+    runtime.options.codexHome=profile;
     runtime.options.discoverProjectThreads=require('../electron/chat-discovery.cjs').discoverProjectThreads;
     await monitor.scan(runtime);
-    const inbound=(await desktop.request('thread/start',{cwd:second,projectId:secondRemote.id,model:'gpt-5.5',approvalPolicy:'never',sandbox:'read-only'})).thread.id;
+    const inboundFolder=path.join(root,'desktop-created');
+    const linkedName='Codex에서 만든 새 프로젝트';
+    await fs.mkdir(inboundFolder);
+    runtime.options.allowTemporaryProjects=true;
+    const incomingProject=onceEvent(controller,'event',event=>event.type==='projectAdded'&&event.projectAdditions.some(project=>project.name===linkedName));
+    const watchStarted=Date.now();
+    monitor.start(runtime);
+    const origin=await create(linkedName,inboundFolder);
+    const added=(await incomingProject).projectAdditions[0];
+    const projectDelay=Date.now()-watchStarted;
+    assert.equal(added.codexNameLink.id,origin.id);
+    assert.equal(added.path,inboundFolder);
+    assert.equal(store.state.projects.filter(project=>project.path===inboundFolder).length,1);
+    assert.equal(store.state.sessions.filter(session=>session.projectId===added.id).length,0);
+    await trustFixtureProject(store,added);
+    const inbound=(await desktop.request('thread/start',{cwd:inboundFolder,projectId:origin.id,model:'gpt-5.5',approvalPolicy:'never',sandbox:'read-only'})).thread.id;
     const inboundText='Codex에서 시작한 새 프로젝트 대화';
     const inboundReply='동기화 응답 '+(requests+1);
     const inboundDone=onceEvent(desktop,'notification',event=>event.method==='turn/completed'&&event.params.threadId===inbound);
     const discovered=onceEvent(controller,'event',event=>event.type==='session'&&event.session?.threadId===inbound&&event.session.messages.some(message=>message.text===inboundReply));
-    monitor.start(runtime);
     try {
+      const threadStarted=Date.now();
       await desktop.request('turn/start',{threadId:inbound,input:[{type:'text',text:inboundText}]});
       assert.equal((await inboundDone).params.turn.status,'completed');
       const received=(await discovered).session;
-      assert.equal(received.projectId,secondProject.id);
+      const threadDelay=Date.now()-threadStarted;
+      assert.equal(received.projectId,added.id);
       assert.deepEqual(received.messages.filter(message=>message.role!=='system').map(message=>message.text),[inboundText,inboundReply]);
       await desktop.request('thread/unsubscribe',{threadId:inbound});
       const continuation='Flowrium에서 발견한 프로젝트 대화에 이어서 보낸 요청';
       const continuationDone=onceEvent(controller,'event',event=>event.type==='done'&&event.sessionId===received.id);
       await controller.send({sessionId:received.id,mode:'plan',text:continuation});
       assert.equal((await continuationDone).status,'completed');
-      const source=(await D.snapshot(desktop,inbound,second)).messages;
+      const source=(await D.snapshot(desktop,inbound,inboundFolder)).messages;
       assert.deepEqual(source.filter(message=>message.role!=='system').map(message=>message.text),[inboundText,inboundReply,continuation,'동기화 응답 '+requests]);
+      console.log('Codex의 새 프로젝트 '+projectDelay+'ms / 첫 대화와 답변 '+threadDelay+'ms 자동 반영 / Flowrium에서 원본에 이어 보내기');
     } finally { await monitor.stop(runtime); }
-    console.log('Codex에서 새 프로젝트 대화 생성 / 요청과 응답 자동 연결 / Flowrium에서 같은 원본에 이어 보내기 통과');
 
     const {models}=await controller.connect();
     assert.deepEqual(models.filter(model=>model.supportedReasoningEfforts?.some(row=>row.reasoningEffort==='persistent')).map(model=>model.id),['gpt-6.3-astra']);

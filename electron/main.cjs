@@ -589,6 +589,7 @@ async function launch() {
   });
   codexTransfer=require('./codex-transfer.cjs').registerCodexTransfer(register,store,controller,{
     foregroundBusy:()=>foregroundOperations>0,
+    canRegisterProject:()=>Boolean(codexTrustOwner()),
     discoverProjectThreads:require('./chat-discovery.cjs').discoverProjectThreads,
     syncProjectNames:portfolio.syncProjectNames,
     openDesktopThread:url=>shell.openExternal(url),
@@ -717,7 +718,11 @@ async function launch() {
     await waitForTransferWrites();
     codexTransfer.guard(context.owner,context.revision,context.epoch);
     if(controller.trashRuntime?.isBusy())throw Error('삭제 또는 복원을 마친 뒤 프로젝트를 연결해 주세요.');
-    return store.addProject(choice.filePaths[0]);
+    const previouslyRegistered = new Set(store.state.projects.map(project=>project.id));
+    const project = await store.addProject(choice.filePaths[0]);
+    if (!previouslyRegistered.has(project.id))
+      await require('./project-navigation.cjs').shareNewProject(store,codexTransfer,store.project(project.id));
+    return project;
   });
   register("createSession", (projectId, model, provider) =>
     store.createSession(text(projectId, "프로젝트 식별자", 100), model||provider!==undefined

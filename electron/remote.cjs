@@ -9,7 +9,7 @@ const {attachmentDisplayText}=require('./mobile/attachment-text.js');
 const {MobileUpdater} = require('./mobile-updater.cjs');
 const {MobileRequestUploads,chunkBytes,singleUploadBytes} = require('./mobile-request-uploads.cjs');
 const {boundProvider, providerFor} = require('./ai-provider.cjs');
-const {answerEstimateLabel,estimateAnswer,expectedAnswerPercent,observeAnswerWork}=require('./answer-progress.js');
+const {answerEstimateLabel,estimateAnswer,estimateRemainingAnswer,expectedAnswerPercent,observeAnswerWork}=require('./answer-progress.js');
 const allowed = new Set([
   "startWork",
   "send",
@@ -28,7 +28,7 @@ const allowed = new Set([
 ]);
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const mobileAnswerSamples=new WeakMap();
-function mobileAnswerProgress(session,run,external,paused) {
+function mobileAnswerProgress(session,run,external,paused,stableSession) {
   if (!run && !external?.running) return;
   const active=run||external;
   const request=session.messages.findLast(message=>message.role==='user' && (run?message.id===run.userMessageId:message.turnId===external.turnId));
@@ -36,20 +36,35 @@ function mobileAnswerProgress(session,run,external,paused) {
   const now=Date.now(),start=Date.parse(request.workStartedAt||request.createdAt);
   const estimate=estimateAnswer(session.messages,request.id);
   const work=observeAnswerWork(request.workSteps||[]);
-  const sample=mobileAnswerSamples.get(active)||{percent:0,pauseAt:0,pausedMs:0};
+  const previous=mobileAnswerSamples.get(stableSession);
+  const sample=previous?.requestId===request.id?previous:{requestId:request.id,percent:0,pauseAt:0,pausedMs:0,writingAt:0};
   if(paused)sample.pauseAt||=now;
   else{
-    if(sample.pauseAt)sample.pausedMs+=now-sample.pauseAt;
+    if(sample.pauseAt){
+      sample.pausedMs+=now-sample.pauseAt;
+      if(sample.writingAt)sample.writingAt+=now-sample.pauseAt;
+    }
     sample.pauseAt=0;
-    const age=Number.isFinite(start)?now-start-sample.pausedMs:0;
-    sample.percent=Math.max(sample.percent,expectedAnswerPercent(estimate,age,work,undefined,now));
   }
-  mobileAnswerSamples.set(active,sample);
+  const elapsed=Number.isFinite(start)?Math.max(0,(sample.pauseAt||now)-start-sample.pausedMs):0;
   const writing=active.answerWriting===true&&!paused;
-  return {percent:writing?100:sample.percent,writing,paused,estimate:answerEstimateLabel(estimate.duration)};
+  if(!paused){
+    if(writing)sample.writingAt||=now;
+    else{
+      sample.writingAt=0;
+      sample.percent=Math.max(sample.percent,expectedAnswerPercent(estimate,elapsed,work,undefined,now));
+    }
+  }
+  mobileAnswerSamples.set(stableSession,sample);
+  const characters=writing
+    ? (run?run.assistant?.text?.length:session.messages.findLast(message=>message.role==='assistant'&&message.turnId===external.turnId)?.text.length)??0
+    : 0;
+  if(!paused||!sample.estimate)sample.estimate=answerEstimateLabel(estimateRemainingAnswer(estimate,elapsed,work,
+    writing?{elapsed:now-sample.writingAt,characters}:undefined));
+  return {percent:writing?100:sample.percent,writing,paused,estimate:sample.estimate};
 }
 
-function mobileSummary(s, runs, deciding, revision, activity, external, settings, paused) {
+function mobileSummary(s, runs, deciding, revision, activity, external, settings, paused, stableSession) {
   const { id, projectId, title, createdAt, updatedAt } = s;
   const executionState=executionFor(s,Boolean(runs.length||external?.running),deciding,Boolean(external));
   const bound=boundProvider(s);
@@ -72,7 +87,7 @@ function mobileSummary(s, runs, deciding, revision, activity, external, settings
     continuationMessageId: executionState==='waiting' ? continuationAnswer(s)?.id : undefined,
     revision,
     activity,
-    answerProgress:mobileAnswerProgress(s,runs.at(-1),external,paused),
+    answerProgress:mobileAnswerProgress(s,runs.at(-1),external,paused,stableSession),
     messageCount: s.messages.length,
     lastMessageId: s.messages.at(-1)?.id,
     recommendationMessageId: s.claudeCode?null:latestFollowupAnswer(s)?.id ?? null,
@@ -592,7 +607,7 @@ function registerRemote(
               }))),
               sessions: snapshot.sessions.map(s=>{
                 const runs=running.get(s.id)||[];
-                return mobileSummary(display(s),runs,deciding.has(s.id),revisionOf(s.id),runLabels.get(runs[0]),externalPreview(s),snapshot.settings,awaitingInput.has(s.id));
+                return mobileSummary(display(s),runs,deciding.has(s.id),revisionOf(s.id),runLabels.get(runs[0]),externalPreview(s),snapshot.settings,awaitingInput.has(s.id),s);
               }),
               settings: {
                 theme: snapshot.settings.theme === 'dark' ? 'dark' : 'light',

@@ -1,7 +1,7 @@
 import {useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Ref} from 'react';
 import {Activity, ChevronDown, CircleHelp, FileText, Globe, Pencil, Search, ShieldCheck, Terminal, UsersRound} from 'lucide-react';
 import type {AIProvider, Message, WorkStep} from '../shared/types';
-import {answerEstimateLabel, estimateAnswer, expectedAnswerPercent, observeAnswerWork} from '../shared/answer-progress';
+import {answerEstimateLabel, estimateAnswer, estimateRemainingAnswer, expectedAnswerPercent, observeAnswerWork} from '../shared/answer-progress';
 import {codexDisplayName, type CodexAppearance} from '../electron/mobile/codex-appearance.js';
 import {CodexAvatar} from './CodexAppearance';
 import {workDuration} from '../electron/mobile/work-time.js';
@@ -280,35 +280,50 @@ export function AnswerProgress({active,progress,finished,writing,messages,stream
   const [percent,setPercent]=useState(0);
   const [observed,setObserved]=useState(false);
   const [dismissed,setDismissed]=useState(false);
-  const clock=useRef({started:0,pausedAt:0,pausedFor:0,streamedAt:0});
+  const [remainingLabel,setRemainingLabel]=useState('');
+  const clock=useRef({started:0,pausedAt:0,pausedFor:0,streamedAt:0,writingAt:0});
+  const latestStreamLength=useRef(streamedLength);
   const estimate=useMemo(()=>estimateAnswer(messages,progress?.key),[messages,progress?.key]);
   const work=useMemo(()=>observeAnswerWork(progress?.records.flatMap(record=>record.step?[record.step]:[])||[]),[progress]);
   const completing=finished&&!dismissed&&(active||observed);
   useLayoutEffect(()=>{
+    latestStreamLength.current=streamedLength;
+  },[streamedLength]);
+  useLayoutEffect(()=>{
     if(!active || finished)return;
     setObserved(true);
-    if(writing&&!paused)return;
     const time=clock.current, now=Date.now(), start=Date.parse(progress?.startedAt||'');
     time.started=Math.min(time.started||now,Number.isFinite(start)?start:now);
     if(paused){
       time.pausedAt ||= now;
+      setRemainingLabel(previous=>previous||answerEstimateLabel(estimateRemainingAnswer(estimate,
+        Math.max(0,time.pausedAt-time.started-time.pausedFor),work)));
       return;
     }
     if(time.pausedAt){
       time.pausedFor+=now-time.pausedAt;
       if(time.streamedAt)time.streamedAt+=now-time.pausedAt;
+      if(time.writingAt)time.writingAt+=now-time.pausedAt;
       time.pausedAt=0;
     }
-    const streaming=streamedLength!==undefined;
-    if(streaming)time.streamedAt ||= now;
+    if(writing)time.writingAt ||= now;
+    else time.writingAt=0;
     const update=()=>{
-      const now=Date.now(), age=now-(streaming?time.streamedAt:time.started+time.pausedFor);
-      setPercent(current=>Math.max(current,expectedAnswerPercent(estimate,age,work,streamedLength,now)));
+      const now=Date.now(), characters=latestStreamLength.current;
+      if(characters!==undefined)time.streamedAt ||= now;
+      else time.streamedAt=0;
+      const elapsed=Math.max(0,now-time.started-time.pausedFor);
+      if(!writing){
+        const progressAge=time.streamedAt?now-time.streamedAt:elapsed;
+        setPercent(current=>Math.max(current,expectedAnswerPercent(estimate,progressAge,work,characters,now)));
+      }
+      setRemainingLabel(answerEstimateLabel(estimateRemainingAnswer(estimate,elapsed,work,
+        writing?{elapsed:now-time.writingAt,characters:characters??0}:undefined)));
     };
     update();
     const timer=window.setInterval(update,100);
     return ()=>window.clearInterval(timer);
-  },[active,progress?.startedAt,estimate,work,finished,writing,paused,streamedLength]);
+  },[active,progress?.startedAt,estimate,work,finished,writing,paused]);
   useEffect(()=>{
     if(!completing)return;
     const timer=window.setTimeout(()=>setDismissed(true),850);
@@ -325,7 +340,7 @@ export function AnswerProgress({active,progress,finished,writing,messages,stream
       <div className="answer-progress" aria-label={label} data-complete={completing}>
         <span className="status-dot online" aria-hidden="true"/>
         <span>{label} ({shown.toFixed(1)}%)</span>
-        {!completing && <small title="이 대화의 처리 시간과 요청을 바탕으로 예상한 값입니다.">{answerEstimateLabel(estimate.duration)}</small>}
+        {!completing && remainingLabel && <small title={paused?'확인을 기다리는 동안 예상 시간이 멈춥니다.':'최종 답변 작성이 끝날 때까지 남은 예상 시간입니다.'}>{remainingLabel}</small>}
       </div>
     </div>
   </div></article>;

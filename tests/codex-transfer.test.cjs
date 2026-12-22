@@ -217,6 +217,46 @@ function snapshotAt(snapshot, observedAt, thread = snapshot.raw.thread) {
   return {...snapshot,raw,data,sha256:require('../electron/codex-transfer-data.cjs').hash(data)};
 }
 
+for (const compressed of [false,true]) {
+  test('동기화 전 두 기기의 첫 원문이 같은 파일명과 바이트를 사용한다 / '+(compressed?'압축':'비압축'), async t => {
+    const f = await fixture(t);
+    const {hash} = require('../electron/codex-transfer-data.cjs');
+    if (compressed) f.client.turns.get('원본대화')[0].items[2].text = '동일한 도구와 답변의 원문 '.repeat(30000);
+    const data = await f.runtime.snapshot('원본대화',f.folder,false,f.runtime.context());
+    const first = snapshotAt(data,'2026-01-01T00:00:00.000Z');
+    const second = snapshotAt(data,'2026-01-02T00:00:00.000Z');
+    const peer = {...f.project,path:path.join(f.root,'다른 기기 폴더')};
+    await fs.mkdir(peer.path);
+    const [firstPath,secondPath] = await Promise.all([
+      f.runtime.archive(f.project,first), f.runtime.archive(peer,second),
+    ]);
+    assert.equal(firstPath,secondPath);
+    assert.notEqual(first.sha256,second.sha256);
+    const one = path.join(f.folder,firstPath), two = path.join(peer.path,secondPath);
+    const {observedAt, ...raw} = first.raw;
+    const expected = Buffer.from(JSON.stringify({...raw,version:2},null,2));
+    assert.deepEqual(await f.runtime.readArchive(one),expected);
+    assert.deepEqual(await f.runtime.readArchive(two),expected);
+    assert.equal(path.basename(one),hash(expected)+'.json');
+    const extension = compressed ? '.gz' : '';
+    const firstBytes = await fs.readFile(one+extension);
+    assert.deepEqual(firstBytes,await fs.readFile(two+extension));
+    if (compressed) {
+      assert.equal(firstBytes.readUInt32LE(4),0,'기기에 따라 달라지는 시각을 gzip에 넣지 않는다');
+      assert.equal(firstBytes[9],255,'gzip 파일의 파일시스템 표시를 양쪽에서 동일하게 보존한다');
+    }
+    assert.deepEqual(await fs.readdir(path.dirname(one)),[path.basename(one)+extension]);
+    assert.deepEqual(await fs.readdir(path.dirname(two)),[path.basename(two)+extension]);
+    if (!compressed) {
+      const corrupted = Buffer.from(firstBytes);
+      corrupted[corrupted.length - 1] = 0;
+      await fs.writeFile(one,corrupted);
+      await assert.rejects(f.runtime.archive(f.project,second),/보관한 대화 원문이 변경/);
+      assert.deepEqual(await fs.readFile(one),corrupted);
+    }
+  });
+}
+
 test('과거 gzip 원문을 보관 시각이 다를 때 재사용하고 원본 메타데이터가 바뀌면 별도로 보관한다', async t => {
   const f = await fixture(t);
   const {hash} = require('../electron/codex-transfer-data.cjs');
@@ -245,7 +285,11 @@ test('과거 gzip 원문을 보관 시각이 다를 때 재사용하고 원본 �
   const changed = snapshotAt(data,'2026-02-01T00:00:00.000Z',{...data.raw.thread,preview:'B'});
   const other = await f.runtime.archive(f.project,changed);
   assert.notEqual(other,reused);
-  assert.deepEqual(await f.runtime.readArchive(path.join(f.folder,other)),changed.data);
+  const {observedAt,...source} = changed.raw;
+  assert.deepEqual(JSON.parse(await f.runtime.readArchive(path.join(f.folder,other))),{...source,version:2});
+  await fs.unlink(previousFile+'.gz');
+  assert.equal(await f.runtime.archive(f.project,current),reused);
+  assert.deepEqual(await f.runtime.readArchive(previousFile),previous.data);
 });
 
 test('저장 실패 후 같은 원문을 여러 번 새로고침해도 첫 원문 하나만 남기고 다시 연결한다', async t => {
@@ -271,7 +315,9 @@ test('저장 실패 후 같은 원문을 여러 번 새로고침해도 첫 원�
   const files = await fs.readdir(path.dirname(path.join(f.folder,updated)));
   assert.equal(files.filter(name=>/^[a-f0-9]{64}\.json(?:\.gz)?$/.test(name)).length,2);
   const raw = await f.runtime.readOriginal(receipt.id,'원본대화');
-  assert.equal(JSON.parse(raw.text).observedAt,'2026-01-01T00:00:01.000Z');
+  assert.equal(JSON.parse(raw.text).version,2);
+  assert(!Object.hasOwn(JSON.parse(raw.text),'observedAt'));
+  assert(session.codexLink.importedAt && Number.isFinite(Date.parse(session.codexLink.importedAt)));
   assert.equal(raw.sha256,path.basename(updated,'.json'));
   const reloaded = new Store(path.dirname(f.store.file));
   await reloaded.load();
@@ -299,6 +345,11 @@ test('같은 위치의 동시 보관과 압축본 없는 연결 정보 복구는
 test('잘못된 보관 시각의 연결 정보는 원문을 새로 만들거나 기존 파일을 바꾸지 않는다', async t => {
   const f = await fixture(t);
   const data = await f.runtime.snapshot('원본대화',f.folder,false,f.runtime.context());
+  const {hash} = require('../electron/codex-transfer-data.cjs');
+  const {writeArchive} = require('../electron/codex-transfer-archive.cjs');
+  const folder = path.join(f.folder,'.flowrium','codex-source',hash(data.thread.id));
+  await fs.mkdir(folder,{recursive:true});
+  await writeArchive(path.join(folder,data.sha256+'.json'),data.data);
   const archived = path.join(f.folder,await f.runtime.archive(f.project,data));
   const original = await f.runtime.readArchive(archived);
   const directory = path.dirname(archived), index = path.join(directory,'.archive-reuse-v1');

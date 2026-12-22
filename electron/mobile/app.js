@@ -475,7 +475,7 @@ function clearPrivateState(nextGate) {
 function updateMobileAnswerProgress(element, progress) {
   if (!element || !progress || !Number.isFinite(progress.percent)) return;
   const label=progress.writing?'답변 작성 중':progress.paused?'확인 대기':'예상 진행률';
-  element.textContent=`${label} (${progress.percent.toFixed(1)}%) / ${progress.estimate}`;
+  element.textContent=`${label} (${progress.percent.toFixed(1)}%)${progress.estimate?` / ${progress.estimate}`:''}`;
 }
 async function poll() {
   if (polling || !key || document.hidden) return;
@@ -497,7 +497,7 @@ async function poll() {
     );
     for (const id of questionDrafts.keys())
       if (!openQuestions.has(id)) questionDrafts.delete(id);
-    const fresh = JSON.stringify(next,(field,value)=>field==='answerProgress'&&value?{...value,percent:undefined}:value);
+    const fresh = JSON.stringify(next,(field,value)=>field==='answerProgress'&&value?{...value,percent:undefined,estimate:undefined}:value);
     const changed = gate || fresh !== signature;
     if (Boolean(next.settings?.claudeEnabled) !== Boolean(data?.settings?.claudeEnabled)) {
       chatCatalog=mobileSettings=undefined;

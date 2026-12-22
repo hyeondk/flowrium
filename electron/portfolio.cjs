@@ -217,7 +217,7 @@ function registerPortfolio(register, store, { chooseFolder, reveal, getRuntime }
     const result=rename ? await require('./project-navigation.cjs').renameProject(store,getRuntime,project,values.name) : undefined;
     const details = await updateDetails(store, id, revision, {action:'kickoff', input:values});
     if (project.name !== values.name || result) {
-      if(result?.link){project.codexNameLink=result.link;delete project.pendingCodexName;}
+      if(result?.link){project.codexNameLink=result.link;delete project.pendingCodexName;delete project.pendingCodexRegistration;}
       if(result?.pending)project.pendingCodexName=result.pending;
       project.name = values.name;
       await store.save();
@@ -262,6 +262,7 @@ function registerPortfolio(register, store, { chooseFolder, reveal, getRuntime }
         }
       }
       location.checkAccount();
+      const previouslyRegistered = new Set(store.state.projects.map(project=>project.id));
       const project = store.project((await store.addProject(folder)).id);
       const existing = await readDetails(store, project.id);
       if (existing.revision) {
@@ -277,6 +278,8 @@ function registerPortfolio(register, store, { chooseFolder, reveal, getRuntime }
           await store.save();
         }
       }
+      if (!previouslyRegistered.has(project.id))
+        await require('./project-navigation.cjs').shareNewProject(store,getRuntime?.(),project);
       if (selectedLocation === location) selectedLocation = undefined;
       return structuredClone(project);
     });
@@ -330,9 +333,12 @@ function registerPortfolio(register, store, { chooseFolder, reveal, getRuntime }
     return (await noteAt(root, spec, spec.roots[0] + "/" + filename)).info;
   });
   return {syncProjectNames:context=>serialize(async()=>{
-    if(!store.state.projects.length)return [];
     const navigation=require('./project-navigation.cjs');
-    return navigation.incomingNames(store,await navigation.catalog(store,getRuntime,context));
+    const source=await navigation.catalog(store,getRuntime,context);
+    await require('./chat-discovery.cjs').discoverDesktopProjects(source,project=>{
+      source.runtime.controller.emitEvent({type:'projectAdded',projectAdditions:[project]});
+    });
+    return navigation.incomingNames(store,source);
   })};
 }
 module.exports = { registerPortfolio };

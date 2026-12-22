@@ -106,10 +106,15 @@ async function checkEmptyWorkProgress(page,input) {
   await input.fill('대기검증');
   await input.press('Enter');
   await toggle.waitFor();
+  const heading=page.locator('.composer-live-work-heading');
+  const closedHeading=await heading.boundingBox();
   const opened=await animateWorkHistory(toggle);
   assert(opened.initial<=1&&opened.final<=42&&opened.final>16,JSON.stringify(opened));
   assert(opened.heights.some(height=>height>1&&height<opened.final-1),JSON.stringify(opened));
   await expect(page.getByText('진행 내용이 확인되면 표시됩니다.',{exact:true})).toBeVisible();
+  const openHeading=await heading.boundingBox();
+  assert(closedHeading.height<=29&&Math.abs(closedHeading.y-openHeading.y-opened.final)<=1,
+    JSON.stringify({closedHeading,openHeading,expanded:opened.final}));
   const closed=await animateWorkHistory(toggle);
   assert(Math.abs(opened.final-closed.initial)<=1&&closed.final<=1,JSON.stringify(closed));
   assert(closed.heights.some(height=>height>1&&height<closed.initial-1),JSON.stringify(closed));
@@ -123,7 +128,7 @@ async function checkEmptyWorkProgress(page,input) {
   await expect(toggle).toBeFocused();
   await expect(page.getByRole('list',{name:'실시간 작업 과정',exact:true,includeHidden:true})).toHaveCount(0);
   await page.getByRole('button',{name:'작업 중지',exact:true}).click();
-  console.log('작은 창 1000×500에서 빈 작업 내역 '+opened.final+'px / 200ms 위로 펼치고 아래로 접기 / 동작 줄이기 / Escape');
+  console.log('작은 창 1000×500에서 작업 내역 제목 '+closedHeading.height+'px / 빈 작업 내역 '+opened.final+'px / 애니메이션 / 동작 줄이기 / Escape');
 }
 
 async function checkWorkProgress(page,input,popup,gate,title) {
@@ -149,7 +154,7 @@ async function checkWorkProgress(page,input,popup,gate,title) {
   const historyButton=page.locator('.turn-progress-trigger').last();
   await page.getByText('요청을 처리하고 있어요',{exact:true}).waitFor();
   const current=page.locator('[data-work-current]');
-  await expect(current).toHaveText('명령을 실행하고 있습니다 / node');
+  await expect(current).toHaveText(/^(명령을 실행하고 있습니다 \/ node|실시간 설명 맨 앞입니다\.|준비 작업: 작업을 시작했습니다)$/);
   await current.evaluate(element=>{window.firstWorkLine=element;});
   const editorOffset=()=>input.evaluate(element=>
     element.getBoundingClientRect().top-element.closest('.composer').getBoundingClientRect().top);
@@ -171,19 +176,29 @@ async function checkWorkProgress(page,input,popup,gate,title) {
   const transcript=page.locator('.messages');
   const readLayout=()=>transcript.evaluate(element=>{
     const {bottom}=element.getBoundingClientRect();
-    const panel=document.querySelector('.composer-live-work-history')?.getBoundingClientRect();
-    return {bottom,panelTop:panel?.top,panelHeight:panel?.height,
+    const panel=document.querySelector('.composer-live-work');
+    const heading=panel.querySelector('.composer-live-work-heading');
+    const history=panel.querySelector('.composer-live-work-history');
+    return {bottom,panelTop:panel.getBoundingClientRect().top,panelBottom:panel.getBoundingClientRect().bottom,
+      historyTop:history?.getBoundingClientRect().top,historyHeight:history?.getBoundingClientRect().height,
+      headingBottom:heading.getBoundingClientRect().bottom,headingHeight:heading.getBoundingClientRect().height,
+      backgrounds:[panel,heading,history].map(row=>row&&getComputedStyle(row).backgroundColor),
       fromLatest:element.scrollHeight-element.clientHeight-element.scrollTop};
   });
   const closed=await readLayout();
   await liveToggle.click();
   await live.getByText('명령을 실행하고 있습니다',{exact:true}).waitFor();
   await expect.poll(async()=>{
-    const {bottom,panelTop,panelHeight,fromLatest}=await readLayout();
-    return bottom<=panelTop+1&&closed.bottom-bottom>=panelHeight-1&&fromLatest<=1;
-  },{timeout:2500,message:'작업 내역이 메시지 영역을 가리지 않고 스크롤이 최신 메시지를 따라갑니다.'}).toBe(true);
-  console.log('작업 내역 펼침 전후 메시지 경계',JSON.stringify({closed,open:await readLayout()}));
-  await expect.poll(async()=>Math.abs((await current.boundingBox()).y-beforeOpen.y)).toBeLessThanOrEqual(1);
+    const {bottom,panelTop,panelBottom,historyHeight,historyTop,headingBottom,fromLatest}=await readLayout();
+    return bottom<=panelTop+1&&closed.bottom-bottom>=historyHeight-1&&fromLatest<=1&&
+      Math.abs(panelBottom-closed.panelBottom)<=1&&historyTop>=headingBottom-1;
+  },{timeout:2500,message:'작업 내역 제목이 한 카드 맨 위로 올라가고 최신 메시지가 가려지지 않습니다.'}).toBe(true);
+  const opened=await readLayout();
+  const openHeading=await current.boundingBox();
+  assert(opened.headingHeight<=29&&Math.abs(beforeOpen.y-openHeading.y-opened.historyHeight)<=1,JSON.stringify({closed,opened}));
+  assert.notEqual(opened.backgrounds[0],'rgba(0, 0, 0, 0)');
+  assert.deepEqual(opened.backgrounds.slice(1),['rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)']);
+  console.log('작업 내역 펼침 전후 메시지 경계',JSON.stringify({closed,opened}));
   await live.getByText('준비 작업: 작업을 시작했습니다',{exact:true}).waitFor();
   assert.equal(await live.getByText('실시간 설명 맨 앞입니다.',{exact:true}).count(),1);
   assert.equal(await live.getByText('실시간 설명 맨 끝입니다.',{exact:true}).count(),1);
@@ -193,7 +208,7 @@ async function checkWorkProgress(page,input,popup,gate,title) {
   await expect(live.getByText('×6',{exact:true})).toBeAttached();
   await expect(current).toHaveText('연결 도구를 사용했습니다 / 자료 도구 / list_documents');
   assert(await current.evaluate(element=>element===window.firstWorkLine),'현재 작업은 기존 줄에서 갱신');
-  await expect.poll(async()=>Math.abs((await current.boundingBox()).y-beforeOpen.y)).toBeLessThanOrEqual(1);
+  await expect.poll(async()=>Math.abs((await current.boundingBox()).y-openHeading.y)).toBeLessThanOrEqual(1);
   const read=live.locator('li').filter({hasText:'중계 검사.txt'});
   await expect(read).toContainText('종료 코드 2');
   await expect(live.getByText('일치 항목 없음',{exact:true})).toBeAttached();
@@ -202,11 +217,14 @@ async function checkWorkProgress(page,input,popup,gate,title) {
   await expect(live).not.toContainText('도구 원문의 비공개 내용');
   const scroll=await live.evaluate(el=>{
     const note=el.querySelector('.work-timeline-commentary'),first=note.querySelector('p');
+    const style=getComputedStyle(el);
+    const lines=(el.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom))/parseFloat(style.lineHeight);
     return {top:el.scrollTop,client:el.clientHeight,height:el.scrollHeight,width:el.clientWidth,contentWidth:el.scrollWidth,
       first:first.getBoundingClientRect().top-el.getBoundingClientRect().top,clamp:getComputedStyle(note).webkitLineClamp,
-      text:note.textContent.length};
+      text:note.textContent.length,lines};
   });
   assert(scroll.text>6000&&scroll.height>scroll.client&&scroll.contentWidth<=scroll.width+1);
+  assert(scroll.lines>=5.9&&scroll.lines<=6.05,JSON.stringify(scroll));
   assert.equal(scroll.clamp,'none');
   assert.equal(scroll.top,0);
   assert(scroll.first>=0&&scroll.first<scroll.client);
@@ -216,7 +234,11 @@ async function checkWorkProgress(page,input,popup,gate,title) {
   const firstPercent=await readPercent();
   await expect.poll(readPercent).toBeGreaterThan(firstPercent);
   assert(await readPercent()<100,'도구와 부분 답변 단계에서는 100% 미만이어야 합니다.');
-  await expect(answer).toContainText('예상 답변 시간 약');
+  const eta=answer.locator('small');
+  const etaPattern=/예상 답변 시간: 약 \d+(?:분(?: \d+초)?|초) ~ \d+(?:분(?: \d+초)?|초)/;
+  await expect(eta).toHaveText(etaPattern);
+  const beforeWritingTime=await eta.innerText();
+  await expect.poll(()=>eta.innerText()).not.toBe(beforeWritingTime);
   const gap=await page.locator('.composer-live-work-heading').evaluate(el=>parseFloat(getComputedStyle(el).gap));
   assert.equal(gap,6);
   assert(!(await live.innerText()).includes('표시하지 않을 에이전트 전문'));
@@ -249,7 +271,8 @@ async function checkWorkProgress(page,input,popup,gate,title) {
   assert(outgoing.bubbleTop>=outgoing.transcriptTop-1&&outgoing.bubbleBottom<=outgoing.composerTop+1,'채팅 본문의 발신 말풍선과 입력창 위치 / '+geometry);
   await fs.writeFile(gate+'.final','최종 답변 단계');
   await expect(answer).toContainText('답변 작성 중입니다. (100.0%)');
-  await expect(answer).toContainText('예상 답변 시간 약');
+  await expect(eta).toHaveText(etaPattern);
+  assert.notEqual(await eta.innerText(),beforeWritingTime,'답변 작성 중에는 글을 끝낼 때까지 남은 범위를 표시합니다.');
   await expect(page.getByText('답변 타이핑 첫 문장.',{exact:false})).toHaveCount(0);
   await fs.writeFile(gate+'.stream','응답');
   const typed=page.locator('.chat-message-typing .message-prose p').filter({hasText:'답변 타이핑 첫 문장.'});

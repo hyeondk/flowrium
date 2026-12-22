@@ -1,15 +1,24 @@
+const {readdir,watch:watchPath}=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
 const {receiveCatalogTitles,sync}=require('./chat-sync.cjs');
 const D=require('./codex-transfer-data.cjs');
 
 // The foreground view also checks its selected conversation. This poller keeps
 // other attached conversations current while the dashboard or mobile is open.
 const interval=4000;
+const changeDelay=180;
+const minScanInterval=1500;
+const stateFile=/^state_\d+\.sqlite(?:-wal|-journal)?$/i;
 function state(runtime){
   return runtime.syncMonitor??={cursor:0,stamps:new Map(),active:new Set(),priority:new Set(),errors:new Map()};
 }
-function canScan(runtime){
-  return !runtime.closed&&!runtime.isBusy()&&!runtime.options.foregroundBusy?.()&&runtime.controller.status?.authenticated&&
+function canObserve(runtime){
+  return !runtime.closed&&!runtime.options.foregroundBusy?.()&&runtime.controller.status?.authenticated&&
     !runtime.controller.shuttingDown&&runtime.options.canRun?.()!==false;
+}
+function canScan(runtime){
+  return canObserve(runtime)&&!runtime.isBusy();
 }
 function guard(runtime,context){runtime.guard(context.owner,context.revision,context.epoch);}
 async function catalog(runtime,context){
@@ -122,30 +131,106 @@ function scan(runtime){
   watch.flight=poll(runtime,watch).finally(()=>{watch.flight=null;});
   return watch.flight;
 }
+function observeCatalogPath(watchers,target,onChange){
+  try{
+    const watcher=watchPath(target,{persistent:false},onChange);
+    watcher.once('close',()=>{if(watchers.get(target)===watcher)watchers.delete(target);});
+    watcher.once('error',()=>watcher.close());
+    watchers.set(target,watcher);
+    return watcher;
+  }catch{return null;}
+}
+function observeCatalogDirectory(watchers,directory,wake){
+  if(watchers.has(directory))return;
+  const observeFile=filename=>{
+    if(typeof filename!=='string'||!stateFile.test(filename))return;
+    const target=path.join(directory,filename);
+    if(watchers.has(target))return;
+    const watcher=observeCatalogPath(watchers,target,event=>{
+      if(watchers.get(target)!==watcher)return;
+      wake();
+      if(event==='rename'){
+        watchers.delete(target);
+        watcher.close();
+        observeFile(filename);
+      }
+    });
+  };
+  // Directory events catch new files. Direct watches catch appends to existing
+  // WALs on macOS. Both only schedule the normal authorized Codex RPC.
+  const watcher=observeCatalogPath(watchers,directory,(_,filename)=>{
+    if(watchers.get(directory)!==watcher)return;
+    if(typeof filename==='string'&&stateFile.test(filename)){
+      observeFile(filename);
+      wake();
+    }
+  });
+  if(watcher)readdir(directory,(error,files)=>{
+    if(!error&&watchers.get(directory)===watcher)files.forEach(observeFile);
+  });
+}
 function start(runtime){
   const watch=state(runtime);
-  if(watch.started)return;
-  watch.started=true;
-  const next=()=>{
-    if(runtime.closed||!watch.started)return;
-    watch.timer=setTimeout(async()=>{
-      try{await scan(runtime);watch.lastError=null;}
+  if(watch.stopWatching)return;
+  const base=path.resolve(runtime.options.codexHome||process.env.CODEX_HOME||path.join(os.homedir(),'.codex'));
+  const sqliteHome=process.env.CODEX_SQLITE_HOME;
+  const directories=new Set([base,path.join(base,'sqlite')]);
+  if(sqliteHome&&path.isAbsolute(sqliteHome))directories.add(path.normalize(sqliteHome));
+  const watchers=new Map();
+  let stopped=false,running=false,pending=false,timer,due=0,lastScan=-Infinity;
+  const soon=()=>Math.max(changeDelay,lastScan+minScanInterval-performance.now());
+  const next=(delay=interval)=>{
+    if(stopped||runtime.closed||running)return;
+    const earliest=performance.now()+delay;
+    if(timer&&due<=earliest)return;
+    clearTimeout(timer);
+    due=earliest;
+    timer=setTimeout(async()=>{
+      timer=undefined;
+      if(stopped||runtime.closed)return;
+      running=true;
+      lastScan=performance.now();
+      try{
+        if(canScan(runtime))observe();
+        await scan(runtime);
+        watch.lastError=null;
+      }
       catch(error){
-        if(canScan(runtime)&&error.message!==watch.lastError){
+        if(!stopped&&canScan(runtime)&&error.message!==watch.lastError){
           watch.lastError=error.message;
           runtime.controller.emitEvent({type:'error',text:'자동 대화 동기화를 다시 시도합니다. '+error.message});
         }
-      }finally{next();}
-    },interval);
-    watch.timer.unref?.();
+      }finally{
+        running=false;
+        const delay=pending?soon():interval;
+        pending=false;
+        next(delay);
+      }
+    },delay);
+    timer.unref?.();
   };
+  const wake=()=>{
+    if(stopped||!canObserve(runtime))return;
+    pending ||= running||Boolean(watch.flight);
+    next(soon());
+  };
+  const observe=()=>{
+    for(const directory of directories)observeCatalogDirectory(watchers,directory,wake);
+  };
+  watch.stopWatching=()=>{
+    stopped=true;
+    clearTimeout(timer);
+    for(const watcher of watchers.values())watcher.close();
+    watchers.clear();
+    watch.stopWatching=null;
+  };
+  if(canScan(runtime))observe();
   next();
 }
 async function stop(runtime){
   const watch=runtime.syncMonitor;
   if(!watch)return;
-  watch.started=false;
-  clearTimeout(watch.timer);
+  watch.stopWatching?.();
   await watch.flight?.catch(()=>{});
 }
 module.exports={scan,start,stop};

@@ -816,11 +816,12 @@ class Controller extends EventEmitter {
         text+=((index?'\n\n':'')+segment.items.get(id)).slice(0,replyTextLimit-text.length);
         if(text.length>=replyTextLimit)break;
       }
+      if(!isNew && assistant.text===text)return;
       assistant.text=text;
       this.emitEvent({
         type: "session",
         sessionId: run.sessionId,
-        session: structuredClone(this.store.peekSession(run.sessionId)),
+        session: copySession(this.store.peekSession(run.sessionId)),
       });
     }
     // Stream in memory and persist at the end of a turn (including interruption
@@ -868,13 +869,13 @@ class Controller extends EventEmitter {
       if(s&&u?.last&&Number.isFinite(u.modelContextWindow)&&u.modelContextWindow>0){
         const used=(u.last.inputTokens||0)+(u.last.outputTokens||0);
         s.context={used,total:u.total?.totalTokens||used,max:u.modelContextWindow,percent:Math.round(used/u.modelContextWindow*100),updatedAt:new Date().toISOString()};
-        this.emitEvent({type:"session",sessionId:s.id,session:structuredClone(s)});
+        this.emitEvent({type:"contextUsage",sessionId:s.id,contextUsage:s.context});
       }
       return;
     }
     if(method === "thread/compacted") {
       const s=(this.store.visibleSessions?.()||this.store.state.sessions).find(s=>s.threadId===params.threadId);
-      if(s){s.compacting=false;this.emitEvent({type:"session",sessionId:s.id,session:structuredClone(s)});void this.messageQueue.flush(s.id);}
+      if(s){s.compacting=false;this.emitEvent({type:"session",sessionId:s.id,session:copySession(s)});void this.messageQueue.flush(s.id);}
     }
     if (method === 'thread/started' && params.thread?.parentThreadId) {
       const parent = this.findRun(params.thread.parentThreadId);

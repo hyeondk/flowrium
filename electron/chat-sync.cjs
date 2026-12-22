@@ -1,7 +1,7 @@
 const D = require('./codex-transfer-data.cjs');
 const { isDeepStrictEqual } = require('node:util');
 const { samePath } = require('./path-boundary.cjs');
-const { UUID } = require('./project-store.cjs');
+const { copySession, UUID } = require('./project-store.cjs');
 const {withLiveTurn}=require('./mobile/live-turn.js');
 const {matchExchanges,retainLocalOrder,codexMergeCandidates,isLocalClaude}=require('./codex-transfer-merge.cjs');
 const {readCodexRolloutContext}=require('./codex-rollout-context.cjs');
@@ -159,7 +159,7 @@ async function refreshNative(runtime, session, cwd, context, thread) {
       throw error;
     }
     guardSession(runtime, session, id, context);
-    runtime.controller.emitEvent({ type: 'session', sessionId: session.id, session: structuredClone(session) });
+    runtime.controller.emitEvent({ type: 'session', sessionId: session.id, session: copySession(session) });
     return { sync: 'current' };
   } finally { runtime.busy = false; finishRefresh(); }
 }
@@ -446,8 +446,8 @@ function rename(controller, session, name) {
       }
       throw error;
     }
-    controller.emitEvent?.({type:'session',sessionId:session.id,session:structuredClone(session)});
-    return structuredClone(runtime?.liveView?.(session)||session);
+    controller.emitEvent?.({type:'session',sessionId:session.id,session:copySession(session)});
+    return copySession(runtime?.liveView?.(session)||session);
   });
 }
 

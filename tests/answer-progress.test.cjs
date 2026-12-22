@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {answerEstimateLabel,estimateAnswer,expectedAnswerPercent,observeAnswerWork} = require('../shared/answer-progress.ts');
+const {answerEstimateLabel,estimateAnswer,estimateRemainingAnswer,expectedAnswerPercent,observeAnswerWork} = require('../shared/answer-progress.ts');
 
 const now = Date.UTC(2026,10,23);
 const request = (id,text,times={}) => ({id,role:'user',text,createdAt:new Date(now).toISOString(),...times});
@@ -38,6 +38,32 @@ test('완료된 도구와 스트리밍을 구분하며 최종 이벤트 전에�
   assert(progress(task,1_000,[],1)>progress(task,3_000,[completed]));
   assert(progress(task,1_000,[],325)>progress(task,1_000,[],20));
   assert.equal(progress(task,1_000_000,[],10_000),99.9);
-  assert.equal(answerEstimateLabel(task.duration),'예상 답변 시간 약 1분 25초');
-  assert.equal(answerEstimateLabel(1500),'예상 답변 시간 약 2초');
+});
+
+test('최종 답변까지 남은 시간을 두 단위의 범위로 표시하고 시간이 지나면 줄인다',()=>{
+  const task=estimateAnswer([request('task','공식 문서를 비교해 주세요.')]);
+  const noWork=observeAnswerWork([]);
+  const initial=estimateRemainingAnswer(task,0,noWork);
+  assert.equal(answerEstimateLabel(initial),'예상 답변 시간: 약 55초 ~ 2분 16초');
+  assert.equal(answerEstimateLabel(estimateRemainingAnswer(task,10_000,noWork)),'예상 답변 시간: 약 45초 ~ 2분 6초');
+  assert.equal(answerEstimateLabel({lower:1_500,upper:2_800}),'예상 답변 시간: 약 1초 ~ 3초');
+});
+
+test('장시간 작업과 아직 생성 중인 최종 답변에는 시간이 지나도 남은 범위가 표시된다',()=>{
+  const started=new Date(now-11*60_000).toISOString();
+  const completed=new Date(now).toISOString();
+  const task=estimateAnswer([
+    request('old','프로젝트를 검증해 주세요.',{turnId:'old',workStartedAt:started,workCompletedAt:completed}),
+    reply('done','old'),
+    request('active','프로젝트를 검증해 주세요.'),
+  ]);
+  const noWork=observeAnswerWork([]);
+  assert(estimateRemainingAnswer(task,0,noWork).lower>6*60_000);
+  const doing=observeAnswerWork([{state:'running',createdAt:completed}]);
+  const overdue=estimateRemainingAnswer(task,2*60*60_000,doing);
+  assert(overdue.lower>=1_000&&overdue.upper>overdue.lower);
+  const estimate={...task,answerLength:1_000};
+  const writing=estimateRemainingAnswer(estimate,600_000,noWork,{elapsed:3_000,characters:100});
+  const last=estimateRemainingAnswer(estimate,600_000,noWork,{elapsed:10_000,characters:950});
+  assert(writing.upper<overdue.upper&&last.upper<writing.upper&&last.lower>=1_000);
 });

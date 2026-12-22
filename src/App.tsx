@@ -222,6 +222,10 @@ const upsert = (items: Session[], session: Session) =>
   [session, ...items.filter((item) => item.id !== session.id)].sort((a, b) =>
     b.updatedAt.localeCompare(a.updatedAt),
   );
+const appendProjects = (projects: Project[], additions: Project[]) => {
+  const known = new Set(projects.map(project=>project.id));
+  return [...projects,...additions.filter(project=>!known.has(project.id))];
+};
 
 export default function App() {
   const security = useSecurity();
@@ -547,7 +551,8 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
     }
     return pendingMessage&&!pendingRecorded?[...visible,pendingMessage]:visible;
   },[session?.messages,pendingMessage,pendingRecorded,streams]);
-  const streamedLength=typingIds.size?findLatestMessage(displayMessages,message=>typingIds.has(message.id))?.text.length??0:undefined;
+  const streamedLength=typingIds.size?findLatestMessage(displayMessages,message=>typingIds.has(message.id)&&
+    (!workProgress?.turnId||message.turnId===workProgress.turnId))?.text.length:undefined;
   useEffect(()=>{
     if(!pendingRecorded||!pendingMessage)return;
     const timer=window.setTimeout(()=>setOutgoing(current=>current?.message.id===pendingMessage.id?undefined:current),360);
@@ -675,12 +680,17 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
     }
     let alive = true;
     const changedActivity = new Set<string>();
+    const bootProjects = new Map<string,Project>();
+    const bootSessions = new Map<string,Session>();
+    const pendingSnapshots = new Set<Map<string,Project>>();
     let restoringActivity = true;
     api
       .bootstrap()
       .then((value) => {
         if (!alive) return;
-        setData(value);
+        const projects=appendProjects(value.projects,[...bootProjects.values()]);
+        const sessions=[...bootSessions.values()].reduce(upsert,value.sessions);
+        setData({...value,projects,sessions});
         if(value.externalActivity)setActivities(previous=>{
           const next={...previous};
           for(const [id,state] of Object.entries(value.externalActivity!)){
@@ -688,7 +698,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
           }
           return next;
         });
-        setProjectId(value.projects[0]?.id);
+        setProjectId(current=>current||projects[0]?.id);
         setLoaded(true);
       })
       .catch((error) => {
@@ -696,7 +706,7 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
           fail(error);
           setLoaded(true);
         }
-      }).finally(()=>{restoringActivity=false;});
+      }).finally(()=>{restoringActivity=false;bootProjects.clear();bootSessions.clear();});
     api
       .connect()
       .then((value) => {
@@ -749,9 +759,17 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
           return name && name!==project.name?{...project,name}:project;
         })}));
       }
+      if(event.type==='projectAdded'&&event.projectAdditions?.length){
+        const additions=event.projectAdditions;
+        for(const project of additions){
+          if(restoringActivity)bootProjects.set(project.id,project);
+          for(const pending of pendingSnapshots)pending.set(project.id,project);
+        }
+        setData(previous=>({...previous,projects:appendProjects(previous.projects,additions)}));
+      }
       if(event.type==='sessionList'){
         const removed=new Set(event.removedSessionIds||[]);
-        for(const id of removed)removedBySync.add(id);
+        for(const id of removed){removedBySync.add(id);bootSessions.delete(id);}
         for(const restored of event.restoredSessions||[])removedBySync.delete(restored.id);
         setData(previous=>({...previous,sessions:(event.restoredSessions||[]).reduce(
           (sessions,restored)=>upsert(sessions,restored),previous.sessions.filter(s=>!removed.has(s.id))
@@ -764,9 +782,12 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
         if(event.projectsChanged){
           for(const id of event.restoredProjectIds||[])restoredProjects.add(id);
           const revision=++projectListRevision;
+          const arrivals=new Map<string,Project>();
+          pendingSnapshots.add(arrivals);
           void api.bootstrap().then(snapshot=>{
             if(!alive||revision!==projectListRevision)return;
-            const projects=new Set(snapshot.projects.map(p=>p.id));
+            const visibleProjects=appendProjects(snapshot.projects,[...arrivals.values()]);
+            const projects=new Set(visibleProjects.map(p=>p.id));
             for(const session of snapshot.sessions)if(restoredProjects.has(session.projectId))removedBySync.delete(session.id);
             restoredProjects.clear();
             const scopes=new Set(snapshot.conversationProjects?.map(p=>p.id));
@@ -774,15 +795,16 @@ function UnlockedWorkspace({security}:{security:ReturnType<typeof useSecurity>})
             const sessions=previous.sessions.filter(s=>projects.has(s.projectId)||scopes.has(s.projectId));
               const known=new Set(sessions.map(s=>s.id));
               const missing=snapshot.sessions.filter(s=>!known.has(s.id)&&!removedBySync.has(s.id));
-              return {...previous,projects:snapshot.projects,sessions:[...sessions,...missing]};
+              return {...previous,projects:visibleProjects,sessions:[...sessions,...missing]};
             });
-            setProjectId(current=>current&&!projects.has(current)?snapshot.projects[0]?.id:current);
+            setProjectId(current=>current&&!projects.has(current)?visibleProjects[0]?.id:current);
             const available=new Set(snapshot.sessions.map(s=>s.id));
             setConversationSelection(current=>forgetConversationTabs(current,id=>available.has(id)));
-          }).catch(error=>{if(alive)fail(error);});
+          }).catch(error=>{if(alive)fail(error);}).finally(()=>pendingSnapshots.delete(arrivals));
         }
       }
       if (event.type === "session" && event.session) {
+        if(restoringActivity)bootSessions.set(event.session.id,event.session);
         setData((prev) => ({
           ...prev,
           sessions: upsert(prev.sessions, event.session!),

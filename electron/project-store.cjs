@@ -154,6 +154,7 @@ async function createJSON(file, value,options={}) {
     }
     // A reader sees either no file or the finished JSON. In particular a
     // simultaneous first open can never replace another device's project ID.
+    options.beforePublish?.();
     await publishNewFile(stage, file);
   } finally {
     // Publication is already durable even if an external scanner temporarily
@@ -230,7 +231,7 @@ class ProjectStore {
       this.revisionIndex = path.join(indexDirectory, `${this.id}-${identity}.json`);
     }
   }
-  static async open(directory, preferredId, indexDirectory) {
+  static async open(directory, preferredId, indexDirectory, beforePublish) {
     directory = await fs.realpath(directory);
     const root = path.join(directory, ".flowrium");
     const metadataFile = path.join(root, "project.json");
@@ -255,7 +256,7 @@ class ProjectStore {
         createdAt: new Date().toISOString(),
       };
       try {
-        await createJSON(metadataFile, metadata);
+        await createJSON(metadataFile, metadata,{beforePublish});
       } catch (writeError) {
         if (writeError.code !== "EEXIST") throw writeError;
         metadata = await readJSON(metadataFile);
@@ -462,7 +463,7 @@ class ProjectStore {
       await createJSON(
         path.join(this.history, `${change.id}--${revision}.json`),
         record,
-        {maxBytes:SESSION_REVISION_BYTES,compact:true},
+        {maxBytes:SESSION_REVISION_BYTES,compact:true,beforePublish:options.beforePublish},
       );
       this.heads.set(change.id, revision);
       if (change.session) this.saved.set(change.id, change.session);

@@ -76,7 +76,7 @@ html[data-composer-resizing],html[data-composer-resizing] *{cursor:row-resize!im
 .turn-progress-trigger{cursor:pointer}
 .turn-progress-trigger:hover{color:var(--accent)}
 .turn-progress-trigger small{font-size:11px;color:var(--muted)}
-.turn-progress-list,.composer-live-work-heading,.composer-live-work-history{background:color-mix(in srgb,var(--panel) 90%,var(--muted));border-radius:8px;color:var(--text)}
+.turn-progress-list,.composer-live-work{background:color-mix(in srgb,var(--panel) 90%,var(--muted));border-radius:8px;color:var(--text)}
 .turn-progress-list{margin:3px 0 0;padding:8px 10px;list-style:none;font-size:12px;line-height:1.55;min-width:0}
 .turn-progress-list>li + li{margin-block-start:6px}
 .turn-progress-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
@@ -94,17 +94,23 @@ html[data-composer-resizing],html[data-composer-resizing] *{cursor:row-resize!im
 .composer-live-work{display:flex;flex-direction:column;flex:none;margin:2px 12px 1px;font-size:11px;line-height:1.45;word-break:keep-all}
 .composer-live-work-heading,.answer-progress{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:700}
 .composer-live-work-heading>.status-dot,.answer-progress>.status-dot{width:6px;height:6px;flex:none}
-.composer-live-work-heading{flex-wrap:nowrap;min-block-size:34px;padding:4px 7px 4px 8px}
+.composer-live-work-heading{flex-wrap:nowrap;min-block-size:28px;padding:2px 7px 2px 8px}
 .composer-current-work{flex:1;min-width:0;overflow-wrap:anywhere}
-.composer-live-work-heading button{display:inline-flex;align-items:center;gap:3px;flex:none;padding:3px 4px;border:0;border-radius:5px;white-space:nowrap;color:var(--muted);background:transparent;font:inherit;font-weight:400}
+.composer-live-work-heading button{display:inline-flex;align-items:center;gap:3px;flex:none;min-block-size:24px;padding:0 4px;border:0;border-radius:5px;white-space:nowrap;color:var(--muted);background:transparent;font:inherit;font-weight:400}
 .composer-live-work-heading button:hover{color:var(--accent);background:var(--accent-bg)}
 .composer-live-work-heading button svg{transition:rotate .2s ease-in-out}
 .composer-live-work-heading button[aria-expanded=true] svg{rotate:180deg}
-.composer-live-work-expansion{order:-1;display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .2s ease-in-out,visibility .2s}
+.composer-live-work-expansion{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .2s ease-in-out,visibility .2s}
 .composer-live-work-expansion[data-open=true]{grid-template-rows:1fr;visibility:visible}
-.composer-live-work-clip{display:flex;flex-direction:column;justify-content:flex-end;min-block-size:0;overflow:clip}
-.composer-live-work-history{flex:none;margin-block-end:5px;padding:4px;border:1px solid var(--line)}
-.composer-work-timeline{position:relative;display:grid;align-content:start;gap:5px;list-style:none;margin:0;padding:4px 8px;max-block-size:min(21dvh,164px);overflow:auto;overflow-anchor:none;overscroll-behavior:contain;scrollbar-gutter:stable}
+.composer-live-work-clip{display:flex;flex-direction:column;min-block-size:0;overflow:clip}
+.composer-live-work-history{flex:none}
+.composer-work-timeline{
+  --work-timeline-inset:4px;
+  position:relative;display:grid;align-content:start;list-style:none;margin:0;padding:var(--work-timeline-inset) 8px;
+  font-size:12px;line-height:20px;max-block-size:min(21dvh,calc(6lh + 2 * var(--work-timeline-inset)));
+  overflow:auto;overflow-anchor:none;overscroll-behavior:contain;scrollbar-gutter:stable;
+}
+.composer-work-timeline .work-timeline-commentary .message-prose{line-height:inherit}
 @media(prefers-reduced-motion:reduce){
  .composer-live-work-expansion,.composer-live-work-heading button svg{transition:none}
 }
