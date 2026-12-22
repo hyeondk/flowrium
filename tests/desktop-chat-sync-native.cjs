@@ -347,6 +347,14 @@ async function main() {
     controller.options.linkedClientFactory=makeClient;
     controller.status.authenticated=true;
     const draft={sessionId:shared.id,mode:'plan',text:'같은 대화의 예약된 요청'};
+    const assertWaitingWithoutExecution=()=>{
+      const reservation=controller.runs.get(shared.id);
+      // The automatic retry may be reserving the writer while still queued.
+      if(!reservation)return;
+      assert.equal(reservation.claimingWriter,true);
+      assert.equal(reservation.userMessageId,null);
+      assert.equal(reservation.turnId,null);
+    };
     const externalStart=Promise.withResolvers(),externalRelease=Promise.withResolvers();
     hold={started:externalStart,release:externalRelease};
     const externalDone=originalTurn('원래 앱에서 실행 중인 요청');
@@ -361,7 +369,7 @@ async function main() {
         input:[{type:'text',text:'분리된 읽기 연결의 추가 지시 확인'}]}),/not loaded|not found|active writer|not (?:currently )?in progress|no active turn/i);
       const active=await controller.send({...draft,text:'원래 작업 중 취소할 요청'});
       assert(active.queued&&active.waitingForWriter);
-      assert(!controller.runs.has(shared.id));
+      assertWaitingWithoutExecution();
       await controller.cancelQueuedMessage(shared.id,active.queueId);
     }finally{externalRelease.resolve();}
     await externalDone;
@@ -371,7 +379,7 @@ async function main() {
     const beforeCount=requests;
     const queued=await controller.send(draft);
     assert(queued.queued && queued.waitingForWriter);
-    assert(!controller.runs.has(shared.id));
+    assertWaitingWithoutExecution();
     assert(!shared.messages.some(m=>m.text===draft.text));
     await operations.editConversation(shared.id,{action:'rename',title:'대기 중 바꾼 제목'});
     assert.equal((await desktop.request('thread/read',{threadId:source,includeTurns:false})).thread.name,'대기 중 바꾼 제목');
